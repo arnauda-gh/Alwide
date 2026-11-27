@@ -187,6 +187,7 @@ endif
 
 # Map sources to objects in BUILD_DIR
 OBJECTS = $(patsubst %.c, $(BUILD_DIR)/%.o, $(SRC_MODULES) $(LIB_C_MODULES))
+DEPS = $(OBJECTS:.o=.d) $(BUILD_DIR)/src/main.d
 
 SHARED_LIBS = $(NCURSES_LIBS) $(CJSON_LIBS) $(TREESITTER_LIBS) $(GRAMMAR_LIBS)
 
@@ -195,7 +196,7 @@ all: $(OBJECTS) $(RUST_MODULES) $(executable)
 release: all
 
 # Make all objects depend on mode and flags tracking files to trigger rebuild on configuration change
-$(OBJECTS): $(MODE_FILE) $(TRACK_FILE)
+$(OBJECTS) $(BUILD_DIR)/src/main.o: $(MODE_FILE) $(TRACK_FILE)
 
 lib/tree-sitter-markdown/tree-sitter-markdown/libtree-sitter-markdown.a:
 	cd lib/tree-sitter-markdown/tree-sitter-markdown/ && tree-sitter generate && $(MAKE)
@@ -212,7 +213,9 @@ lib/tree-sitter-latex/target/release/libtree_sitter_latex.rlib:
 # Compilation rule for objects
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(DEPS)
 
 test_line: src/test_line.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
@@ -220,7 +223,7 @@ test_line: src/test_line.c $(OBJECTS) $(RUST_MODULES)
 test_file: src/test_file.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
-al: src/main.c $(OBJECTS) $(RUST_MODULES)
+al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
 lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
