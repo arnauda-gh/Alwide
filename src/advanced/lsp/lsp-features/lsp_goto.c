@@ -62,6 +62,11 @@ void receiveGotoData(cJSON* packet, LSP_Server* lsp, FileContainer* file, Module
   // fall back
   if (location_array->size == 0) {
     if (goto_payload != NULL) {
+      if (!LSP_isServerReady(lsp)) {
+        gui_closeEDWPopup(data->view_port.gui);
+        free(payload);
+        return;
+      }
       if (goto_payload->goto_type == LSP_GOTO_DEFINITION) {
         LSP_requestGoto(lsp, file->io_file.path_abs, goto_payload->pos, LSP_FIND_REFERENCE);
       }

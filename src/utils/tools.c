@@ -302,11 +302,12 @@ CursorDescriptor positionToCursorDescriptor(LSP_Position position) {
 
 LSP_Position LSP_pos_from_cursor(LSP_Server* server_ptr, Cursor cursor) {
   LSP_Server* server = (LSP_Server*)server_ptr;
+  LSP_PositionEncoding encoding = LSP_getPositionEncoding(server);
   int column_offset;
-  if (server != NULL && server->position_encoding == LSP_POSITION_ENCODING_UTF32) {
+  if (encoding == LSP_POSITION_ENCODING_UTF32) {
     column_offset = cursor.line_id.absolute_column;
   }
-  else if (server != NULL && server->position_encoding == LSP_POSITION_ENCODING_UTF8) {
+  else if (encoding == LSP_POSITION_ENCODING_UTF8) {
     int total_line_bytes = cursor.file_id.file->lines_byte_count[cursor.file_id.relative_row - 1];
     int remaining_bytes = byteCountForCurrentLineToEnd(cursor.line_id.line, cursor.line_id.relative_column);
     column_offset = total_line_bytes - remaining_bytes;
@@ -355,10 +356,11 @@ int LSP_0_row_to_1_row(int lsp_row) {
 
 Cursor LSP_tryToReachCursorForLSPPosition(LSP_Server* server_ptr, Cursor cursor, LSP_Position position) {
   LSP_Server* server = (LSP_Server*)server_ptr;
-  if (server != NULL && server->position_encoding == LSP_POSITION_ENCODING_UTF32) {
+  LSP_PositionEncoding encoding = LSP_getPositionEncoding(server);
+  if (encoding == LSP_POSITION_ENCODING_UTF32) {
     return tryToReachAbsPosition(cursor, LSP_0_row_to_1_row(position.row), position.column);
   }
-  if (server != NULL && server->position_encoding == LSP_POSITION_ENCODING_UTF8) {
+  if (encoding == LSP_POSITION_ENCODING_UTF8) {
     return byteCursorToCursor(cursor, position.row, position.column);
   }
   // Default to UTF-16

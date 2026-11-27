@@ -55,7 +55,7 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
   }
 
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
-  if (lsp == NULL) {
+  if (!LSP_isServerReady(lsp)) {
     return;
   }
 
@@ -94,7 +94,7 @@ void executeCodeAction(FileContainer* fc, Cursor* cursor, LSP_CodeAction* action
 
   if (action->has_command) {
     LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
-    if (lsp) {
+    if (LSP_isServerReady(lsp)) {
       LSP_requestExecuteCommand(lsp, fc->io_file.path_abs, &action->command);
     }
   }

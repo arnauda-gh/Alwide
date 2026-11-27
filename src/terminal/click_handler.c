@@ -274,6 +274,9 @@ static void handle_editor_content_interaction(gui_Context* gui, int screen_x, in
   }
 
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
+  if (!LSP_isServerReady(lsp)) {
+    return;
+  }
 
   if (is_ctrl_active(m)) {
     // Ctrl + Click for Goto Definition

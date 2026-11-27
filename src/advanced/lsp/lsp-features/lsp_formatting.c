@@ -53,7 +53,7 @@ void askFormatting(FileContainer* file) {
   };
 
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
-  if (lsp == NULL) {
+  if (!LSP_isServerReady(lsp)) {
     return;
   }
 
@@ -65,7 +65,7 @@ void askOnTypeFormatting(FileContainer* file, char* ch, ModuleContext* data) {
     return;
   }
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
-  if (lsp == NULL) {
+  if (!LSP_isServerReady(lsp)) {
     return;
   }
 

@@ -104,7 +104,7 @@ void askSignatureHelp(FileContainer* file, Cursor* cursor) {
   }
 
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
-  if (lsp == NULL) {
+  if (!LSP_isServerReady(lsp)) {
     return;
   }
 

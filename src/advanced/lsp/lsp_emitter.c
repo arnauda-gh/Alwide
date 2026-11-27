@@ -13,11 +13,11 @@ static int getLSPColumnFromCursor(LSP_Server* server, Cursor cursor, int row, in
   return LSP_pos_from_cursor(server, target).column;
 }
 
-static int getLSPCharLen(LSP_Server* server, Char_U8 u8) {
-  if (server->position_encoding == LSP_POSITION_ENCODING_UTF32) {
+static int getLSPCharLen(LSP_PositionEncoding encoding, Char_U8 u8) {
+  if (encoding == LSP_POSITION_ENCODING_UTF32) {
     return 1;
   }
-  if (server->position_encoding == LSP_POSITION_ENCODING_UTF8) {
+  if (encoding == LSP_POSITION_ENCODING_UTF8) {
     return utf8_size(u8);
   }
   return utf16_length(u8);
@@ -28,60 +28,20 @@ void onStateChangeLSP(Action action, LSP_Data* data, Cursor* cursor) {
     return;
   }
   LSP_Server* lsp_server = getLSPServerForLanguage(&lsp_servers, data->lang_id);
-  if (lsp_server == NULL) {
+  bool is_init_done = false;
+  LSP_PositionEncoding encoding = LSP_POSITION_ENCODING_UTF16;
+  int sync_kind = 0;
+  if (!LSP_getServerSyncState(lsp_server, &is_init_done, &encoding, &sync_kind)) {
     return;
   }
-
-  ChangeDescriptor action_change = actionToChangeDescriptor(action);
-
-  int start_lsp_col =
-    getLSPColumnFromCursor(lsp_server, *cursor, action_change.start_point.row, action_change.start_point.column);
-  int old_end_lsp_col = start_lsp_col;
-
-  if (action.action == INSERT) {
-    old_end_lsp_col = start_lsp_col;
-  }
-  else if (action.action == DELETE || action.action == DELETE_ONE) {
-    if (action.action == DELETE) {
-      int rows_deleted = 0;
-      int last_line_lsp_len = 0;
-      int index = 0;
-      int length = action.byte_end - action.byte_start;
-      while (index < length && action.ch[index] != '\0') {
-        if (action.ch[index] == '\n') {
-          rows_deleted++;
-          last_line_lsp_len = 0;
-          index++;
-        }
-        else {
-          Char_U8 u8 = readChar_U8FromCharArrayWithFirst((char*)action.ch + index, action.ch[index]);
-          index += utf8_size(u8);
-          last_line_lsp_len += getLSPCharLen(lsp_server, u8);
-        }
-      }
-
-      if (rows_deleted > 0) {
-        old_end_lsp_col = last_line_lsp_len;
-      }
-      else {
-        old_end_lsp_col = start_lsp_col + last_line_lsp_len;
-      }
-    }
-    else {
-      Char_U8 u8 = unicode_to_utf8(K_CODE(action.unique_ch));
-      if (action.unique_ch == '\n') {
-        old_end_lsp_col = 0;
-      }
-      else {
-        old_end_lsp_col = start_lsp_col + getLSPCharLen(lsp_server, u8);
-      }
-    }
+  if (is_init_done && sync_kind == 0) {
+    return;
   }
 
   // Create array
   cJSON* array_of_changes = cJSON_CreateArray();
 
-  if (lsp_server->sync_kind == 1) { // Full synchronization
+  if (!is_init_done || sync_kind == 1) { // Before init completes or Full synchronization: send full text
     cJSON* change = cJSON_CreateObject();
     char* full_text =
       dumpSelection(tryToReachAbsPosition(*cursor, 1, 0), tryToReachAbsPosition(*cursor, INT_MAX, INT_MAX));
@@ -90,6 +50,52 @@ void onStateChangeLSP(Action action, LSP_Data* data, Cursor* cursor) {
     cJSON_AddItemToArray(array_of_changes, change);
   }
   else { // Default to Incremental (2) or assume it's supported if not 0
+    ChangeDescriptor action_change = actionToChangeDescriptor(action);
+
+    int start_lsp_col =
+      getLSPColumnFromCursor(lsp_server, *cursor, action_change.start_point.row, action_change.start_point.column);
+    int old_end_lsp_col = start_lsp_col;
+
+    if (action.action == INSERT) {
+      old_end_lsp_col = start_lsp_col;
+    }
+    else if (action.action == DELETE || action.action == DELETE_ONE) {
+      if (action.action == DELETE) {
+        int rows_deleted = 0;
+        int last_line_lsp_len = 0;
+        int index = 0;
+        int length = action.byte_end - action.byte_start;
+        while (index < length && action.ch[index] != '\0') {
+          if (action.ch[index] == '\n') {
+            rows_deleted++;
+            last_line_lsp_len = 0;
+            index++;
+          }
+          else {
+            Char_U8 u8 = readChar_U8FromCharArrayWithFirst((char*)action.ch + index, action.ch[index]);
+            index += utf8_size(u8);
+            last_line_lsp_len += getLSPCharLen(encoding, u8);
+          }
+        }
+
+        if (rows_deleted > 0) {
+          old_end_lsp_col = last_line_lsp_len;
+        }
+        else {
+          old_end_lsp_col = start_lsp_col + last_line_lsp_len;
+        }
+      }
+      else {
+        Char_U8 u8 = unicode_to_utf8(K_CODE(action.unique_ch));
+        if (action.unique_ch == '\n') {
+          old_end_lsp_col = 0;
+        }
+        else {
+          old_end_lsp_col = start_lsp_col + getLSPCharLen(encoding, u8);
+        }
+      }
+    }
+
     // Create the object that the array will contain, describe de action_change
     cJSON* change = cJSON_CreateObject();
     // Add the 'range' field to the change

@@ -69,7 +69,7 @@ static bool checkLineHasDiagnostics(LSP_ComputedData* computed, int row) {
 void askCompletion(gui_Context* gui_context, FileContainer* fc, bool reset, bool force) {
   if (fc->lsp_datas.is_enable) {
     LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
-    if (lsp == NULL) {
+    if (!LSP_isServerReady(lsp)) {
       return;
     }
 

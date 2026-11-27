@@ -12,6 +12,7 @@
 #define CLIENT_H
 
 #include <limits.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <sys/types.h>
 
@@ -62,8 +63,12 @@ typedef struct {
   LSP_ResponseContext* response_contexts;
 
   // Internal wait
-  pthread_mutex_t initDone;
+  pthread_t init_thread;
+  bool has_init_thread;
+  bool lock_initialized;
   bool is_init_done;
+  bool is_dead;
+  bool is_closing;
   LSP_PendingPacket* pending_packets;
   pthread_mutex_t pending_lock;
 
@@ -82,9 +87,17 @@ void printToStdioJSON(cJSON* json);
 
 //////// --------------- Low Layer JSON-RPC --------------------------
 
+void LSP_resetServerStruct(LSP_Server* server);
+
 bool LSP_openLSPServer(char* name, char* command_args, char* language, LSP_Server* server);
 
 void LSP_closeLSPServer(LSP_Server* server);
+
+bool LSP_isServerReady(LSP_Server* server);
+
+LSP_PositionEncoding LSP_getPositionEncoding(LSP_Server* server);
+
+bool LSP_getServerSyncState(LSP_Server* server, bool* is_init_done, LSP_PositionEncoding* encoding, int* sync_kind);
 
 char* LSP_readPacket(LSP_Server* server);
 

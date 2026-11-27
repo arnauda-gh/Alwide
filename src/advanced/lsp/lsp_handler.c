@@ -102,6 +102,7 @@ void destroyLSPServerList(LSPServerLinkedList* list) {
 LSP_Server* allocateNewLSPServerToLSPServerList(LSPServerLinkedList* list) {
   LSPServerLinkedList_Cell* tmp = list->head;
   list->head = malloc(sizeof(LSPServerLinkedList_Cell));
+  LSP_resetServerStruct(&list->head->lsp_server);
   list->head->next = tmp;
   return &list->head->lsp_server;
 }
@@ -169,8 +170,13 @@ bool loadNewLSPServer(LSP_Server* container, char* language) {
 
   if (opening_result) {
     // execute the init in another thread to avoid blocking on the opening of a new thread.
-    pthread_t t;
-    pthread_create(&t, NULL, sendInit, container);
+    if (pthread_create(&container->init_thread, NULL, sendInit, container) == 0) {
+      container->has_init_thread = true;
+    }
+    else {
+      LSP_closeLSPServer(container);
+      return false;
+    }
   }
 
   return opening_result;

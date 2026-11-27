@@ -111,6 +111,7 @@ LSP_Position calculateEndPos(LSP_Server* server, LSP_Position start, const char*
   if (!text) {
     return end;
   }
+  LSP_PositionEncoding encoding = LSP_getPositionEncoding(server);
   int index = 0;
   while (text[index]) {
     if (text[index] == '\n') {
@@ -122,10 +123,10 @@ LSP_Position calculateEndPos(LSP_Server* server, LSP_Position start, const char*
       Char_U8 u8 = readChar_U8FromCharArrayWithFirst((char*)text + index, text[index]);
       int sz = utf8_size(u8);
       index += sz;
-      if (server != NULL && server->position_encoding == LSP_POSITION_ENCODING_UTF32) {
+      if (encoding == LSP_POSITION_ENCODING_UTF32) {
         end.column += 1;
       }
-      else if (server != NULL && server->position_encoding == LSP_POSITION_ENCODING_UTF8) {
+      else if (encoding == LSP_POSITION_ENCODING_UTF8) {
         end.column += sz;
       }
       else {
