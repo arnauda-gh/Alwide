@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../../terminal/term_handler.h"
+#include "../../utils/logger.h"
 #include "../../utils/tools.h"
 #include "lsp_notification_dispatcher.h"
 #include "lsp_response_dispatcher.h"
@@ -21,22 +22,13 @@ void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     cJSON* edit_json = cJSON_GetObjectItem(params, "edit");
     LSP_WorkspaceEdit edit = LSP_getWorkspaceEditFromJSON(edit_json);
 
-    // Find the active file to apply the edit
-    // (In a more complex setup, we'd find the FileContainer per URI)
-    int current_idx =
-      getIndexFileContainerForName(data, data->view_port.gui->ofw_context.ofw ? "" : ""); // dummy for now
-    // Let's use getActiveFile equivalent logic
-    FileContainer* active_fc = &(*data->files_state.files)[0]; // Fallback to first if index logic is complex
-    // Actually, we can just try to apply it to all open files that match the URI in applyWorkspaceEdit
-    for (int i = 0; i < *data->files_state.size; i++) {
-      applyWorkspaceEdit(&(*data->files_state.files)[i], data->cursor, &edit, data->payload_state_change);
-    }
+    bool applied = applyWorkspaceEditToFiles(data, &edit);
 
     LSP_destroyWorkspaceEdit(&edit);
 
-    // Respond to server: { applied: true }
+    // Respond to server: { applied: true/false }
     cJSON* result = cJSON_CreateObject();
-    cJSON_AddBoolToObject(result, "applied", true);
+    cJSON_AddBoolToObject(result, "applied", applied);
     LSP_sendResponse(lsp, id, result);
 
     gui_updateGUI(data->view_port.gui);
@@ -87,7 +79,9 @@ int getIndexFileContainerForUri(ModuleContext* payload, cJSON* params) {
   }
 
   char decoded_path[PATH_MAX];
-  decodeURI(uri, decoded_path, PATH_MAX);
+  if (!decodeFileURI(uri, decoded_path, sizeof(decoded_path))) {
+    return -1;
+  }
 
   char canonical_path[PATH_MAX];
   if (realpath(decoded_path, canonical_path) != NULL) {
@@ -96,12 +90,12 @@ int getIndexFileContainerForUri(ModuleContext* payload, cJSON* params) {
 
   // If realpath fails (e.g. file doesn't exist), try to canonicalize the directory
   char path_copy[PATH_MAX];
-  strncpy(path_copy, decoded_path, PATH_MAX);
+  snprintf(path_copy, sizeof(path_copy), "%s", decoded_path);
   char* dname = dirname(path_copy);
   char dir_abs[PATH_MAX];
   if (realpath(dname, dir_abs) != NULL) {
     char bname_copy[PATH_MAX];
-    strncpy(bname_copy, decoded_path, PATH_MAX);
+    snprintf(bname_copy, sizeof(bname_copy), "%s", decoded_path);
     char* bname = basename(bname_copy);
     snprintf(canonical_path, PATH_MAX, "%s/%s", dir_abs, bname);
     return getIndexFileContainerForName(payload, canonical_path);

@@ -83,19 +83,25 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
 }
 
 void executeCodeAction(FileContainer* fc, Cursor* cursor, LSP_CodeAction* action, ModuleContext* data) {
-  if (!action) {
+  (void)cursor;
+  if (!action || !fc) {
     return;
   }
 
+  char lang_id[LANG_ID_LENGTH];
+  char path_abs[PATH_MAX];
+  snprintf(lang_id, sizeof(lang_id), "%s", fc->lsp_datas.lang_id);
+  snprintf(path_abs, sizeof(path_abs), "%s", fc->io_file.path_abs);
+
   if (action->has_edit) {
-    // Apply the WorkspaceEdit
-    applyWorkspaceEdit(fc, cursor, &action->edit, data->payload_state_change);
+    // Apply the WorkspaceEdit across active, open, or newly opened files
+    applyWorkspaceEditToFiles(data, &action->edit);
   }
 
   if (action->has_command) {
-    LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
+    LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, lang_id);
     if (LSP_isServerReady(lsp)) {
-      LSP_requestExecuteCommand(lsp, fc->io_file.path_abs, &action->command);
+      LSP_requestExecuteCommand(lsp, path_abs, &action->command);
     }
   }
 

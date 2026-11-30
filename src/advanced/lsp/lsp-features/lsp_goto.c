@@ -1,13 +1,23 @@
 #include "lsp_goto.h"
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "../../../terminal/term_handler.h"
 #include "../../../terminal/windows/edw.h"
 #include "../../../terminal/windows/pow.h"
+#include "../../../utils/logger.h"
 #include "../lsp-features/lsp_completion.h"
 #include "../../../core/features/navigation_history.h"
 
 void jumpToLocation(ModuleContext* data, LSP_Location location) {
+  /* Allow jumping outside the workspace (e.g. system headers) but only to regular files. */
+  struct stat st;
+  if (location.file_name.file_name[0] != '/' || stat(location.file_name.file_name, &st) != 0 ||
+      !S_ISREG(st.st_mode)) {
+    notifyUser(data->editor_context, LOG_WARNING, "Refused to open non-regular or invalid LSP target.");
+    return;
+  }
+
   pushNavigationPoint(data->editor_context);
 
   openNewFile(location.file_name.file_name, data->files_state.files, data->files_state.size,

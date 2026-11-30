@@ -1,9 +1,15 @@
 #include "lsp_tools.h"
 
+#include <libgen.h>
+#include <limits.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "../../../data-management/encoding/utf16.h"
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/global_variables.h"
+#include "../../../utils/logger.h"
+#include "../../tree-sitter/tree_manager.h"
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
                    PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
@@ -56,25 +62,166 @@ void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, i
   *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, tracker);
 }
 
-void applyWorkspaceEdit(FileContainer* fc, Cursor* cursor, LSP_WorkspaceEdit* ws_edit,
-                        PayloadStateChange *payload_state_change) {
-  if (!ws_edit || ws_edit->document_changes_count <= 0) {
+static bool listContainsName(const char* buf, const char* name) {
+  if (buf == NULL || name == NULL || name[0] == '\0') {
+    return false;
+  }
+
+  size_t name_len = strlen(name);
+  const char* found = strstr(buf, name);
+  while (found != NULL) {
+    bool start_ok = (found == buf) || (found >= buf + 2 && found[-2] == ',' && found[-1] == ' ');
+    bool end_ok = (found[name_len] == '\0') || (found[name_len] == ',' && found[name_len + 1] == ' ');
+    if (start_ok && end_ok) {
+      return true;
+    }
+    found = strstr(found + 1, name);
+  }
+  return false;
+}
+
+static void appendUniqueName(char* buf, size_t buf_size, const char* name) {
+  if (buf == NULL || buf_size == 0 || name == NULL || name[0] == '\0') {
     return;
   }
 
-  LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
+  if (listContainsName(buf, name)) {
+    return;
+  }
+
+  size_t len = strlen(buf);
+  if (len >= buf_size - 1) {
+    return;
+  }
+  snprintf(buf + len, buf_size - len, "%s%s", (len > 0) ? ", " : "", name);
+}
+
+/* Avoid passing a NULL TSTree to ts_tree_edit() on background or newly opened tabs. */
+static PayloadStateChange buildSafeFilePayload(FileContainer* fc, TS_Data* inactive_ts) {
+  TS_Data* ts_ptr = (fc->highlight_data.tree != NULL) ? &fc->highlight_data : inactive_ts;
+  return getPayloadStateChange(ts_ptr, &fc->lsp_datas);
+}
+
+/*
+ * Multi-file LSP WorkspaceEdit policy:
+ * - Active buffer: edit silently in memory.
+ * - Other open buffers: edit in memory (unsaved) and notify.
+ * - Unopened regular files: open without stealing focus, edit (unsaved), and notify.
+ */
+bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) {
+  if (!data || !data->files_state.files || !data->files_state.size || !data->files_state.current_file_index ||
+      !ws_edit || ws_edit->document_changes_count <= 0) {
+    return false;
+  }
+
+  int active_idx = *data->files_state.current_file_index;
+  bool applied_any = false;
+  bool active_modified = false;
+  bool opened_any = false;
+
+  int other_open_count = 0;
+  char other_open_names[512] = {0};
+  int newly_opened_count = 0;
+  char newly_opened_names[512] = {0};
+
+  TS_Data inactive_ts = {.is_active = false, .tree = NULL};
+  bool dummy_refresh_ofw = false;
+  bool dummy_refresh_local = false;
+  bool* refresh_ofw_ptr =
+    (data->view_port.gui != NULL) ? &data->view_port.gui->ofw_context.refresh_ofw : &dummy_refresh_ofw;
+  bool* refresh_local_ptr =
+    (data->files_state.refresh_local_vars != NULL) ? data->files_state.refresh_local_vars : &dummy_refresh_local;
 
   for (int i = 0; i < ws_edit->document_changes_count; i++) {
     LSP_TextDocumentEdit* doc_edit = &ws_edit->document_changes[i];
+    if (doc_edit->edits_count <= 0 || doc_edit->text_document.file_name[0] != '/') {
+      continue;
+    }
 
-    // For now, we only apply edits if they match the current file.
-    // !! REALLY important when using WorkspaceEdit !! TODO In the future, we could find the FileContainer by
-    // text_document.file_name URI.
-    if (strcmp(doc_edit->text_document.file_name, fc->io_file.path_abs) == 0) {
-      applyTextEditsArray(lsp, cursor, doc_edit->edits, doc_edit->edits_count, &fc->history_frame, payload_state_change,
+    char canonical_path[PATH_MAX];
+    if (realpath(doc_edit->text_document.file_name, canonical_path) == NULL) {
+      snprintf(canonical_path, sizeof(canonical_path), "%s", doc_edit->text_document.file_name);
+    }
+
+    int idx = -1;
+    int file_count = *data->files_state.size;
+    FileContainer* files = *data->files_state.files;
+    for (int j = 0; j < file_count; j++) {
+      if (strcmp(files[j].io_file.path_abs, canonical_path) == 0) {
+        idx = j;
+        break;
+      }
+    }
+
+    char path_copy[PATH_MAX];
+    snprintf(path_copy, sizeof(path_copy), "%s", canonical_path);
+    const char* bname = basename(path_copy);
+
+    if (idx >= 0) {
+      FileContainer* fc = &files[idx];
+      LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
+      PayloadStateChange fc_payload = buildSafeFilePayload(fc, &inactive_ts);
+      applyTextEditsArray(lsp, &fc->cursor, doc_edit->edits, doc_edit->edits_count, &fc->history_frame, &fc_payload,
                           LF_tab(fc->feature));
+      applied_any = true;
+
+      if (idx == active_idx) {
+        active_modified = true;
+      }
+      else {
+        *refresh_ofw_ptr = true;
+        if (!listContainsName(newly_opened_names, bname)) {
+          other_open_count++;
+          appendUniqueName(other_open_names, sizeof(other_open_names), bname);
+        }
+      }
+    }
+    else {
+      struct stat st;
+      if (stat(canonical_path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        notifyUser(data->editor_context, LOG_WARNING, "Refused to open non-regular LSP edit target.");
+        continue;
+      }
+
+      int saved_active = *data->files_state.current_file_index;
+      openNewFile(canonical_path, data->files_state.files, data->files_state.size, data->files_state.current_file_index,
+                  refresh_ofw_ptr, refresh_local_ptr);
+      int new_idx = *data->files_state.current_file_index;
+      /* Restore active tab focus while keeping the new buffer loaded. */
+      *data->files_state.current_file_index = saved_active;
+
+      if (new_idx >= 0 && new_idx < *data->files_state.size) {
+        FileContainer* new_fc = &(*data->files_state.files)[new_idx];
+        LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, new_fc->lsp_datas.lang_id);
+        PayloadStateChange new_payload = buildSafeFilePayload(new_fc, &inactive_ts);
+        applyTextEditsArray(lsp, &new_fc->cursor, doc_edit->edits, doc_edit->edits_count, &new_fc->history_frame,
+                            &new_payload, LF_tab(new_fc->feature));
+        opened_any = true;
+        applied_any = true;
+        newly_opened_count++;
+        appendUniqueName(newly_opened_names, sizeof(newly_opened_names), bname);
+      }
     }
   }
+
+  if (opened_any && active_idx >= 0 && active_idx < *data->files_state.size) {
+    /* Refresh cursor pointer in case openNewFile() reallocated the files array. */
+    FileContainer* active_fc = &(*data->files_state.files)[active_idx];
+    data->cursor = &active_fc->cursor;
+    if (active_modified && active_fc->highlight_data.is_active) {
+      History* dummy = NULL;
+      parseTree(&active_fc->root, &active_fc->history_frame, &active_fc->highlight_data, &dummy);
+    }
+  }
+
+  if (other_open_count > 0) {
+    notifyUser(data->editor_context, LOG_INFO, "LSP modified open file(s): %s (unsaved)", other_open_names);
+  }
+  if (newly_opened_count > 0) {
+    notifyUser(data->editor_context, LOG_INFO, "LSP opened and modified file(s): %s (unsaved)", newly_opened_names);
+  }
+
+  return applied_any;
 }
 
 int compareTextEdit(const void* e1_p, const void* e2_p) {

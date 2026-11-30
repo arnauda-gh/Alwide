@@ -1115,7 +1115,10 @@ cJSON* LSP_getJSONTextDocumentIdentifierVersionned(char* file_name, int version)
 
 LSP_TextDocumentIdentifier LSP_getTextDocumentIdentifierFromJSON(cJSON* json) {
   char path[PATH_MAX];
-  decodeURI(cJSON_GetStringValue(cJSON_GetObjectItem(json, "uri")), path, PATH_MAX);
+  const char* uri = cJSON_GetStringValue(cJSON_GetObjectItem(json, "uri"));
+  if (!decodeFileURI(uri, path, PATH_MAX)) {
+    path[0] = '\0';
+  }
   return LSP_getTextDocumentIdentifierOf(path);
 }
 
@@ -1226,7 +1229,9 @@ LSP_WorkspaceEdit LSP_getWorkspaceEditFromJSON(cJSON* json) {
       cJSON* file_edits = NULL;
       cJSON_ArrayForEach(file_edits, changes) {
         char path[PATH_MAX];
-        decodeURI(file_edits->string, path, PATH_MAX);
+        if (!decodeFileURI(file_edits->string, path, PATH_MAX)) {
+          path[0] = '\0';
+        }
         workspace_edit.document_changes[i].text_document = LSP_getTextDocumentIdentifierOf(path);
         workspace_edit.document_changes[i].edits_count = cJSON_GetArraySize(file_edits);
         workspace_edit.document_changes[i].edits =
@@ -1428,10 +1433,12 @@ LSP_Location LSP_getLocationOrLocationLinkFromJSON_internal(cJSON* json) {
 
   char* uri = cJSON_GetStringValue(uri_obj);
   char decoded_path[PATH_MAX];
-  decodeURI(uri, decoded_path, PATH_MAX);
+  if (!decodeFileURI(uri, decoded_path, PATH_MAX)) {
+    decoded_path[0] = '\0';
+  }
 
   LSP_TextDocumentIdentifier text_id;
-  strncpy(text_id.file_name, decoded_path, PATH_MAX);
+  snprintf(text_id.file_name, sizeof(text_id.file_name), "%s", decoded_path);
   LSP_Range range = LSP_getRangeFromJSON(range_obj);
 
   return (LSP_Location){.file_name = text_id, .range = range};
