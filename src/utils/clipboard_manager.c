@@ -59,6 +59,45 @@ void updateWlPasteVars() {
   }
 }
 
+/* Double-fork so clipboard daemons (wl-copy/xclip) detach without leaving zombies. */
+static void spawnDetachedClipboardWriter(const char* exe_path, char* const argv[], const char* clip_file) {
+  pid_t pid = fork();
+  if (pid < 0) {
+    return;
+  }
+  if (pid == 0) {
+    pid_t grandchild = fork();
+    if (grandchild < 0) {
+      _exit(1);
+    }
+    if (grandchild == 0) {
+      int dev_null_fd = open("/dev/null", O_WRONLY);
+      if (dev_null_fd >= 0) {
+        dup2(dev_null_fd, STDOUT_FILENO);
+        if (dev_null_fd > STDERR_FILENO) {
+          close(dev_null_fd);
+        }
+      }
+
+      int clip_fd = open(clip_file, O_RDONLY | O_NOFOLLOW);
+      if (clip_fd < 0) {
+        _exit(1);
+      }
+      dup2(clip_fd, STDIN_FILENO);
+      if (clip_fd > STDERR_FILENO) {
+        close(clip_fd);
+      }
+
+      setChildDeathSignal();
+
+      execv(exe_path, argv);
+      _exit(1);
+    }
+    _exit(0);
+  }
+  (void)waitpid(pid, NULL, 0);
+}
+
 bool saveToClipBoard(Cursor begin, Cursor end) {
   if (cursor_is_disabled(begin) || cursor_is_disabled(end)) {
     return true;
@@ -112,56 +151,13 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
     return false;
   }
 
-  if (xclip == true) {
-    if (fork() == 0) {
-      int dev_null_fd = open("/dev/null", O_WRONLY);
-      if (dev_null_fd >= 0) {
-        dup2(dev_null_fd, STDOUT_FILENO);
-        if (dev_null_fd > STDERR_FILENO) {
-          close(dev_null_fd);
-        }
-      }
-
-      int clip_fd = open(tmp_file, O_RDONLY | O_NOFOLLOW);
-      if (clip_fd < 0) {
-        _exit(1);
-      }
-      dup2(clip_fd, STDIN_FILENO);
-      if (clip_fd > STDERR_FILENO) {
-        close(clip_fd);
-      }
-
-      setChildDeathSignal();
-
-      execl(xclip_path, xclip_path, "-selection", "clipboard", "-in", NULL);
-      _exit(1);
-    }
-  }
-
   if (wl_copy == true) {
-    if (fork() == 0) {
-      int dev_null_fd = open("/dev/null", O_WRONLY);
-      if (dev_null_fd >= 0) {
-        dup2(dev_null_fd, STDOUT_FILENO);
-        if (dev_null_fd > STDERR_FILENO) {
-          close(dev_null_fd);
-        }
-      }
-
-      int clip_fd = open(tmp_file, O_RDONLY | O_NOFOLLOW);
-      if (clip_fd < 0) {
-        _exit(1);
-      }
-      dup2(clip_fd, STDIN_FILENO);
-      if (clip_fd > STDERR_FILENO) {
-        close(clip_fd);
-      }
-
-      setChildDeathSignal();
-
-      execl(wl_copy_path, wl_copy_path, NULL);
-      _exit(1);
-    }
+    char* const argv[] = {wl_copy_path, NULL};
+    spawnDetachedClipboardWriter(wl_copy_path, argv, tmp_file);
+  }
+  else if (xclip == true) {
+    char* const argv[] = {xclip_path, "-selection", "clipboard", "-in", NULL};
+    spawnDetachedClipboardWriter(xclip_path, argv, tmp_file);
   }
 
   return true;
