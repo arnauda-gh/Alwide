@@ -28,13 +28,11 @@ LSPServerLinkedList lsp_servers;
 WorkspaceSettings workspace_settings;
 
 
-int main(int file_count, char** args) {
+int main(int argc, char** argv) {
   /// --- Setup Program ---
   setupProgramEnvironnemnt();
 
-  char** file_names = args;
-  file_names++;
-  file_count--;
+  CliOptions cli = parseCliArgs(argc, argv);
 
   /// --- Init global vars ---
   // Load config
@@ -45,10 +43,11 @@ int main(int file_count, char** args) {
   initParserList(&parsers);
   // LSP Datas
   initLSPServerList(&lsp_servers);
+  setLSPServersDisabled(&lsp_servers, cli.disable_lsp);
 
   /// --- Initiate EditorContext ---
   EditorContext ctx;
-  initDefaultContext(file_count, &ctx);
+  initDefaultContext(cli.file_count, &ctx);
   setActiveContext(&ctx);
   // init context structs
   whd_init(&ctx.highlight_descriptor);
@@ -60,13 +59,13 @@ int main(int file_count, char** args) {
   gui_initNCurses(&ctx.gui_context);
 
   /// --- Setup Workspace Settings ---
-  setupWorkspace(&workspace_settings, &ctx.file_count, &file_names, &ctx.gui_context, &ctx.current_file_index);
+  setupWorkspace(&workspace_settings, &ctx.file_count, &cli.files, &ctx.gui_context, &ctx.current_file_index);
   if (workspace_settings.is_used) {
     restoreNavigationHistory(&ctx.nav_history, &workspace_settings);
   }
 
   /// --- Setup Opened Files ---
-  setupOpenedFiles(&ctx.file_count, file_names, &ctx.files);
+  setupOpenedFiles(&ctx.file_count, cli.files, &ctx.files);
 
   /// --- Setup File Explorer ---
   setupFileExplorer(&ctx);

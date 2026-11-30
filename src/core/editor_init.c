@@ -1,9 +1,38 @@
 #include "editor_init.h"
 
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "../environnement/global_variables.h"
 
+CliOptions parseCliArgs(int argc, char** argv) {
+  CliOptions opts = {
+    .disable_lsp = false,
+    .files = (argc > 1 && argv != NULL) ? (argv + 1) : NULL,
+    .file_count = 0,
+  };
+
+  if (argc <= 1 || argv == NULL) {
+    return opts;
+  }
+
+  /* Compact file arguments in place inside argv + 1; stop option parsing after "--". */
+  bool stop_opts = false;
+  for (int i = 1; i < argc; i++) {
+    if (!stop_opts && strcmp(argv[i], "--") == 0) {
+      stop_opts = true;
+      continue;
+    }
+    if (!stop_opts && strcmp(argv[i], "--no-lsp") == 0) {
+      opts.disable_lsp = true;
+      continue;
+    }
+    opts.files[opts.file_count++] = argv[i];
+  }
+
+  return opts;
+}
 
 void initDefaultContext(int file_count, EditorContext* ctx) {
   ctx->file_count = file_count;

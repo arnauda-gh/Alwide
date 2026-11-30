@@ -39,6 +39,7 @@ typedef struct _LSPServerLinkedList_Cell LSPServerLinkedList_Cell;
 
 typedef struct {
   LSPServerLinkedList_Cell* head;
+  bool disabled;
 } LSPServerLinkedList;
 
 
@@ -53,6 +54,8 @@ void LSP_destroyComputedData(LSP_ComputedData* lsp_payload);
 
 
 void initLSPServerList(LSPServerLinkedList* list);
+
+void setLSPServersDisabled(LSPServerLinkedList* list, bool disabled);
 
 void destroyLSPServerList(LSPServerLinkedList* list);
 

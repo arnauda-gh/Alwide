@@ -9,15 +9,14 @@
 #include "../../environnement/global_variables.h"
 #include "../../utils/tools.h"
 
-
 void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feature) {
   snprintf(lsp_data->lang_id, sizeof(lsp_data->lang_id), "%s", feature->id);
+  lsp_data->computed = NULL;
+  snprintf(lsp_data->path_abs, sizeof(lsp_data->path_abs), "%s", io_file.path_abs);
 
   LSP_Server* lsp_server = getLSPServerForLanguage(&lsp_servers, lsp_data->lang_id);
 
   lsp_data->is_enable = lsp_server != NULL;
-  lsp_data->computed = NULL;
-  strncpy(lsp_data->path_abs, io_file.path_abs, PATH_MAX - 1);
 
   if (lsp_data->is_enable) {
     lsp_data->computed = malloc(sizeof(LSP_ComputedData));
@@ -85,7 +84,16 @@ void LSP_initComputedData(LSP_ComputedData* payload) {
   payload->goto_type = LSP_GOTO_DEFINITION;
 }
 
-void initLSPServerList(LSPServerLinkedList* list) { list->head = NULL; }
+void initLSPServerList(LSPServerLinkedList* list) {
+  list->head = NULL;
+  list->disabled = false;
+}
+
+void setLSPServersDisabled(LSPServerLinkedList* list, bool disabled) {
+  if (list != NULL) {
+    list->disabled = disabled;
+  }
+}
 
 void destroyLSPServerList(LSPServerLinkedList* list) {
   LSPServerLinkedList_Cell* cell = list->head;
@@ -115,6 +123,9 @@ void addLSPServerCellToLSPServerList(LSPServerLinkedList* list, LSPServerLinkedL
 }
 
 LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
+  if (list == NULL || list->disabled) {
+    return NULL;
+  }
   LSPServerLinkedList_Cell* cell = list->head;
 
   while (cell != NULL && strcmp(cell->lsp_server.language, language) != 0) {
