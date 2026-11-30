@@ -7,8 +7,6 @@
 
 #define TIME_CONSIDER_UNIQUE_UNDO 300 /*MS*/
 
-#define FILE_STATE_PATH "/tmp/al/state_control/"
-
 void createTmpDir();
 
 typedef enum { INSERT = 'i', DELETE = 'd', DELETE_ONE = 'D', ACTION_NONE = 'n' } ACTION_TYPE;

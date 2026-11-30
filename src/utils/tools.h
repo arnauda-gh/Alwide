@@ -3,6 +3,8 @@
 
 #include <limits.h>
 #include <ncurses.h>
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
 
@@ -35,7 +37,7 @@ int numberOfDigitOfNumber(int n);
 unsigned long long hashFileName(char* fileName);
 
 
-char* whereis(char* prog);
+char* whereis(const char* prog);
 
 void getLocalURI(char* realive_abs_path, char* uri);
 
@@ -46,6 +48,11 @@ int hashString(unsigned char* str);
 char* loadFullFile(const char* path, long* length);
 
 int mkdir_p(const char* path, mode_t mode);
+
+bool getAlwideStateDir(char* out_path, size_t out_size, const char* subdir);
+bool getAlwideRuntimeDir(char* out_path, size_t out_size, const char* subdir);
+bool getAlwideLspLogPath(char* out_path, size_t out_size);
+bool getAlwideLogPath(char* out_path, size_t out_size);
 
 
 int utf8_get_byte_offset(Char_U8* ch, int element_number, int character_column);

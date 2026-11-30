@@ -1,6 +1,8 @@
 #include "clipboard_manager.h"
 
 #include <ctype.h>
+#include <fcntl.h>
+#include <limits.h>
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
@@ -10,6 +12,7 @@
 #include <unistd.h>
 #include "../data-management/file_management.h"
 #include "../environnement/constants.h"
+#include "tools.h"
 
 int xclip = -1;
 int wl_copy = -1;
@@ -26,7 +29,14 @@ static void setChildDeathSignal(void) {
   #endif
 }
 
-void createClipBoardTmpDir() { mkdir_p(CLIPBOARD_PATH, 0777); }
+static bool getClipboardFilePath(char* out_path, size_t out_size) {
+  char dir[PATH_MAX];
+  if (!getAlwideRuntimeDir(dir, sizeof(dir), "clipboard")) {
+    return false;
+  }
+  int n = snprintf(out_path, out_size, "%s/last_clip", dir);
+  return n > 0 && (size_t)n < out_size;
+}
 
 void updateXClipVars() {
   if (xclip == -1) {
@@ -50,8 +60,6 @@ void updateWlPasteVars() {
 }
 
 bool saveToClipBoard(Cursor begin, Cursor end) {
-  createClipBoardTmpDir();
-
   if (cursor_is_disabled(begin) || cursor_is_disabled(end)) {
     return true;
   }
@@ -66,12 +74,19 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
     begin = tmp;
   }
 
+  char tmp_file[PATH_MAX];
+  if (!getClipboardFilePath(tmp_file, sizeof(tmp_file))) {
+    return false;
+  }
 
-  char tmp_file[100];
-  sprintf(tmp_file, "%s", "/tmp/al/clipboard/last_clip");
+  int fd = open(tmp_file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+  if (fd < 0) {
+    return false;
+  }
 
-  FILE* f_out = fopen(tmp_file, "w");
+  FILE* f_out = fdopen(fd, "w");
   if (f_out == NULL) {
+    close(fd);
     return false;
   }
 
@@ -99,35 +114,53 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
 
   if (xclip == true) {
     if (fork() == 0) {
-      FILE* dev_null = fopen("/dev/null", "w");
-      dup2(fileno(dev_null), STDOUT_FILENO);
-      fclose(dev_null);
+      int dev_null_fd = open("/dev/null", O_WRONLY);
+      if (dev_null_fd >= 0) {
+        dup2(dev_null_fd, STDOUT_FILENO);
+        if (dev_null_fd > STDERR_FILENO) {
+          close(dev_null_fd);
+        }
+      }
 
-      FILE* f_last_clip = fopen("/tmp/al/clipboard/last_clip", "r");
-      dup2(fileno(f_last_clip), STDIN_FILENO);
-      fclose(f_last_clip);
+      int clip_fd = open(tmp_file, O_RDONLY | O_NOFOLLOW);
+      if (clip_fd < 0) {
+        _exit(1);
+      }
+      dup2(clip_fd, STDIN_FILENO);
+      if (clip_fd > STDERR_FILENO) {
+        close(clip_fd);
+      }
 
       setChildDeathSignal();
 
       execl(xclip_path, xclip_path, "-selection", "clipboard", "-in", NULL);
-      exit(1);
+      _exit(1);
     }
   }
 
   if (wl_copy == true) {
     if (fork() == 0) {
-      FILE* dev_null = fopen("/dev/null", "w");
-      dup2(fileno(dev_null), STDOUT_FILENO);
-      fclose(dev_null);
+      int dev_null_fd = open("/dev/null", O_WRONLY);
+      if (dev_null_fd >= 0) {
+        dup2(dev_null_fd, STDOUT_FILENO);
+        if (dev_null_fd > STDERR_FILENO) {
+          close(dev_null_fd);
+        }
+      }
 
-      FILE* f_last_clip = fopen("/tmp/al/clipboard/last_clip", "r");
-      dup2(fileno(f_last_clip), STDIN_FILENO);
-      fclose(f_last_clip);
+      int clip_fd = open(tmp_file, O_RDONLY | O_NOFOLLOW);
+      if (clip_fd < 0) {
+        _exit(1);
+      }
+      dup2(clip_fd, STDIN_FILENO);
+      if (clip_fd > STDERR_FILENO) {
+        close(clip_fd);
+      }
 
       setChildDeathSignal();
 
       execl(wl_copy_path, wl_copy_path, NULL);
-      exit(1);
+      _exit(1);
     }
   }
 
@@ -182,7 +215,16 @@ static FILE* openClipboardReader(pid_t* out_child_pid) {
     close(pipe_read[0]);
     close(pipe_read[1]);
     // If xclip and wl_paste are not found just using last_clip file.
-    f = fopen("/tmp/al/clipboard/last_clip", "r");
+    char tmp_file[PATH_MAX];
+    if (getClipboardFilePath(tmp_file, sizeof(tmp_file))) {
+      int fd = open(tmp_file, O_RDONLY | O_NOFOLLOW);
+      if (fd >= 0) {
+        f = fdopen(fd, "r");
+        if (f == NULL) {
+          close(fd);
+        }
+      }
+    }
     child_pid = 0;
   }
 

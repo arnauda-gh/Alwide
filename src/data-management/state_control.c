@@ -1,10 +1,14 @@
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
+#include "../utils/tools.h"
 #include "file_management.h"
 #include "state_control.h"
 
@@ -261,17 +265,32 @@ void destroyEndOfHistory(History* history) {
 }
 
 
-void createTmpDir() { mkdir_p(FILE_STATE_PATH, 0777); }
+void createTmpDir() {
+  char dir[PATH_MAX];
+  getAlwideStateDir(dir, sizeof(dir), "state_control");
+}
 
 bool saveCurrentStateControl(History root, History* current_state, char* fileName) {
-  createTmpDir();
+  char state_dir[PATH_MAX];
+  if (!getAlwideStateDir(state_dir, sizeof(state_dir), "state_control")) {
+    return false;
+  }
 
   char fileStateControl[PATH_MAX];
-  snprintf(fileStateControl, sizeof(fileStateControl), "%s%llu", FILE_STATE_PATH, hashFileName(fileName));
+  int n = snprintf(fileStateControl, sizeof(fileStateControl), "%s/%llu", state_dir, hashFileName(fileName));
+  if (n < 0 || (size_t)n >= sizeof(fileStateControl)) {
+    return false;
+  }
 
+  int fd = open(fileStateControl, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+  if (fd < 0) {
+    fprintf(stderr, "Impossible to save state control, couldn't open file %s.\r\n", fileStateControl);
+    return false;
+  }
 
-  FILE* f = fopen(fileStateControl, "w");
+  FILE* f = fdopen(fd, "w");
   if (f == NULL) {
+    close(fd);
     fprintf(stderr, "Impossible to save state control, couldn't open file %s.\r\n", fileStateControl);
     return false;
   }
@@ -319,11 +338,25 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
     return;
   }
 
-  char fileStateControl[PATH_MAX];
-  snprintf(fileStateControl, sizeof(fileStateControl), "%s%llu", FILE_STATE_PATH, hashFileName(io_file.path_abs));
+  char state_dir[PATH_MAX];
+  if (!getAlwideStateDir(state_dir, sizeof(state_dir), "state_control")) {
+    return;
+  }
 
-  FILE* f = fopen(fileStateControl, "r");
+  char fileStateControl[PATH_MAX];
+  int n = snprintf(fileStateControl, sizeof(fileStateControl), "%s/%llu", state_dir, hashFileName(io_file.path_abs));
+  if (n < 0 || (size_t)n >= sizeof(fileStateControl)) {
+    return;
+  }
+
+  int fd = open(fileStateControl, O_RDONLY | O_NOFOLLOW);
+  if (fd < 0) {
+    return;
+  }
+
+  FILE* f = fdopen(fd, "r");
   if (f == NULL) {
+    close(fd);
     return;
   }
 

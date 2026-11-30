@@ -82,33 +82,56 @@ unsigned long long hashFileName(char* fileName) {
 
 
 
-char* whereis(char* prog) {
-  char command[PATH_MAX + 20];
-  snprintf(command, sizeof(command), "whereis \"%s\"", prog);
+static bool isExecutableRegularFile(const char* path) {
+  struct stat st;
+  if (stat(path, &st) != 0) {
+    return false;
+  }
+  return S_ISREG(st.st_mode) && access(path, X_OK) == 0;
+}
 
-  FILE* f = popen(command, "r");
-  if (f == NULL) {
+char* whereis(const char* prog) {
+  if (prog == NULL || prog[0] == '\0') {
     return NULL;
   }
 
-  char* path = malloc(PATH_MAX);
-  if (path == NULL) {
-    pclose(f);
-    return NULL;
+  if (strchr(prog, '/') != NULL) {
+    return isExecutableRegularFile(prog) ? strdup(prog) : NULL;
   }
-  char tmp_shit[PATH_MAX];
-  char fmt[64];
-  // Limit fscanf to prevent buffer overflow, respecting PATH_MAX
-  snprintf(fmt, sizeof(fmt), " %%%ds %%%ds ", PATH_MAX - 1, PATH_MAX - 1);
-  int scan_res = fscanf(f, fmt, tmp_shit, path);
-  if (scan_res != 2) {
-    free(path);
-    pclose(f);
-    return NULL;
-  }
-  pclose(f);
 
-  return path;
+  const char* path_env = getenv("PATH");
+  if (path_env == NULL) {
+    return NULL;
+  }
+
+  const char* cursor = path_env;
+  while (true) {
+    const char* colon = strchr(cursor, ':');
+    size_t seg_len = colon != NULL ? (size_t)(colon - cursor) : strlen(cursor);
+
+    const char* dir = seg_len == 0 ? "." : cursor;
+    size_t dir_len = seg_len == 0 ? 1 : seg_len;
+
+    char candidate[PATH_MAX];
+    int n;
+    if (dir[dir_len - 1] == '/') {
+      n = snprintf(candidate, sizeof(candidate), "%.*s%s", (int)dir_len, dir, prog);
+    }
+    else {
+      n = snprintf(candidate, sizeof(candidate), "%.*s/%s", (int)dir_len, dir, prog);
+    }
+
+    if (n > 0 && (size_t)n < sizeof(candidate) && isExecutableRegularFile(candidate)) {
+      return strdup(candidate);
+    }
+
+    if (colon == NULL) {
+      break;
+    }
+    cursor = colon + 1;
+  }
+
+  return NULL;
 }
 
 
@@ -202,33 +225,151 @@ char* loadFullFile(const char* path, long* length) {
 }
 
 
+static bool checkIsDir(const char* path) {
+  struct stat st;
+  return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 // Fonction qui crée récursivement les répertoires comme `mkdir -p`
 int mkdir_p(const char* path, mode_t mode) {
-  char tmp[1024];
-  char* p = NULL;
-  size_t len;
-
-  snprintf(tmp, sizeof(tmp), "%s", path);
-  len = strlen(tmp);
-  if (tmp[len - 1] == '/') {
-    tmp[len - 1] = '\0';
+  if (path == NULL || path[0] == '\0') {
+    return -1;
   }
 
-  for (p = tmp + 1; *p; p++) {
+  char tmp[PATH_MAX];
+  int n = snprintf(tmp, sizeof(tmp), "%s", path);
+  if (n < 0 || (size_t)n >= sizeof(tmp)) {
+    return -1;
+  }
+
+  size_t len = (size_t)n;
+  while (len > 1 && tmp[len - 1] == '/') {
+    tmp[len - 1] = '\0';
+    len--;
+  }
+
+  for (char* p = tmp + 1; *p; p++) {
     if (*p == '/') {
       *p = '\0';
-      if (mkdir(tmp, mode) != 0 && errno != EEXIST) {
-        perror("mkdir");
-        return -1;
+      if (mkdir(tmp, mode) != 0) {
+        if (errno != EEXIST || !checkIsDir(tmp)) {
+          perror("mkdir");
+          return -1;
+        }
       }
       *p = '/';
     }
   }
-  if (mkdir(tmp, mode) != 0 && errno != EEXIST) {
-    perror("mkdir");
-    return -1;
+  if (mkdir(tmp, mode) != 0) {
+    if (errno != EEXIST || !checkIsDir(tmp)) {
+      perror("mkdir");
+      return -1;
+    }
   }
   return 0;
+}
+
+static bool ensurePrivateDir(const char* dir_path) {
+  if (mkdir_p(dir_path, 0700) != 0) {
+    return false;
+  }
+  struct stat st;
+  if (lstat(dir_path, &st) != 0) {
+    return false;
+  }
+  if (!S_ISDIR(st.st_mode) || st.st_uid != getuid()) {
+    return false;
+  }
+  if ((st.st_mode & 0777) != 0700) {
+    if (chmod(dir_path, 0700) != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool resolvePrivateSubdir(const char* base_dir, const char* subdir, char* out_path, size_t out_size) {
+  if (!ensurePrivateDir(base_dir)) {
+    return false;
+  }
+
+  if (subdir != NULL && subdir[0] != '\0') {
+    int n = snprintf(out_path, out_size, "%s/%s", base_dir, subdir);
+    if (n < 0 || (size_t)n >= out_size) {
+      return false;
+    }
+    return ensurePrivateDir(out_path);
+  }
+
+  int n = snprintf(out_path, out_size, "%s", base_dir);
+  return n >= 0 && (size_t)n < out_size;
+}
+
+bool getAlwideStateDir(char* out_path, size_t out_size, const char* subdir) {
+  if (out_path == NULL || out_size == 0) {
+    return false;
+  }
+
+  char base_dir[PATH_MAX];
+  const char* xdg_state = getenv("XDG_STATE_HOME");
+  const char* home = getenv("HOME");
+  int n = -1;
+
+  if (xdg_state != NULL && xdg_state[0] == '/') {
+    n = snprintf(base_dir, sizeof(base_dir), "%s/alwide", xdg_state);
+  }
+  else if (home != NULL && home[0] != '\0') {
+    n = snprintf(base_dir, sizeof(base_dir), "%s/.local/state/alwide", home);
+  }
+  else {
+    n = snprintf(base_dir, sizeof(base_dir), "/tmp/alwide-%lu", (unsigned long)getuid());
+  }
+
+  if (n < 0 || (size_t)n >= sizeof(base_dir)) {
+    return false;
+  }
+
+  return resolvePrivateSubdir(base_dir, subdir, out_path, out_size);
+}
+
+bool getAlwideRuntimeDir(char* out_path, size_t out_size, const char* subdir) {
+  if (out_path == NULL || out_size == 0) {
+    return false;
+  }
+
+  const char* xdg_runtime = getenv("XDG_RUNTIME_DIR");
+  if (xdg_runtime != NULL && xdg_runtime[0] == '/') {
+    char base_dir[PATH_MAX];
+    int n = snprintf(base_dir, sizeof(base_dir), "%s/alwide", xdg_runtime);
+    if (n < 0 || (size_t)n >= sizeof(base_dir)) {
+      return false;
+    }
+    return resolvePrivateSubdir(base_dir, subdir, out_path, out_size);
+  }
+
+  return getAlwideStateDir(out_path, out_size, subdir);
+}
+
+static bool getAlwideStateFilePath(const char* filename, char* out_path, size_t out_size) {
+  if (out_path == NULL || out_size == 0 || filename == NULL) {
+    return false;
+  }
+
+  char state_dir[PATH_MAX];
+  if (!getAlwideStateDir(state_dir, sizeof(state_dir), NULL)) {
+    return false;
+  }
+
+  int n = snprintf(out_path, out_size, "%s/%s", state_dir, filename);
+  return n >= 0 && (size_t)n < out_size;
+}
+
+bool getAlwideLspLogPath(char* out_path, size_t out_size) {
+  return getAlwideStateFilePath("lsp.log", out_path, out_size);
+}
+
+bool getAlwideLogPath(char* out_path, size_t out_size) {
+  return getAlwideStateFilePath("alwide.log", out_path, out_size);
 }
 
 

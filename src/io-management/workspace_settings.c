@@ -8,6 +8,7 @@
 #include <sys/ttydefaults.h>
 #include "../environnement/constants.h"
 #include "../terminal/windows/few.h"
+#include "../utils/tools.h"
 
 
 void getWorkspaceSettingsForCurrentDir(WorkspaceSettings* settings, FileContainer* files, int file_count,
@@ -48,14 +49,14 @@ void destroyWorkspaceSettings(WorkspaceSettings* settings) {
 
 void touchDirSettingsFolder() {
   const char* home = getenv("HOME");
-  if (!home) {
+  if (!home || home[0] == '\0') {
     return;
   }
-  char command[PATH_MAX + 100];
-  snprintf(command, sizeof(command), "mkdir -p \"%s/%s\"", home, CONFIG_FOLDER);
-  system(command);
-  snprintf(command, sizeof(command), "mkdir -p \"%s/%s/%s\"", home, CONFIG_FOLDER, FOLDER_DIR_SETTINGS_NAME);
-  system(command);
+  char dir_path[PATH_MAX];
+  int n = snprintf(dir_path, sizeof(dir_path), "%s/%s/%s", home, CONFIG_FOLDER, FOLDER_DIR_SETTINGS_NAME);
+  if (n > 0 && (size_t)n < sizeof(dir_path)) {
+    mkdir_p(dir_path, 0700);
+  }
 }
 
 void saveWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {

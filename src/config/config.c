@@ -1,11 +1,13 @@
 #include "config.h"
 
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "../utils/logger.h"
+#include "../utils/tools.h"
 
 bool configExist() {
   char path[PATH_MAX];
@@ -24,15 +26,24 @@ bool configExist() {
 }
 
 void touchConfig() {
-  char command[PATH_MAX + 100];
   const char* home = getenv("HOME");
-  if (!home) {
+  if (!home || home[0] == '\0') {
     return;
   }
-  snprintf(command, sizeof(command), "mkdir -p \"%s/%s\"", home, CONFIG_FOLDER);
-  system(command);
-  snprintf(command, sizeof(command), "touch \"%s/%s\"", home, CONFIG_PATH);
-  system(command);
+  char dir_path[PATH_MAX];
+  int n = snprintf(dir_path, sizeof(dir_path), "%s/%s", home, CONFIG_FOLDER);
+  if (n > 0 && (size_t)n < sizeof(dir_path)) {
+    mkdir_p(dir_path, 0700);
+  }
+
+  char file_path[PATH_MAX];
+  n = snprintf(file_path, sizeof(file_path), "%s/%s", home, CONFIG_PATH);
+  if (n > 0 && (size_t)n < sizeof(file_path)) {
+    int fd = open(file_path, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
+    if (fd >= 0) {
+      close(fd);
+    }
+  }
 }
 
 cJSON* loadConfig() {
