@@ -1,5 +1,6 @@
 #include "graphics_tools.h"
 #include <assert.h>
+#include <ctype.h>
 #include <limits.h>
 #include <string.h>
 #include "../data-management/encoding/utf8.h"
@@ -25,8 +26,10 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
       current_line_length = 0;
     }
     else {
-      Char_U8 tmp_ch = readChar_U8FromCharArray(ch + current_ch_index);
-      current_ch_index += sizeChar_U8(tmp_ch) - 1;
+      size_t consumed = 0;
+      Char_U8 tmp_ch =
+        readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
+      current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
       (*current_column)++;
       if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
         if (current_line_length > max_line) {
@@ -50,7 +53,8 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
 
 void printToNcursesNCharFromString(WINDOW* w, char* str, int n) {
   for (int i = 0; i < n && str[i] != '\0'; i++) {
-    wprintw(w, "%c", str[i]);
+    unsigned char c = (unsigned char)str[i];
+    wprintw(w, "%c", iscntrl(c) ? ' ' : (char)c);
   }
 }
 
@@ -77,8 +81,10 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
       wmove(w, offset_y + current_row, offset_x);
     }
     else {
-      Char_U8 tmp_ch = readChar_U8FromCharArray(ch + current_ch_index);
-      current_ch_index += sizeChar_U8(tmp_ch) - 1;
+      size_t consumed = 0;
+      Char_U8 tmp_ch =
+        readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
+      current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
 
       if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
         current_line_length = 0;
@@ -106,6 +112,18 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
 }
 
 void gui_printChar_U8ToNcurses(WINDOW* w, Char_U8 ch) {
+  Unicode cp = utf8_to_unicode(ch);
+  if (isDangerousDisplayChar(cp)) {
+    /* Render BiDi/control chars visibly as 1-cell reverse '?' (Trojan Source protection). */
+    attr_t old_attrs = A_NORMAL;
+    short old_pair = 0;
+    wattr_get(w, &old_attrs, &old_pair, NULL);
+    wattr_set(w, old_attrs | A_REVERSE, old_pair, NULL);
+    waddch(w, '?');
+    wattr_set(w, old_attrs, old_pair, NULL);
+    return;
+  }
+
   int size = sizeChar_U8(ch);
   if (size > 0) {
     waddnstr(w, ch.t, size);

@@ -54,6 +54,17 @@ Char_U8 readChar_U8FromCharArray(char* ch);
 Char_U8 readChar_U8FromCharArrayWithFirst(char* array, char c);
 
 /**
+ * Safely decode one UTF-8 character from an untrusted, length-bounded buffer.
+ * Never reads past `remaining` bytes; on truncated/invalid UTF-8, consumes 1 byte and returns '?'.
+ */
+Char_U8 readChar_U8FromUntrustedArray(const char* buf, size_t remaining, size_t* out_consumed);
+
+/**
+ * Returns true for control (C0/C1) and Unicode BiDi formatting characters (Trojan Source).
+ */
+bool isDangerousDisplayChar(Unicode cp);
+
+/**
  * Print in the file the bits of a char.
  */
 void printCharToBits(FILE* f, char ch);
