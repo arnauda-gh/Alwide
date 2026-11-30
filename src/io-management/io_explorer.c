@@ -4,16 +4,18 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <libgen.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 void initFolder(char* path, ExplorerFolder* folder) {
   folder->folders = NULL;
   folder->files = NULL;
   folder->folder_count = 0;
   folder->file_count = 0;
-  strncpy(folder->path, path, PATH_MAX);
+  snprintf(folder->path, sizeof(folder->path), "%s", path);
   folder->open = false;
   folder->discovered = false;
 }
@@ -39,8 +41,18 @@ void discoverFolder(ExplorerFolder* folder) {
       if (strcmp(dir->d_name, ".") != 0 && strcmp(dir->d_name, "..") != 0 && strcmp(dir->d_name, ".git") != 0 &&
           strcmp(dir->d_name, ".idea") != 0) {
         char abs_path[PATH_MAX];
-        snprintf(abs_path, sizeof(abs_path), "%s/%s", folder->path, dir->d_name);
-        if (dir->d_type == DT_DIR) {
+        int n = snprintf(abs_path, sizeof(abs_path), "%s/%s", folder->path, dir->d_name);
+        if (n < 0 || (size_t)n >= sizeof(abs_path)) {
+          continue;
+        }
+        bool is_dir = (dir->d_type == DT_DIR);
+        if (dir->d_type == DT_UNKNOWN) {
+          struct stat st;
+          if (lstat(abs_path, &st) == 0) {
+            is_dir = S_ISDIR(st.st_mode);
+          }
+        }
+        if (is_dir) {
           // Dir
           // reallocate for one new element.
           folder->folder_count++;
@@ -62,9 +74,14 @@ void discoverFolder(ExplorerFolder* folder) {
           initFolder(abs_path, folder->folders + i);
         }
         else {
-          // file
+          /* Keep symlink paths un-dereferenced so Rename/Delete act on the link, not its target. */
           folder->file_count++;
-          folder->files = realloc(folder->files, sizeof(ExplorerFile) * folder->file_count);
+          ExplorerFile* new_files = realloc(folder->files, sizeof(ExplorerFile) * folder->file_count);
+          if (new_files == NULL) {
+            folder->file_count--;
+            continue;
+          }
+          folder->files = new_files;
           // insert in alphabet order
           int i = 0;
           for (; i < folder->file_count - 1; i++) {
@@ -73,7 +90,7 @@ void discoverFolder(ExplorerFolder* folder) {
             }
           }
           memmove(folder->files + i + 1, folder->files + i, (folder->file_count - i - 1) * sizeof(ExplorerFile));
-          realpath(abs_path, folder->files[i].path);
+          snprintf(folder->files[i].path, sizeof(folder->files[i].path), "%s", abs_path);
         }
       }
     }

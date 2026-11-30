@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "../config/language_feature.h"
 #include "../environnement/global_variables.h"
@@ -31,6 +32,11 @@ void destroyFileContainer(FileContainer* container) {
 
 void openNewFile(char* file_path, FileContainer** files, int* file_count, int* current_file, bool* refresh_ofw,
                  bool* refresh_local_vars) {
+  struct stat st;
+  if (stat(file_path, &st) == 0 && !S_ISREG(st.st_mode)) {
+    return;
+  }
+
   // Update editors vars
   *refresh_local_vars = true;
   *refresh_ofw = true;
