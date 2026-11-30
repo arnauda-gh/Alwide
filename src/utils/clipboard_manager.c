@@ -1,6 +1,7 @@
 #include "clipboard_manager.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #ifdef __linux__
@@ -27,6 +28,11 @@ static void setChildDeathSignal(void) {
   #ifdef __linux__
     prctl(PR_SET_PDEATHSIG, SIGTERM);
   #endif
+}
+
+static bool isWaylandSession(void) {
+  const char* wayland_display = getenv("WAYLAND_DISPLAY");
+  return wayland_display != NULL && wayland_display[0] != '\0';
 }
 
 static bool getClipboardFilePath(char* out_path, size_t out_size) {
@@ -74,6 +80,7 @@ static void spawnDetachedClipboardWriter(const char* exe_path, char* const argv[
       int dev_null_fd = open("/dev/null", O_WRONLY);
       if (dev_null_fd >= 0) {
         dup2(dev_null_fd, STDOUT_FILENO);
+        dup2(dev_null_fd, STDERR_FILENO);
         if (dev_null_fd > STDERR_FILENO) {
           close(dev_null_fd);
         }
@@ -88,14 +95,16 @@ static void spawnDetachedClipboardWriter(const char* exe_path, char* const argv[
         close(clip_fd);
       }
 
-      setChildDeathSignal();
+      /* Do NOT call setChildDeathSignal() (PR_SET_PDEATHSIG) here: the intermediate
+       * parent exits immediately for double-fork detachment, which would kill the grandchild. */
 
       execv(exe_path, argv);
       _exit(1);
     }
     _exit(0);
   }
-  (void)waitpid(pid, NULL, 0);
+  while (waitpid(pid, NULL, 0) == -1 && errno == EINTR) {
+  }
 }
 
 bool saveToClipBoard(Cursor begin, Cursor end) {
@@ -151,7 +160,7 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
     return false;
   }
 
-  if (wl_copy == true) {
+  if (wl_copy == true && (isWaylandSession() || xclip == false)) {
     char* const argv[] = {wl_copy_path, NULL};
     spawnDetachedClipboardWriter(wl_copy_path, argv, tmp_file);
   }
@@ -177,7 +186,7 @@ static FILE* openClipboardReader(pid_t* out_child_pid) {
   pid_t child_pid = 0;
 
   // prefer using wl_paste instead of xclip
-  if (wl_paste == true) {
+  if (wl_paste == true && (isWaylandSession() || xclip == false)) {
     child_pid = fork();
     if (child_pid == 0) {
       dup2(pipe_read[1], STDOUT_FILENO);
