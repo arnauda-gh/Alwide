@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "../utils/logger.h"
 #include "../utils/tools.h"
@@ -71,42 +72,55 @@ cJSON* loadConfig() {
     char default_assets_path[PATH_MAX];
     char check_path[PATH_MAX];
 
-    if (assets_env) {
-      strncpy(default_assets_path, assets_env, PATH_MAX - 1);
+    if (assets_env != NULL && assets_env[0] != '\0') {
+      snprintf(default_assets_path, sizeof(default_assets_path), "%s", assets_env);
     }
     else {
+#ifdef _SHOW_ERROR
+      /* Only allow CWD ./assets in debug builds to prevent untrusted-repo config RCE in release. */
       // 1. Check local assets (for developers)
-      if (access("assets/languages-features.json", F_OK) == 0) {
-        getcwd(default_assets_path, PATH_MAX);
-        strncat(default_assets_path, "/assets", PATH_MAX - strlen(default_assets_path) - 1);
+      char cwd[PATH_MAX];
+      if (access("assets/languages-features.json", F_OK) == 0 && getcwd(cwd, sizeof(cwd)) != NULL) {
+        snprintf(default_assets_path, sizeof(default_assets_path), "%s/assets", cwd);
       }
-      // 2. Check user config
-      else {
-        snprintf(check_path, PATH_MAX, "%s/.config/alwide/languages-features.json", home);
+      else
+#endif
+      {
+        // 2. Check user config
+        snprintf(check_path, sizeof(check_path), "%s/.config/alwide/languages-features.json", home);
         if (access(check_path, F_OK) == 0) {
-          strncpy(default_assets_path, "~/.config/alwide", PATH_MAX - 1);
+          snprintf(default_assets_path, sizeof(default_assets_path), "~/.config/alwide");
         }
 #ifdef DATADIR
         // 3. Check system-wide assets
         else {
-          snprintf(check_path, PATH_MAX, "%s/languages-features.json", DATADIR);
+          snprintf(check_path, sizeof(check_path), "%s/languages-features.json", DATADIR);
           if (access(check_path, F_OK) == 0) {
-            strncpy(default_assets_path, DATADIR, PATH_MAX - 1);
+            snprintf(default_assets_path, sizeof(default_assets_path), "%s", DATADIR);
           }
           else {
-            strncpy(default_assets_path, "~/.config/alwide", PATH_MAX - 1);
+            snprintf(default_assets_path, sizeof(default_assets_path), "~/.config/alwide");
           }
         }
 #else
         else {
-          strncpy(default_assets_path, "~/.config/alwide", PATH_MAX - 1);
+          snprintf(default_assets_path, sizeof(default_assets_path), "~/.config/alwide");
         }
 #endif
       }
     }
-    default_assets_path[PATH_MAX - 1] = '\0';
 
-    fprintf(f, "{\n    \"default_path\": \"%s\"\n}\n", default_assets_path);
+    cJSON* default_cfg = cJSON_CreateObject();
+    if (default_cfg != NULL) {
+      cJSON_AddStringToObject(default_cfg, "default_path", default_assets_path);
+      char* json_text = cJSON_Print(default_cfg);
+      if (json_text != NULL) {
+        fputs(json_text, f);
+        fputc('\n', f);
+        free(json_text);
+      }
+      cJSON_Delete(default_cfg);
+    }
     fclose(f);
   }
 
@@ -117,22 +131,20 @@ cJSON* loadConfig() {
     return NULL;
   }
 
-  fseek(f, 0, SEEK_END);
-  long fsize = ftell(f);
-  fseek(f, 0, SEEK_SET); /* same as rewind(f); */
-
-  if (fsize < 0) {
+  struct stat st;
+  if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 10 * 1024 * 1024) {
     fclose(f);
     return NULL;
   }
+  long fsize = (long)st.st_size;
 
-  char* file_content = malloc(fsize + 1);
+  char* file_content = malloc((size_t)fsize + 1);
   if (!file_content) {
     fclose(f);
     return NULL;
   }
 
-  size_t bytes_read = fread(file_content, 1, fsize, f);
+  size_t bytes_read = fread(file_content, 1, (size_t)fsize, f);
   fclose(f);
 
   file_content[bytes_read] = 0;

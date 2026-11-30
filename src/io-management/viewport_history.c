@@ -31,9 +31,13 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
     return;
   }
 
-  int path_len = 200 /* Size of str can contain int */ + strlen(home) + strlen(FILE_HISTORY_PATH);
-  char path[path_len + 10];
-  snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  char path[PATH_MAX];
+  int n = snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  if (n < 0 || (size_t)n >= sizeof(path)) {
+    *row = 1;
+    *column = 0;
+    return;
+  }
 
   FILE* f = fopen(path, "r");
 
@@ -56,9 +60,11 @@ void setlastFilePosition(char* fileName, int row, int column, int screen_x, int 
     return;
   }
 
-  int path_len = 20 /* Size of str can contain int */ + strlen(home) + strlen(FILE_HISTORY_PATH);
-  char path[path_len + 10];
-  snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  char path[PATH_MAX];
+  int n = snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  if (n < 0 || (size_t)n >= sizeof(path)) {
+    return;
+  }
 
   FILE* f = fopen(path, "w");
 

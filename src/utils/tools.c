@@ -70,14 +70,16 @@ int powInt(int x, int y) {
  * Give as fileName the absolute path of the file !
  */
 unsigned long long hashFileName(char* fileName) {
-  int length = strlen(fileName);
-  unsigned long long value = powInt(length, 4);
-
-  for (int i = 0; i < length; i++) {
-    value += i * i * i * i * fileName[i];
+  if (fileName == NULL) {
+    return 0;
   }
-
-  return value;
+  /* 64-bit FNV-1a avoids signed overflow UB and trivial path collisions. */
+  uint64_t hash = 14695981039346656037ULL;
+  for (const unsigned char* p = (const unsigned char*)fileName; *p != '\0'; p++) {
+    hash ^= *p;
+    hash *= 1099511628211ULL;
+  }
+  return (unsigned long long)hash;
 }
 
 
@@ -207,19 +209,30 @@ int hashString(unsigned char* str) {
 
 
 char* loadFullFile(const char* path, long* length) {
+  if (path == NULL || length == NULL) {
+    return NULL;
+  }
   FILE* f = fopen(path, "rb");
   if (!f) {
     return NULL;
   }
-  fseek(f, 0, SEEK_END);
-  *length = ftell(f);
-  fseek(f, 0, SEEK_SET); /* same as rewind(f); */
+  struct stat st;
+  if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 64 * 1024 * 1024) {
+    fclose(f);
+    return NULL;
+  }
+  *length = (long)st.st_size;
 
-  char* string = malloc(*length + 1);
-  fread(string, *length, 1, f);
+  char* string = malloc((size_t)*length + 1);
+  if (!string) {
+    fclose(f);
+    return NULL;
+  }
+  size_t read_bytes = fread(string, 1, (size_t)*length, f);
   fclose(f);
 
-  string[*length] = 0;
+  string[read_bytes] = 0;
+  *length = (long)read_bytes;
 
   return string;
 }
@@ -402,6 +415,14 @@ static int hex_to_int(char c) {
 }
 
 void decodeURI(const char* src, char* dest, size_t dest_size) {
+  if (dest == NULL || dest_size == 0) {
+    return;
+  }
+  if (src == NULL) {
+    dest[0] = '\0';
+    return;
+  }
+
   const char* p = src;
   size_t written = 0;
 
@@ -417,11 +438,15 @@ void decodeURI(const char* src, char* dest, size_t dest_size) {
   }
 
   while (*p && (written + 1 < dest_size)) {
-    if (*p == '%' && isxdigit(p[1]) && isxdigit(p[2])) {
+    if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])) {
       int high = hex_to_int(p[1]);
       int low = hex_to_int(p[2]);
       if (high != -1 && low != -1) {
-        *dest++ = (char)((high << 4) | low);
+        char decoded = (char)((high << 4) | low);
+        if (decoded == '\0') {
+          break;
+        }
+        *dest++ = decoded;
         p += 3;
         written++;
         continue;
@@ -431,6 +456,57 @@ void decodeURI(const char* src, char* dest, size_t dest_size) {
     written++;
   }
   *dest = '\0';
+}
+
+/* Decode only local file:// URIs (empty or localhost authority) and reject NUL (%00) injection. */
+bool decodeFileURI(const char* src, char* dest, size_t dest_size) {
+  if (dest == NULL || dest_size == 0) {
+    return false;
+  }
+  dest[0] = '\0';
+
+  if (src == NULL || strncmp(src, "file://", 7) != 0) {
+    return false;
+  }
+
+  const char* p = src + 7;
+  if (*p == '/') {
+    /* file:///abs/path */
+  }
+  else if (strncmp(p, "localhost/", 10) == 0) {
+    p += 9;
+  }
+  else {
+    return false;
+  }
+
+  size_t written = 0;
+  while (*p != '\0') {
+    if (written + 1 >= dest_size) {
+      dest[0] = '\0';
+      return false;
+    }
+    if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])) {
+      int high = hex_to_int(p[1]);
+      int low = hex_to_int(p[2]);
+      if (high == -1 || low == -1) {
+        dest[0] = '\0';
+        return false;
+      }
+      unsigned char byte = (unsigned char)((high << 4) | low);
+      if (byte == '\0') {
+        dest[0] = '\0';
+        return false;
+      }
+      dest[written++] = (char)byte;
+      p += 3;
+    }
+    else {
+      dest[written++] = *p++;
+    }
+  }
+  dest[written] = '\0';
+  return dest[0] == '/';
 }
 
 

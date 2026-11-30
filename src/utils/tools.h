@@ -61,6 +61,8 @@ char* trim(char* ch);
 
 void decodeURI(const char* src, char* dest, size_t dest_size);
 
+bool decodeFileURI(const char* src, char* dest, size_t dest_size);
+
 void encodeURI(const char* src, char* dest, size_t dest_size);
 
 void resolvePath(char* dest, size_t dest_size, const char* src);

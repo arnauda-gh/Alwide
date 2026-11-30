@@ -5,6 +5,7 @@
 #include "../config/config.h"
 
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/ttydefaults.h>
 #include "../environnement/constants.h"
 #include "../terminal/windows/few.h"
@@ -63,7 +64,9 @@ void saveWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
   touchDirSettingsFolder();
 
   char abs_dir_path[PATH_MAX];
-  realpath(dir_path, abs_dir_path);
+  if (realpath(dir_path, abs_dir_path) == NULL) {
+    return;
+  }
 
   unsigned long long hash_dir_path = hashFileName(abs_dir_path);
 
@@ -83,18 +86,20 @@ void saveWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
 
   cJSON* json_settings = WorkspaceSettingsToJSON(settings);
   char* json_text = cJSON_Print(json_settings);
-
-  fprintf(f, "%s", json_text);
+  if (json_text != NULL) {
+    fprintf(f, "%s", json_text);
+    free(json_text);
+  }
 
   cJSON_Delete(json_settings);
-
-  free(json_text);
   fclose(f);
 }
 
 bool loadWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
   char abs_dir_path[PATH_MAX];
-  realpath(dir_path, abs_dir_path);
+  if (realpath(dir_path, abs_dir_path) == NULL) {
+    return false;
+  }
 
   unsigned long long hash_dir_path = hashFileName(abs_dir_path);
 
@@ -122,19 +127,29 @@ bool loadWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
     return false;
   }
 
-  fseek(f, 0, SEEK_END);
-  long fsize = ftell(f);
-  fseek(f, 0, SEEK_SET); /* same as rewind(f); */
+  struct stat st;
+  if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 16L * 1024L * 1024L) {
+    fclose(f);
+    return false;
+  }
+  long fsize = (long)st.st_size;
 
-  char* file_content = malloc(fsize + 1);
-  fread(file_content, fsize, 1, f);
+  char* file_content = malloc((size_t)fsize + 1);
+  if (!file_content) {
+    fclose(f);
+    return false;
+  }
+  size_t read_bytes = fread(file_content, 1, (size_t)fsize, f);
   fclose(f);
 
-  file_content[fsize] = 0;
+  file_content[read_bytes] = 0;
 
   cJSON* json_settings = cJSON_Parse(file_content);
 
   free(file_content);
+  if (!json_settings) {
+    return false;
+  }
 
   JSONToWorkspaceSettings(settings, json_settings);
 
@@ -181,18 +196,61 @@ cJSON* WorkspaceSettingsToJSON(WorkspaceSettings* settings) {
 }
 
 void JSONToWorkspaceSettings(WorkspaceSettings* settings, cJSON* json) {
-  settings->file_count = cJSON_GetNumberValue(cJSON_GetObjectItem(json, "file_count"));
-  settings->current_opened_file = cJSON_GetNumberValue(cJSON_GetObjectItem(json, "current_opened_file"));
-  cJSON* file_array = cJSON_GetObjectItem(json, "files");
-  settings->files = malloc(sizeof(char*) * settings->file_count);
-  for (int i = 0; i < settings->file_count; i++) {
-    char* value = cJSON_GetStringValue(cJSON_GetArrayItem(file_array, i));
-
-    int size = strlen(value) + 1;
-    settings->files[i] = malloc(size * sizeof(char));
-    memcpy(settings->files[i], value, size);
-    settings->files[i][size - 1] = '\0';
+  if (!cJSON_IsObject(json)) {
+    settings->file_count = 0;
+    settings->current_opened_file = 0;
+    settings->files = NULL;
+    settings->showing_opened_file_window = false;
+    settings->showing_file_explorer_window = false;
+    settings->file_explorer_size = 0;
+    settings->nav_back_size = 0;
+    settings->nav_back_items = NULL;
+    settings->nav_forward_size = 0;
+    settings->nav_forward_items = NULL;
+    return;
   }
+
+  cJSON* file_array = cJSON_GetObjectItem(json, "files");
+  int array_size = cJSON_IsArray(file_array) ? cJSON_GetArraySize(file_array) : 0;
+  cJSON* fc_item = cJSON_GetObjectItem(json, "file_count");
+  int requested_count = cJSON_IsNumber(fc_item) ? (int)cJSON_GetNumberValue(fc_item) : array_size;
+  if (requested_count < 0) {
+    requested_count = 0;
+  }
+  if (requested_count > array_size) {
+    requested_count = array_size;
+  }
+
+  settings->files = (requested_count > 0) ? malloc(sizeof(char*) * (size_t)requested_count) : NULL;
+  int actual_count = 0;
+  if (settings->files != NULL) {
+    for (int i = 0; i < requested_count; i++) {
+      const char* value = cJSON_GetStringValue(cJSON_GetArrayItem(file_array, i));
+      if (value == NULL) {
+        continue;
+      }
+      size_t size = strlen(value) + 1;
+      settings->files[actual_count] = malloc(size);
+      if (settings->files[actual_count] != NULL) {
+        memcpy(settings->files[actual_count], value, size);
+        actual_count++;
+      }
+    }
+  }
+  settings->file_count = actual_count;
+
+  cJSON* cof_item = cJSON_GetObjectItem(json, "current_opened_file");
+  int cof = cJSON_IsNumber(cof_item) ? (int)cJSON_GetNumberValue(cof_item) : 0;
+  if (cof < 0) {
+    cof = 0;
+  }
+  if (settings->file_count > 0 && cof >= settings->file_count) {
+    cof = settings->file_count - 1;
+  }
+  else if (settings->file_count == 0) {
+    cof = 0;
+  }
+  settings->current_opened_file = cof;
 
   settings->showing_opened_file_window = cJSON_IsTrue(cJSON_GetObjectItem(json, "showing_opened_file_window"));
   settings->showing_file_explorer_window = cJSON_IsTrue(cJSON_GetObjectItem(json, "showing_file_explorer_window"));

@@ -361,7 +361,10 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
   }
 
   struct stat attr;
-  stat(io_file.path_abs, &attr);
+  if (stat(io_file.path_abs, &attr) != 0) {
+    fclose(f);
+    return;
+  }
 
   long loaded_sec;
   if (fscanf(f, "%ld\n", &loaded_sec) != 1) {
@@ -374,53 +377,69 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
     return;
   }
 
-  // TODO may use fread() instead of fscanf().
   History* state_to_return = *current_state;
   char scan_separtor;
   while (true) {
     char isCurrentState;
-    if (fscanf(f, "%c", &isCurrentState) == EOF) {
+    if (fscanf(f, "%c", &isCurrentState) != 1) {
       break;
     }
 
     Action action;
     action.ch = NULL;
-    char tmp_ch_action_read;
-    fscanf(f, "%c%c%c%lld%c", &scan_separtor, &tmp_ch_action_read, &scan_separtor, &action.time, &scan_separtor);
+    action.unique_ch = '\0';
+    char tmp_ch_action_read = '\0';
+    if (fscanf(f, "%c%c%c%lld%c", &scan_separtor, &tmp_ch_action_read, &scan_separtor, &action.time,
+               &scan_separtor) != 5) {
+      goto corrupt;
+    }
     action.action = tmp_ch_action_read;
 
     switch (action.action) {
       case DELETE:
-        fscanf(f, "%d%c%d%c%d%c", &action.cur.row, &scan_separtor, &action.cur.column, &scan_separtor,
-               &action.byte_start, &scan_separtor);
-        long str_len;
-        fscanf(f, "%ld%c", &str_len, &scan_separtor);
-        action.ch = malloc(str_len + 1);
-        assert(action.ch != NULL);
-        for (int i = 0; i < str_len; i++) {
-          fscanf(f, "%c", action.ch + i);
+        if (fscanf(f, "%d%c%d%c%d%c", &action.cur.row, &scan_separtor, &action.cur.column, &scan_separtor,
+                   &action.byte_start, &scan_separtor) != 6) {
+          goto corrupt;
+        }
+        /* Reject malformed or oversized lengths before allocating and reading raw payload. */
+        long str_len = -1;
+        if (fscanf(f, "%ld%c", &str_len, &scan_separtor) != 2 || str_len < 0 || str_len > 16L * 1024L * 1024L) {
+          goto corrupt;
+        }
+        action.ch = malloc((size_t)str_len + 1);
+        if (action.ch == NULL) {
+          goto corrupt;
+        }
+        if (str_len > 0 && fread(action.ch, 1, (size_t)str_len, f) != (size_t)str_len) {
+          free(action.ch);
+          goto corrupt;
         }
         action.ch[str_len] = '\0';
-        // printf("%ld\r\n", strlen(action.ch));
-        // printf("%s\r\n", action.ch);
-        // exit(0);
-        fscanf(f, "%c", &scan_separtor);
+        (void)fgetc(f);
         break;
       case DELETE_ONE:
-        fscanf(f, "%d%c%d%c%d%c", &action.cur.row, &scan_separtor, &action.cur.column, &scan_separtor,
-               &action.byte_start, &scan_separtor);
-        fscanf(f, "%c%c", &action.unique_ch, &scan_separtor);
+        if (fscanf(f, "%d%c%d%c%d%c", &action.cur.row, &scan_separtor, &action.cur.column, &scan_separtor,
+                   &action.byte_start, &scan_separtor) != 6) {
+          goto corrupt;
+        }
+        if (fscanf(f, "%c%c", &action.unique_ch, &scan_separtor) != 2) {
+          goto corrupt;
+        }
         break;
       case INSERT:
-        fscanf(f, "%d%c%d%c%d%c", &action.cur.row, &scan_separtor, &action.cur.column, &scan_separtor,
-               &action.byte_start, &scan_separtor);
-        fscanf(f, "%d%c%d%c%d%c", &action.cur_end.row, &scan_separtor, &action.cur_end.column, &scan_separtor,
-               &action.byte_end, &scan_separtor);
+        if (fscanf(f, "%d%c%d%c%d%c", &action.cur.row, &scan_separtor, &action.cur.column, &scan_separtor,
+                   &action.byte_start, &scan_separtor) != 6) {
+          goto corrupt;
+        }
+        if (fscanf(f, "%d%c%d%c%d%c", &action.cur_end.row, &scan_separtor, &action.cur_end.column, &scan_separtor,
+                   &action.byte_end, &scan_separtor) != 6) {
+          goto corrupt;
+        }
         break;
       case ACTION_NONE:
         break;
       default:
-        assert(false);
+        goto corrupt;
     }
 
     // Do not add a onEachStateChange function, here change must not be flagged ! Loading history.
@@ -431,6 +450,15 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
   }
 
   *current_state = state_to_return;
+  fclose(f);
+  return;
+
+corrupt:
+  /* Discard corrupted state files cleanly instead of asserting. */
+  fclose(f);
+  destroyEndOfHistory(root);
+  initHistory(root);
+  *current_state = root;
 }
 
 
