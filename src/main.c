@@ -29,10 +29,9 @@ WorkspaceSettings workspace_settings;
 
 
 int main(int argc, char** argv) {
+  CliOptions cli = parseCliArgs(argc, argv);
   /// --- Setup Program ---
   setupProgramEnvironnemnt();
-
-  CliOptions cli = parseCliArgs(argc, argv);
 
   /// --- Init global vars ---
   // Load config
@@ -116,6 +115,9 @@ int main(int argc, char** argv) {
 
   /// --- Editor Destroy ---
 end:;
+  if (cli.dump_state_path != NULL) {
+    dumpEditorStateToJson(&ctx, cli.dump_state_path);
+  }
   // release ressources
   finalizeEditor(&ctx);
 

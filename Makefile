@@ -226,6 +226,9 @@ test_file: src/test_file.c $(OBJECTS) $(RUST_MODULES)
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
+test: al
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
+
 lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
@@ -258,4 +261,4 @@ install-config:
 	mkdir -p $(HOME)/.config/alwide
 	cp -rv assets/* $(HOME)/.config/alwide
 
-.PHONY: all release clean clean_all install install-bin install-data install-config
+.PHONY: all release clean clean_all install install-bin install-data install-config test

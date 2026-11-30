@@ -5,12 +5,13 @@
 
 typedef struct {
   bool disable_lsp;
+  const char* dump_state_path;
   char** files;
   int file_count;
 } CliOptions;
 
 /**
- * Parses CLI flags (--no-lsp, --) and compacts file arguments in place.
+ * Parses CLI flags (--no-lsp, --dump-state, --) and compacts file arguments in place.
  */
 CliOptions parseCliArgs(int argc, char** argv);
 

@@ -9,6 +9,7 @@
 CliOptions parseCliArgs(int argc, char** argv) {
   CliOptions opts = {
     .disable_lsp = false,
+    .dump_state_path = NULL,
     .files = (argc > 1 && argv != NULL) ? (argv + 1) : NULL,
     .file_count = 0,
   };
@@ -26,6 +27,16 @@ CliOptions parseCliArgs(int argc, char** argv) {
     }
     if (!stop_opts && strcmp(argv[i], "--no-lsp") == 0) {
       opts.disable_lsp = true;
+      continue;
+    }
+    if (!stop_opts && strcmp(argv[i], "--dump-state") == 0) {
+      if (i + 1 < argc) {
+        opts.dump_state_path = argv[++i];
+      }
+      continue;
+    }
+    if (!stop_opts && strncmp(argv[i], "--dump-state=", 13) == 0) {
+      opts.dump_state_path = argv[i] + 13;
       continue;
     }
     opts.files[opts.file_count++] = argv[i];

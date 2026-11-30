@@ -53,6 +53,9 @@ jobs:
     - name: Compile project - building - parsers, cJSON, al.
       run: make -j2
 
+    - name: Run E2E tests
+      run: make test
+
     - name: Executing installation script
       run: |
         make install-config
