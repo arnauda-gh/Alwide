@@ -48,7 +48,7 @@ void gui_initNCurses(gui_Context* gui_context) {
   mousemask(0, NULL);
   keyok(KEY_MOUSE, FALSE);
   timeout(TIME_OUT_DELAY);
-  printf("\033[?1003h\033[?1006h\033[5 q"); // enable mouse tracking (including SGR 1006) and beam cursor
+  printf("\033[?1003h\033[?1006h\033[?2004h\033[5 q"); // enable mouse tracking (SGR 1006), bracketed paste, beam cursor
   kitty_enable();                           // Enable Kitty Keyboard Protocol (flags 1 and 2)
   fflush(stdout);
   // Color setup

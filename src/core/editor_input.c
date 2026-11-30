@@ -15,6 +15,7 @@
 #include "../advanced/lsp/lsp-features/lsp_signature_help.h"
 #include "../advanced/lsp/lsp_dispatcher.h"
 #include "../data-management/state_control.h"
+#include "../data-management/utf_8_extractor.h"
 #include "../environnement/global_variables.h"
 #include "../io-management/io_manager.h"
 #include "../terminal/click_handler.h"
@@ -26,6 +27,7 @@
 #include "../terminal/windows/popups/quit_popup.h"
 #include "../terminal/windows/popups/search_popup.h"
 #include "../terminal/windows/pow.h"
+#include "../terminal/windows/tpw.h"
 #include "../utils/clipboard_manager.h"
 #include "../utils/logger.h"
 #include "../utils/tools.h"
@@ -90,6 +92,134 @@ bool handlePopupInput(EditorContext* ctx, int key) {
   return result;
 }
 
+static void appendPasteByte(char** buf, size_t* len, size_t* cap, char c) {
+  static const size_t MAX_PASTE_BYTES = 4U * 1024U * 1024U;
+  if (*len + 1 >= MAX_PASTE_BYTES) {
+    return;
+  }
+  if (*len + 2 > *cap) {
+    size_t new_cap = (*cap == 0) ? 4096 : (*cap * 2);
+    if (new_cap > MAX_PASTE_BYTES) {
+      new_cap = MAX_PASTE_BYTES;
+    }
+    char* grown = realloc(*buf, new_cap);
+    if (grown == NULL) {
+      return;
+    }
+    *buf = grown;
+    *cap = new_cap;
+  }
+  (*buf)[(*len)++] = c;
+}
+
+/* Ignore non-blocking notifications/toasts so pastes still reach the editor. */
+static bool hasFocusedTPW(gui_Context* gui) {
+  if (gui == NULL) {
+    return false;
+  }
+  gui_TPW* curr = gui->toplevel_popups;
+  while (curr != NULL) {
+    if (curr->visible && curr->strong_focus) {
+      return true;
+    }
+    curr = curr->next;
+  }
+  return false;
+}
+
+/* Consume bracketed paste as plain text, stripping control sequences (anti-pastejacking). */
+static void handleBracketedPaste(EditorContext* ctx) {
+  static const char end_seq[] = "\033[201~";
+  const size_t end_len = sizeof(end_seq) - 1;
+
+  char* paste_buf = NULL;
+  size_t paste_len = 0;
+  size_t paste_cap = 0;
+  size_t match_len = 0;
+  bool prev_cr = false;
+
+  timeout(100);
+  while (true) {
+    int raw = getch();
+    if (raw == ERR) {
+      break;
+    }
+    if (raw < 0 || raw > 255) {
+      /* Skip ncurses multi-byte keycodes (e.g. KEY_RESIZE) before casting to byte. */
+      continue;
+    }
+    unsigned char uc = (unsigned char)raw;
+
+    if (uc == (unsigned char)end_seq[match_len]) {
+      match_len++;
+      if (match_len == end_len) {
+        break;
+      }
+      continue;
+    }
+
+    if (match_len > 0) {
+      for (size_t i = 1; i < match_len; i++) {
+        appendPasteByte(&paste_buf, &paste_len, &paste_cap, end_seq[i]);
+      }
+      match_len = 0;
+      prev_cr = false;
+      if (uc == (unsigned char)end_seq[0]) {
+        match_len = 1;
+        continue;
+      }
+    }
+
+    if (uc == '\r') {
+      appendPasteByte(&paste_buf, &paste_len, &paste_cap, '\n');
+      prev_cr = true;
+    }
+    else if (uc == '\n') {
+      if (!prev_cr) {
+        appendPasteByte(&paste_buf, &paste_len, &paste_cap, '\n');
+      }
+      prev_cr = false;
+    }
+    else {
+      prev_cr = false;
+      if (uc == '\t' || (uc >= 0x20 && uc != 0x7F)) {
+        appendPasteByte(&paste_buf, &paste_len, &paste_cap, (char)uc);
+      }
+    }
+  }
+  timeout(TIME_OUT_DELAY);
+
+  if (paste_buf == NULL || paste_len == 0) {
+    free(paste_buf);
+    return;
+  }
+  paste_buf[paste_len] = '\0';
+
+  if (hasFocusedTPW(&ctx->gui_context)) {
+    size_t pos = 0;
+    while (pos < paste_len) {
+      size_t consumed = 0;
+      Char_U8 u8 = readChar_U8FromUntrustedArray(paste_buf + pos, paste_len - pos, &consumed);
+      pos += (consumed > 0) ? consumed : 1;
+      Unicode cp = utf8_to_unicode(u8);
+      if (cp >= 0x20 && cp != 0x7F) {
+        dispatchInputToTPW(ctx, (int)cp);
+      }
+    }
+  }
+  else if (ctx->gui_context.focused_panel == PANEL_EDITOR) {
+    gui_closeEDWPopup(&ctx->gui_context);
+    FileContainer* fc = &ctx->files[ctx->current_file_index];
+    deleteSelectionWithState(&fc->history_frame, &fc->cursor, &fc->select_cursor, &ctx->payload_state_change);
+    fc->cursor = insertCharArrayAtCursorWithState(&fc->history_frame, fc->cursor, paste_buf,
+                                                  &ctx->payload_state_change, LF_tab(fc->feature));
+    setDesiredColumn(fc->cursor, &fc->desired_column);
+    gui_updateEDW(&ctx->gui_context);
+  }
+
+  free(paste_buf);
+}
+
 bool runInternalLogic(EditorContext* ctx, int key, EventLoopAction* out_action) {
   if (key == K_SPECIAL(K_MOD_CTRL, 'q')) {
     if (gui_isQuitPopupActive(ctx)) {
@@ -116,6 +246,15 @@ bool runInternalLogic(EditorContext* ctx, int key, EventLoopAction* out_action) 
   }
 
   switch (key) {
+    case H_KEY_PASTE_START:
+      handleBracketedPaste(ctx);
+      *out_action = EVENT_CONTINUE;
+      return true;
+
+    case H_KEY_PASTE_END:
+      *out_action = EVENT_READ_INPUT;
+      return true;
+
     case ONLY_REPAINT_INPUT:
       gui_updateGUI(&ctx->gui_context);
       *out_action = EVENT_CONTINUE;

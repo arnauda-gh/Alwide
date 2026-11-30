@@ -133,6 +133,8 @@
 #define H_KEY_F12     KEY_F(12)
 
 #define ONLY_REPAINT_INPUT K_SPECIAL(0, 0x0FFFFFFF) /* Unique value outside standard range */
+#define H_KEY_PASTE_START  K_SPECIAL(0, 0x00FFF001) /* Bracketed paste start (\033[200~) */
+#define H_KEY_PASTE_END    K_SPECIAL(0, 0x00FFF002) /* Bracketed paste end (\033[201~) */
 
 
 // --- Mouse Binds ---

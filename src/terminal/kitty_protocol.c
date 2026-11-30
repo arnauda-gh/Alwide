@@ -315,6 +315,12 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         case 8:
           event->key_code = 57357;
           break; /* End */
+        case 200:
+          event->key_code = H_KEY_PASTE_START;
+          break; /* Bracketed paste start */
+        case 201:
+          event->key_code = H_KEY_PASTE_END;
+          break; /* Bracketed paste end */
         default:
           event->key_code = -2;
           break;
@@ -330,8 +336,8 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
 
 bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
   int key = event->key_code;
-  if (key == H_KEY_MOUSE) {
-    *out_unified = H_KEY_MOUSE;
+  if (key == H_KEY_MOUSE || key == H_KEY_PASTE_START || key == H_KEY_PASTE_END) {
+    *out_unified = key;
     return true;
   }
   int mods = event->modifiers;
