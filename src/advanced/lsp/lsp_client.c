@@ -6,6 +6,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <libgen.h>
 #include <limits.h>
 #include <pthread.h>
@@ -42,27 +43,51 @@ void LSP_resetServerStruct(LSP_Server* server) {
 }
 
 // https://stackoverflow.com/questions/6171552/popen-simultaneous-read-and-write
-bool LSP_openLSPServer(char* name, char* command_args, char* language, LSP_Server* server) {
+bool LSP_openLSPServer(const char* name, char* const* command_args, const char* language, LSP_Server* server) {
   LSP_resetServerStruct(server);
+
+  if (name == NULL || name[0] == '\0' || language == NULL) {
+    return false;
+  }
 
   char* path = whereis(name);
   if (path == NULL) {
     notifyUser(NULL, LOG_WARNING, "LSP server : '%s' wasn't found ! LSP abort for language %s", name, language);
     return false;
   }
-  char pathMemSafe[PATH_MAX];
+
+  size_t argc = 0;
+  if (command_args != NULL) {
+    while (command_args[argc] != NULL) {
+      argc++;
+    }
+  }
+
+  char** argv = calloc(argc + 2, sizeof(char*));
+  if (argv == NULL) {
+    free(path);
+    return false;
+  }
+  argv[0] = path;
+  for (size_t i = 0; i < argc; i++) {
+    argv[i + 1] = command_args[i];
+  }
+  argv[argc + 1] = NULL;
+
+  char err_log_path[PATH_MAX];
+#ifdef _SHOW_ERROR
+  if (!getAlwideLspLogPath(err_log_path, sizeof(err_log_path))) {
+    snprintf(err_log_path, sizeof(err_log_path), "/dev/null");
+  }
+#else
+  snprintf(err_log_path, sizeof(err_log_path), "/dev/null");
+#endif
 
   snprintf(server->name, sizeof(server->name), "%s", name);
-  strcpy(pathMemSafe, path);
-
-  free(path);
-
   snprintf(server->language, sizeof(server->language), "%s", language);
 
   pthread_mutex_init(&server->pending_lock, NULL);
   server->lock_initialized = true;
-
-  // printf("Starting server on path : %s\n", pathMemSafe);
 
   // Create pipe in the 2 directions.
   if (pipe(server->inpipefd) != 0 || pipe(server->outpipefd) != 0) {
@@ -80,35 +105,48 @@ bool LSP_openLSPServer(char* name, char* command_args, char* language, LSP_Serve
     // Bind Stdin/Stdout on pipes.
     dup2(server->outpipefd[0], STDIN_FILENO);
     dup2(server->inpipefd[1], STDOUT_FILENO);
-    // dup2(server->inpipefd[1], STDERR_FILENO); // Do not bind the err channel it's used for lsp_server logs.
+
+    // Redirect stderr without spawning a shell.
+    int err_fd = -1;
+#ifdef _SHOW_ERROR
+    err_fd = open(err_log_path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
+    if (err_fd < 0) {
+      err_fd = open("/dev/null", O_WRONLY);
+    }
+#else
+    err_fd = open("/dev/null", O_WRONLY);
+#endif
+    if (err_fd >= 0) {
+      dup2(err_fd, STDERR_FILENO);
+      if (err_fd > STDERR_FILENO) {
+        close(err_fd);
+      }
+    }
 
 #ifdef __linux__
     // ask kernel to deliver SIGTERM in case the parent dies
     prctl(PR_SET_PDEATHSIG, SIGTERM);
 #endif
 
-    // close unused pipe ends
-    close(server->outpipefd[1]);
-    close(server->inpipefd[0]);
+    // Close unused pipe ends (and originals duplicated onto stdio).
+    if (server->outpipefd[0] > STDERR_FILENO) {
+      close(server->outpipefd[0]);
+    }
+    if (server->outpipefd[1] > STDERR_FILENO) {
+      close(server->outpipefd[1]);
+    }
+    if (server->inpipefd[0] > STDERR_FILENO) {
+      close(server->inpipefd[0]);
+    }
+    if (server->inpipefd[1] > STDERR_FILENO) {
+      close(server->inpipefd[1]);
+    }
 
-    char command[PATH_MAX + strlen(command_args) + 64];
-    snprintf(command, sizeof(command), "%s %s 2>> .lsp_logs.txt", pathMemSafe, command_args);
-
-    // system(command);
-    // execl(pathMemSafe, "", (char *)NULL);
-
-    execl("/bin/sh", "sh", "-c", command, NULL);
-
-    exit(1);
+    execvp(path, argv);
+    _exit(127);
   }
   // Ensure the child is in its own process group from the parent side too, closing the race before exec/kill.
   setpgid(server->pid, server->pid);
-
-  // The code below will be executed only by parent. You can write and read
-  // from the child using pipefd descriptors, and you can send signals to
-  // the process using its pid by kill() function. If the child process will
-  // exit unexpectedly, the parent process will obtain SIGCHLD signal that
-  // can be handled (e.g. you can respawn the child process).
 
   // close unused pipe ends
   close(server->outpipefd[0]);
@@ -116,9 +154,13 @@ bool LSP_openLSPServer(char* name, char* command_args, char* language, LSP_Serve
   close(server->inpipefd[1]);
   server->inpipefd[1] = -1;
 
+  free(argv);
+  free(path);
   return true;
 
 fail:
+  free(argv);
+  free(path);
   for (int i = 0; i < 2; i++) {
     if (server->inpipefd[i] >= 0) {
       close(server->inpipefd[i]);

@@ -89,7 +89,7 @@ void printToStdioJSON(cJSON* json);
 
 void LSP_resetServerStruct(LSP_Server* server);
 
-bool LSP_openLSPServer(char* name, char* command_args, char* language, LSP_Server* server);
+bool LSP_openLSPServer(const char* name, char* const* command_args, const char* language, LSP_Server* server);
 
 void LSP_closeLSPServer(LSP_Server* server);
 

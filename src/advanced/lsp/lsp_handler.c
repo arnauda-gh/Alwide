@@ -114,17 +114,6 @@ void addLSPServerCellToLSPServerList(LSPServerLinkedList* list, LSPServerLinkedL
   cell->next = tmp;
 }
 
-bool getProgName(char* language, char* prog_name, char* args) {
-  LF_LanguageFeature* feature = LF_getFeatureById(language);
-  if (!feature || strlen(feature->lsp.exe) == 0) {
-    return false;
-  }
-
-  snprintf(prog_name, LANGUAGE_ID_LENGTH, "%s", feature->lsp.exe);
-  snprintf(args, LANGUAGE_ID_LENGTH, "%s", feature->lsp.arguments);
-  return true;
-}
-
 LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
   LSPServerLinkedList_Cell* cell = list->head;
 
@@ -158,14 +147,12 @@ void* sendInit(void* args) {
 }
 
 bool loadNewLSPServer(LSP_Server* container, char* language) {
-  char prog_name[LANGUAGE_ID_LENGTH];
-  char args[LANGUAGE_ID_LENGTH];
-
-  if (getProgName(language, prog_name, args) == false) {
+  LF_LanguageFeature* feature = LF_getFeatureById(language);
+  if (!feature || strlen(feature->lsp.exe) == 0) {
     return false;
   }
 
-  bool opening_result = LSP_openLSPServer(prog_name, args, language, container);
+  bool opening_result = LSP_openLSPServer(feature->lsp.exe, feature->lsp.arguments, language, container);
 
 
   if (opening_result) {

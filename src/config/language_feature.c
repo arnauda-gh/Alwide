@@ -23,7 +23,7 @@ LF_LanguageFeature default_feature = {
   .comments = {.line = "//", .block_start = "/*", .block_end = "*/"}, // Reasonable defaults
   .tabulation = {.size = 2, .use_space = true},
   .pairs_count = 0,
-  .lsp = {.exe = "", .arguments = ""}};
+  .lsp = {.exe = "", .arguments = NULL, .arguments_count = 0}};
 
 void initLanguageFeatureList(LF_LanguageFeatureList* list) {
   list->list = NULL;
@@ -208,23 +208,27 @@ void LF_loadLanguageFeatures() {
     }
 
     cJSON* args_arr = cJSON_GetObjectItem(lsp, "arguments");
-    int args_count = cJSON_GetArraySize(args_arr);
+    int args_count = cJSON_IsArray(args_arr) ? cJSON_GetArraySize(args_arr) : 0;
     if (args_count > 0) {
-      char args_buf[LANG_ID_LENGTH] = {0};
-      for (int j = 0; j < args_count; j++) {
-        const char* arg_val = cJSON_GetStringValue(cJSON_GetArrayItem(args_arr, j));
-        if (arg_val) {
-          strcat(args_buf, arg_val);
-          if (j < args_count - 1) {
-            strcat(args_buf, " ");
+      lang->lsp.arguments = calloc((size_t)args_count + 1, sizeof(char*));
+      int valid_count = 0;
+      if (lang->lsp.arguments != NULL) {
+        for (int j = 0; j < args_count; j++) {
+          const char* arg_val = cJSON_GetStringValue(cJSON_GetArrayItem(args_arr, j));
+          if (arg_val != NULL) {
+            char* dup = strdup(arg_val);
+            if (dup != NULL) {
+              lang->lsp.arguments[valid_count++] = dup;
+            }
           }
         }
+        lang->lsp.arguments[valid_count] = NULL;
       }
-      strncpy(lang->lsp.arguments, args_buf, sizeof(lang->lsp.arguments) - 1);
-      lang->lsp.arguments[sizeof(lang->lsp.arguments) - 1] = '\0';
+      lang->lsp.arguments_count = valid_count;
     }
     else {
-      lang->lsp.arguments[0] = '\0';
+      lang->lsp.arguments = NULL;
+      lang->lsp.arguments_count = 0;
     }
   }
 
@@ -287,7 +291,9 @@ LF_Pair* LF_pair(LF_LanguageFeature* ft, int index) {
 
 const char* LF_lsp_exe(LF_LanguageFeature* ft) { return ft->lsp.exe; }
 
-const char* LF_lsp_args(LF_LanguageFeature* ft) { return ft->lsp.arguments; }
+char* const* LF_lsp_args(LF_LanguageFeature* ft) { return ft->lsp.arguments; }
+
+int LF_lsp_args_count(LF_LanguageFeature* ft) { return ft->lsp.arguments_count; }
 
 const char* LF_detectLanguage(const char* filepath, const char* first_line) {
   if (!filepath) {
@@ -346,6 +352,12 @@ void destroyLanguageFeatureList(LF_LanguageFeatureList* list) {
     free(list->list[i].detect.filenames);
     free(list->list[i].detect.shebangs);
     free(list->list[i].pairs);
+    if (list->list[i].lsp.arguments != NULL) {
+      for (int j = 0; j < list->list[i].lsp.arguments_count; j++) {
+        free(list->list[i].lsp.arguments[j]);
+      }
+      free(list->list[i].lsp.arguments);
+    }
   }
   free(list->list);
   list->list = NULL;

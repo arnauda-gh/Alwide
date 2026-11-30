@@ -54,7 +54,8 @@ typedef struct {
  */
 typedef struct {
   char exe[LANG_ID_LENGTH];
-  char arguments[LANG_ID_LENGTH];
+  char** arguments;
+  int arguments_count;
 } LF_LSP;
 
 /**
@@ -116,6 +117,7 @@ int LF_pairs_count(LF_LanguageFeature* ft);
 LF_Pair* LF_pair(LF_LanguageFeature* ft, int index);
 
 const char* LF_lsp_exe(LF_LanguageFeature* ft);
-const char* LF_lsp_args(LF_LanguageFeature* ft);
+char* const* LF_lsp_args(LF_LanguageFeature* ft);
+int LF_lsp_args_count(LF_LanguageFeature* ft);
 
 #endif // LANGUAGE_FEATURE_H

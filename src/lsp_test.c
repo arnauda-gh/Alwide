@@ -37,7 +37,7 @@ int main(int argc, char** args) {
   // bool result = openLSPServer("pylsp", "-v", &lsp);
   // char* file_name = "assets/main.py";
 
-  bool result = LSP_openLSPServer("clangd", "", "c", &lsp);
+  bool result = LSP_openLSPServer("clangd", NULL, "c", &lsp);
   char* file_name = "src/main.c";
   if (result == false) {
     printf("Failed to open lsp-server.\n");
