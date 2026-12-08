@@ -13,6 +13,13 @@
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
                    PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
+  // LSP-10: malformed server edits (payload without a usable "newText") carry
+  // new_text == NULL. Skip them entirely: inserting "" would silently delete
+  // the range, and there is no valid text to insert anyway.
+  if (text_edit->new_text == NULL) {
+    return;
+  }
+
   // As a text edit can represent a "replacement" we have to handle this deleting old text and inserting new text after.
   // Delete part
   *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos1);
@@ -35,6 +42,12 @@ void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, i
   LSP_Position tracker = LSP_pos_from_cursor(lsp, *cursor);
 
   for (int i = 0; i < edits_size; i++) {
+    // LSP-10: skip malformed edits (new_text == NULL) before any tracker
+    // arithmetic — they are not applied, so the cursor must not shift for them.
+    if (edits[i].new_text == NULL) {
+      continue;
+    }
+
     LSP_Position edit_start = edits[i].range.pos1;
     LSP_Position edit_end = edits[i].range.pos2;
     LSP_Position new_text_end = calculateEndPos(lsp, edit_start, edits[i].new_text);

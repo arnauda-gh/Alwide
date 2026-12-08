@@ -1385,7 +1385,11 @@ void LSP_destroyTextDocumentPositionParams(LSP_TextDocumentPositionParams text_d
 LSP_TextEdit LSP_getTextEditOf(LSP_Range range, char* new_text) {
   LSP_TextEdit text_edit;
   text_edit.range = range;
-  text_edit.new_text = strdup(new_text);
+  /* LSP-10: strdup(NULL) dereferences the pointer and kills the process. A
+     NULL new_text marks the edit as malformed (server payload without a usable
+     "newText"); consumers skip such edits instead of applying an unintended
+     empty replacement (see applyTextEdit / applyTextEditsArray). */
+  text_edit.new_text = new_text ? strdup(new_text) : NULL;
   return text_edit;
 }
 
@@ -1401,9 +1405,40 @@ cJSON* LSP_getJSONTextEdit(LSP_Range range, char* new_text) {
   return text_edit;
 }
 
+/*
+ * LSP-10: only a TextEdit carrying a string "newText" and a well-formed
+ * "range" (numeric start/end positions) can be applied to the document.
+ * Malformed payloads — a missing "newText" (the {"range": ...} placeholder
+ * shape seen in the wild), a non-string "newText", or a missing/broken range —
+ * used to reach strdup(NULL) (SIGSEGV, one packet kills the editor) or a
+ * range-less edit degrading to a write at (0, 0). Parse them into a skip
+ * marker instead: new_text == NULL with a zeroed range; applyTextEdit /
+ * applyTextEditsArray then leave the document untouched for such edits.
+ */
+static bool lspTextEditRangeIsValid(cJSON* range) {
+  if (!cJSON_IsObject(range)) {
+    return false;
+  }
+  cJSON* start = cJSON_GetObjectItem(range, "start");
+  cJSON* end = cJSON_GetObjectItem(range, "end");
+  if (!start || !end) {
+    return false;
+  }
+  return cJSON_IsNumber(cJSON_GetObjectItem(start, "line")) &&
+         cJSON_IsNumber(cJSON_GetObjectItem(start, "character")) &&
+         cJSON_IsNumber(cJSON_GetObjectItem(end, "line")) &&
+         cJSON_IsNumber(cJSON_GetObjectItem(end, "character"));
+}
+
 LSP_TextEdit LSP_getTextEditFromJSON(cJSON* json) {
-  LSP_Range range = LSP_getRangeFromJSON(cJSON_GetObjectItem(json, "range"));
-  return LSP_getTextEditOf(range, cJSON_GetStringValue(cJSON_GetObjectItem(json, "newText")));
+  cJSON* range_json = cJSON_GetObjectItem(json, "range");
+  cJSON* new_text_json = cJSON_GetObjectItem(json, "newText");
+  if (!cJSON_IsString(new_text_json) || !lspTextEditRangeIsValid(range_json)) {
+    fprintf(stderr, "LSP : Malformed TextEdit from server (missing \"newText\" or \"range\"): skipping it.\n");
+    return (LSP_TextEdit){.range = LSP_range(LSP_pos(0, 0), LSP_pos(0, 0)), .new_text = NULL};
+  }
+  LSP_Range range = LSP_getRangeFromJSON(range_json);
+  return LSP_getTextEditOf(range, cJSON_GetStringValue(new_text_json));
 }
 
 void LSP_destroyTextEdit(LSP_TextEdit text_edit) { free(text_edit.new_text); }
@@ -1889,7 +1924,11 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
   // fill if present textEdit
   if ((tmp_item = cJSON_GetObjectItem(json, "textEdit"))) {
     item->text_edit = LSP_getTextEditFromJSON(tmp_item);
-    item->is_text_edit = true;
+    // LSP-10: a malformed textEdit (no usable "newText"/"range") parses into a
+    // skip marker (new_text == NULL); do not mark the item editable so
+    // executeLSPCompletion falls back to the plain insertText replacement
+    // instead of applying the broken edit.
+    item->is_text_edit = (item->text_edit.new_text != NULL);
   }
 
   if ((tmp_item = cJSON_GetObjectItem(json, "additionalTextEdits"))) {
