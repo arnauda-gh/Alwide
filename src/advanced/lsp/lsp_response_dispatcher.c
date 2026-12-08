@@ -56,6 +56,21 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
   }
   else if (strcmp(context.method, "textDocument/formatting") == 0 ||
            strcmp(context.method, "textDocument/onTypeFormatting") == 0) {
+    // LSP-03: data->cursor and data->payload_state_change are always bound to
+    // the ACTIVE file (buildModuleContext, editor_lsp.c). Applying another
+    // file's text edits through them clamps the target's absolute ranges inside
+    // the active buffer (silent corruption of the wrong buffer), records the
+    // actions in the target's undo history (poisoning it) and fires didChange
+    // for the wrong URI. Refuse the application when the request's target file
+    // is not the active one; the user can re-trigger the formatting on the file
+    // itself. (Composes with the orphan-drop above and the LSP-10 skip
+    // chokepoint: a dropped response allocates nothing, payload is NULL here.)
+    if (index != *data->files_state.current_file_index) {
+      notifyUser(NULL, LOG_DEBUG,
+                 "LSP Response: dropped %s text edits for '%s' (target file is not the active file).",
+                 context.method, context.file_name);
+      return;
+    }
     receiveFormattingData(packet, file, data);
   }
   else if (strcmp(context.method, "textDocument/hover") == 0) {
