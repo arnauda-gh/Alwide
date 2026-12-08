@@ -1283,8 +1283,8 @@ cJSON* LSP_getJSONRange(LSP_Range range) {
 
 LSP_TextDocumentItem LSP_getTextDocumentItemOf(char* file_name, char* languageId, int version, char* text) {
   LSP_TextDocumentItem text_document_item;
-  strncpy(text_document_item.file_name, file_name, PATH_MAX);
-  strncpy(text_document_item.languageId, languageId, LANGUAGE_ID_LENGTH);
+  snprintf(text_document_item.file_name, sizeof(text_document_item.file_name), "%s", file_name);
+  snprintf(text_document_item.languageId, sizeof(text_document_item.languageId), "%s", languageId);
   text_document_item.version = version;
   text_document_item.text = strdup(text);
 
@@ -1316,7 +1316,7 @@ void LSP_destroyTextDocumentItem(LSP_TextDocumentItem text_document_item) { free
 
 LSP_TextDocumentIdentifier LSP_getTextDocumentIdentifierOf(char* file_name) {
   LSP_TextDocumentIdentifier text_id;
-  strncpy(text_id.file_name, file_name, PATH_MAX);
+  snprintf(text_id.file_name, sizeof(text_id.file_name), "%s", file_name);
 
   return text_id;
 }
@@ -2072,15 +2072,15 @@ void LSP_getSignatureHelpFromJSON(cJSON* json, LSP_SignatureHelp* help) {
 
     cJSON* label = cJSON_GetObjectItem(sig_json, "label");
     if (cJSON_IsString(label)) {
-      strncpy(sig->label, label->valuestring, MESSAGE_LENGTH - 1);
+      snprintf(sig->label, sizeof(sig->label), "%s", label->valuestring);
     }
 
     cJSON* doc = cJSON_GetObjectItem(sig_json, "documentation");
     if (cJSON_IsString(doc)) {
-      strncpy(sig->documentation, doc->valuestring, MESSAGE_LENGTH - 1);
+      snprintf(sig->documentation, sizeof(sig->documentation), "%s", doc->valuestring);
     }
     else if (cJSON_IsObject(doc)) {
-      strncpy(sig->documentation, cJSON_GetStringValue(cJSON_GetObjectItem(doc, "value")), MESSAGE_LENGTH - 1);
+      snprintf(sig->documentation, sizeof(sig->documentation), "%s", cJSON_GetStringValue(cJSON_GetObjectItem(doc, "value")));
     }
 
     cJSON* params_json = cJSON_GetObjectItem(sig_json, "parameters");
@@ -2097,7 +2097,7 @@ void LSP_getSignatureHelpFromJSON(cJSON* json, LSP_SignatureHelp* help) {
 
       cJSON* p_label = cJSON_GetObjectItem(param_json, "label");
       if (cJSON_IsString(p_label)) {
-        strncpy(param->label, p_label->valuestring, MESSAGE_LENGTH - 1);
+        snprintf(param->label, sizeof(param->label), "%s", p_label->valuestring);
       }
       else if (cJSON_IsArray(p_label) && cJSON_GetArraySize(p_label) == 2) {
         param->start = (int)cJSON_GetNumberValue(cJSON_GetArrayItem(p_label, 0));
@@ -2116,10 +2116,10 @@ void LSP_getSignatureHelpFromJSON(cJSON* json, LSP_SignatureHelp* help) {
 
       cJSON* p_doc = cJSON_GetObjectItem(param_json, "documentation");
       if (cJSON_IsString(p_doc)) {
-        strncpy(param->documentation, p_doc->valuestring, MESSAGE_LENGTH - 1);
+        snprintf(param->documentation, sizeof(param->documentation), "%s", p_doc->valuestring);
       }
       else if (cJSON_IsObject(p_doc)) {
-        strncpy(param->documentation, cJSON_GetStringValue(cJSON_GetObjectItem(p_doc, "value")), MESSAGE_LENGTH - 1);
+        snprintf(param->documentation, sizeof(param->documentation), "%s", cJSON_GetStringValue(cJSON_GetObjectItem(p_doc, "value")));
       }
     }
 
