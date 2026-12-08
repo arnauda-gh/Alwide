@@ -1,0 +1,3 @@
+{
+	"default_path":	"/home/arno/dev/test/Alwide/analysis/repro/work/co05/assets"
+}

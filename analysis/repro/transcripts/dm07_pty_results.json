@@ -1,0 +1,6 @@
+{
+  "disk_content_hex": "58 00 59",
+  "disk_content_repr": "b'X\\x00Y'",
+  "contains_nul": true,
+  "has_X_and_Y_around_nul": true
+}

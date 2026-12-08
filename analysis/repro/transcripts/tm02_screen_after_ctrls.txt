@@ -1,0 +1,4 @@
+=[5 q[=1u]4;8;rgb:0C/0C/0C\]4;9;rgb:33/33/33\]4;10;rgb:19/19/19\]4;6;rgb:19/B2/A5\]4;11;rgb:FF/FF/FF\ 1│    ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~   ~ <   [New File]Plain Text  •  2 sp  •  1 B  •    1 lines  •    1:0 p *2			:1 r 3			:2 e 4			:3 c 5			:4 i 6			:5 o 7			:6 u 8			:7 s 9			:8   Plain Text  •  2 sp  •  10			:9 u 1			:10n 21t 32i 43t 54l 65e 76d 87  98w 209o 1			:20r 21k 32
+No specified file
+[0 q
+]104>

@@ -1,0 +1,23 @@
+{
+  "file_count": 1,
+  "active_file_index": 0,
+  "quit_popup_active": false,
+  "force_quit": false,
+  "files": [
+    {
+      "path": "untitled",
+      "status": "NONE",
+      "edited": true,
+      "cursor": {
+        "row": 1,
+        "col": 22
+      },
+      "selection_active": false,
+      "select_cursor": {
+        "row": -1,
+        "col": -1
+      },
+      "content": "precious untitled work"
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+[DM-07] unicode_to_utf8(0x1FFFFF) (decoder accepts F7 BF BF BF) ...
+[DM-07] result bytes: 00 00 00 00
+[DM-07] CONFIRMED: all-zero Char_U8 -> NUL byte gets inserted into buffer
+[DM-07] unicode_to_utf8(0xD800 surrogate) bytes: ed a0 80 00
+[DM-06] readChar_U8FromFileWithFirstUsingFd on invalid UTF-8 (0xC3 0x61) ...
+[DM-06] returned Char_U8: c3 61 00 00 (utf8_size=2)
+[DM-06] CONFIRMED: invalid continuation 'a' accepted as 2-byte phantom char
+[DM-06] readChar_U8FromUntrustedArray same full input: 3f (consumed=1) — validating variant differs
+[DM-04] building buffer 'ABCD' + U+1F680 (single 4-byte Char_U8 F0 9F 9A 80) ...
+[DM-04] file byte_count=9 (expect 8)
+[DM-04] readNBytesAtPosition(row=0, col=0, dest=malloc(6), to_read=5) ...
+=================================================================
+==15849==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7b35c81e0016 at pc 0x000000506853 bp 0x7ffe6d289320 sp 0x7ffe6d289318
+WRITE of size 1 at 0x7b35c81e0016 thread T0
+    #0 0x000000506852 in readNBytesCharAtCursor /home/arno/dev/test/Alwide/src/data-management/file_structure.c:2476:29
+    #1 0x000000506cb1 in readNBytesAtPosition /home/arno/dev/test/Alwide/src/data-management/file_structure.c:2518:10
+    #2 0x0000004eb512 in dm04_heap_overflow /home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04.c:68:3
+    #3 0x0000004ead01 in main /home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04.c:123:54
+    #4 0x7f15c8df5680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #5 0x7f15c8df5797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #6 0x000000400724 in _start (/home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04+0x400724) (BuildId: 21c790d1d1f56a55b5cba998954566cd2a6a2959)
+
+0x7b35c81e0016 is located 0 bytes after 6-byte region [0x7b35c81e0010,0x7b35c81e0016)
+allocated by thread T0 here:
+    #0 0x0000004a67d8 in malloc (/home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04+0x4a67d8) (BuildId: 21c790d1d1f56a55b5cba998954566cd2a6a2959)
+    #1 0x0000004eb3cb in dm04_heap_overflow /home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04.c:57:19
+    #2 0x0000004ead01 in main /home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04.c:123:54
+    #3 0x7f15c8df5680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #4 0x7f15c8df5797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #5 0x000000400724 in _start (/home/arno/dev/test/Alwide/analysis/repro/c/repro_dm04+0x400724) (BuildId: 21c790d1d1f56a55b5cba998954566cd2a6a2959)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow /home/arno/dev/test/Alwide/src/data-management/file_structure.c:2476:29 in readNBytesCharAtCursor
+Shadow bytes around the buggy address:
+  0x7b35c81dfd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7b35c81dfe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7b35c81dfe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7b35c81dff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7b35c81dff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x7b35c81e0000: fa fa[06]fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7b35c81e0080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7b35c81e0100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7b35c81e0180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7b35c81e0200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7b35c81e0280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==15849==ABORTING

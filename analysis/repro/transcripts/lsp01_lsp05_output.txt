@@ -1,0 +1,21 @@
+[LSP-01] parsed packet without id/method; calling LSP_getPacketType ...
+repro_lsp01: src/advanced/lsp/lsp_client.c:651: LSP_PACKET_TYPE LSP_getPacketType(cJSON *): Assertion `false' failed.
+EXIT=134
+[LSP-01] writing framed malformed packet over pipe (51 bytes) ...
+repro_lsp01: src/advanced/lsp/lsp_client.c:651: LSP_PACKET_TYPE LSP_getPacketType(cJSON *): Assertion `false' failed.
+EXIT=134
+[LSP-05] read #1 (expects the malformed-header stream to yield nothing) ...
+Error with lsp read : expected 'Content-Length:' but got 'GARBAGE
+
+Cont' (len 15).
+[LSP-05] read #1 -> (nil)
+[LSP-05] read #2 (the VALID packet is next in the stream) ...
+Error with lsp read : expected 'Content-Length:' but got 'ent-Length: 30' (len 15).
+[LSP-05] read #2 -> (nil)
+[LSP-05] read #3 ...
+Error with lsp read : expected 'Content-Length:' but got '
+
+{"jsonrpc":"' (len 15).
+[LSP-05] read #3 -> (nil)
+[LSP-05] CONFIRMED: stream poisoned by one bad header; valid packet never parsed
+EXIT=0

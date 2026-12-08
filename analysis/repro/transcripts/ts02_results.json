@@ -1,0 +1,6 @@
+{
+  "editor_crashed_during_highlight": true,
+  "exit_status": 1,
+  "asan_heap_use_after_free": false,
+  "asan_any_report": false
+}

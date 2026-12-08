@@ -1,0 +1,28 @@
+{
+  "original_content": "LINE1\nLINE2\n",
+  "disk_after_session1_save": "HELLOLINE1\nLINE2\n",
+  "mtime_unchanged_between_sessions": true,
+  "session2_buffer_after_ctrlz": [
+    {
+      "path": "/home/arno/dev/test/Alwide/analysis/repro/work/dm02/undo_test.txt",
+      "status": "EXIST",
+      "edited": false,
+      "cursor": {
+        "row": 1,
+        "col": 0
+      },
+      "selection_active": false,
+      "select_cursor": {
+        "row": -1,
+        "col": -1
+      },
+      "content": "LINE1\nLINE2\n"
+    }
+  ],
+  "disk_after_session2_ctrlz_save": "LINE1\nLINE2\n",
+  "undo_state_files_created": [
+    "/home/arno/dev/test/Alwide/analysis/repro/work/dm02/state/alwide/alwide.log",
+    "/home/arno/dev/test/Alwide/analysis/repro/work/dm02/state/alwide/lsp.log",
+    "/home/arno/dev/test/Alwide/analysis/repro/work/dm02/state/alwide/state_control/13999284095565479004"
+  ]
+}

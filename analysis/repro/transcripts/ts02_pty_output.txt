@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File [35m"/home/arno/dev/test/Alwide/analysis/repro/scripts/repro_ts02_lua_uaf.py"[0m, line [35m163[0m, in [35m<module>[0m
+    [31mmain[0m[1;31m()[0m
+    [31m~~~~[0m[1;31m^^[0m
+  File [35m"/home/arno/dev/test/Alwide/analysis/repro/scripts/repro_ts02_lua_uaf.py"[0m, line [35m60[0m, in [35mmain[0m
+    [31mos.execvpe[0m[1;31m(BIN, [BIN, "--no-lsp", "--dump-state", dump_path, lua], env)[0m
+    [31m~~~~~~~~~~[0m[1;31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+  File [35m"<frozen os>"[0m, line [35m613[0m, in [35mexecvpe[0m
+  File [35m"<frozen os>"[0m, line [35m627[0m, in [35m_execvpe[0m
+[1;35mFileNotFoundError[0m: [35m[Errno 2] No such file or directory: '/home/arno/dev/test/Alwide/al'[0m

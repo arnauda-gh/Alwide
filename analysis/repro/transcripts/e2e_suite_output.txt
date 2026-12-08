@@ -1,0 +1,22 @@
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
+test_bracketed_paste_anti_pastejacking (test_clipboard_and_paste.TestClipboardAndPaste.test_bracketed_paste_anti_pastejacking) ... ok
+test_clipboard_fallback_without_external_tools (test_clipboard_and_paste.TestClipboardAndPaste.test_clipboard_fallback_without_external_tools) ... ok
+test_ctrl_c_ctrl_v_kitty_csi_u (test_clipboard_and_paste.TestClipboardAndPaste.test_ctrl_c_ctrl_v_kitty_csi_u) ... ok
+test_ctrl_c_ctrl_v_wayland_mock (test_clipboard_and_paste.TestClipboardAndPaste.test_ctrl_c_ctrl_v_wayland_mock) ... ok
+test_ctrl_x_ctrl_v_wayland_mock (test_clipboard_and_paste.TestClipboardAndPaste.test_ctrl_x_ctrl_v_wayland_mock) ... ok
+test_basic_typing_utf8_newline_and_cursor (test_editing.TestEditing.test_basic_typing_utf8_newline_and_cursor) ... ok
+test_kitty_csi_u_select_all_and_delete (test_editing.TestEditing.test_kitty_csi_u_select_all_and_delete) ... ok
+test_quit_popup_discard_and_save (test_editing.TestEditing.test_quit_popup_discard_and_save) ... ok
+test_save_and_clean_quit (test_editing.TestEditing.test_save_and_clean_quit) ... ok
+test_selection_and_replace (test_editing.TestEditing.test_selection_and_replace) ... ok
+test_undo_and_redo (test_editing.TestEditing.test_undo_and_redo) ... ok
+test_atomic_save_preserves_permissions_and_no_temp_leftover (test_security_and_cli.TestSecurityAndCli.test_atomic_save_preserves_permissions_and_no_temp_leftover) ... ok
+test_cli_double_dash_filename (test_security_and_cli.TestSecurityAndCli.test_cli_double_dash_filename) ... ok
+test_invalid_utf8_and_bidi_no_crash (test_security_and_cli.TestSecurityAndCli.test_invalid_utf8_and_bidi_no_crash) ... ok
+test_multiple_files_dump_state (test_security_and_cli.TestSecurityAndCli.test_multiple_files_dump_state) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 6.188s
+
+OK
+MAKE_TEST_EXIT=0

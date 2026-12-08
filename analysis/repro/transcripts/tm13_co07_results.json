@@ -1,0 +1,13 @@
+{
+  "CO-07": {
+    "editor_exited_after_fragmented_paste": true,
+    "no_specified_file_message": true,
+    "verdict": "PROVEN"
+  },
+  "TM-13": {
+    "buffer_content_repr": "'\u00c3\u00a9\u00e9'",
+    "contains_clean_e_acute": true,
+    "note": "first chars = result of fragmented C3..60ms..A9; last char = atomic '\u00e9'",
+    "verdict": "PROVEN"
+  }
+}

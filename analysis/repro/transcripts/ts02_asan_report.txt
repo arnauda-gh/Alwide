@@ -1,0 +1,77 @@
+[INFO] 2026-12-07 10:32:20 - Generating default config to /home/arno/dev/test/Alwide/analysis/repro/work/ts02/home/.config/alwide/config
+=================================================================
+==22672==ERROR: AddressSanitizer: heap-use-after-free on address 0x7c4dbf9e0b40 at pc 0x000000549855 bp 0x7ffd59100e30 sp 0x7ffd59100e28
+READ of size 4 at 0x7c4dbf9e0b40 thread T0
+    #0 0x000000549854 in getRegexForRegexId /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:288:34
+    #1 0x00000054b64e in getOrCreateRegex /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_query.c:92:16
+    #2 0x00000054baea in match /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_query.c:109:3
+    #3 0x00000054c840 in executeCurrentPredicate /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_query.c:151:12
+    #4 0x00000054cf78 in arePredicatesMatching /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_query.c:198:9
+    #5 0x00000054db0c in TSQueryCursorNextMatchWithPredicates /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_query.c:252:24
+    #6 0x00000054f3fa in executeHighlightQuery /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_sitter_highlighter.c:101:10
+    #7 0x00000054fcbf in TS_highlightCurrentFile /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_sitter_highlighter.c:153:3
+    #8 0x00000059cb08 in runGuiUpdate /home/arno/dev/test/Alwide/src/core/editor_render.c:17:5
+    #9 0x0000004eb6a2 in main /home/arno/dev/test/Alwide/src/main.c:77:5
+    #10 0x7f6dc0743680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #11 0x7f6dc0743797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #12 0x000000400f74 in _start (/home/arno/dev/test/Alwide/al+0x400f74) (BuildId: 1ac1673324b72c4d1ccf328dc217f7fd4a817a9d)
+
+0x7c4dbf9e0b40 is located 128 bytes inside of 160-byte region [0x7c4dbf9e0ac0,0x7c4dbf9e0b60)
+freed by thread T0 here:
+    #0 0x0000004a7430 in realloc (/home/arno/dev/test/Alwide/al+0x4a7430) (BuildId: 1ac1673324b72c4d1ccf328dc217f7fd4a817a9d)
+    #1 0x00000054728b in addParserToParserList /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:25:16
+    #2 0x000000547a21 in getParserForLanguage /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:55:3
+    #3 0x00000054e929 in executeInjectionHighlightQuery /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_sitter_highlighter.c:60:38
+    #4 0x00000054f6c0 in executeHighlightQuery /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_sitter_highlighter.c:117:7
+    #5 0x00000054fcbf in TS_highlightCurrentFile /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_sitter_highlighter.c:153:3
+    #6 0x00000059cb08 in runGuiUpdate /home/arno/dev/test/Alwide/src/core/editor_render.c:17:5
+    #7 0x0000004eb6a2 in main /home/arno/dev/test/Alwide/src/main.c:77:5
+    #8 0x7f6dc0743680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #9 0x7f6dc0743797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #10 0x000000400f74 in _start (/home/arno/dev/test/Alwide/al+0x400f74) (BuildId: 1ac1673324b72c4d1ccf328dc217f7fd4a817a9d)
+
+previously allocated by thread T0 here:
+    #0 0x0000004a7430 in realloc (/home/arno/dev/test/Alwide/al+0x4a7430) (BuildId: 1ac1673324b72c4d1ccf328dc217f7fd4a817a9d)
+    #1 0x00000054728b in addParserToParserList /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:25:16
+    #2 0x000000547a21 in getParserForLanguage /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:55:3
+    #3 0x000000548d10 in setFileHighlightDatas /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:202:29
+    #4 0x00000050a71d in setupFileContainer /home/arno/dev/test/Alwide/src/data-management/file_management.c:113:3
+    #5 0x00000050d444 in setupOpenedFiles /home/arno/dev/test/Alwide/src/data-management/file_management.c:170:5
+    #6 0x0000004eb682 in main /home/arno/dev/test/Alwide/src/main.c:67:3
+    #7 0x7f6dc0743680 in __libc_start_call_main (/lib64/libc.so.6+0x3680) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #8 0x7f6dc0743797 in __libc_start_main@GLIBC_2.2.5 (/lib64/libc.so.6+0x3797) (BuildId: 85075e2ae2e13352a1413d41c327dacf6461526c)
+    #9 0x000000400f74 in _start (/home/arno/dev/test/Alwide/al+0x400f74) (BuildId: 1ac1673324b72c4d1ccf328dc217f7fd4a817a9d)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /home/arno/dev/test/Alwide/src/advanced/tree-sitter/tree_manager.c:288:34 in getRegexForRegexId
+Shadow bytes around the buggy address:
+  0x7c4dbf9e0880: fd fd fd fd fd fd fd fa fa fa fa fa fa fa fa fa
+  0x7c4dbf9e0900: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0x7c4dbf9e0980: fd fd fd fd fa fa fa fa fa fa fa fa fd fd fd fd
+  0x7c4dbf9e0a00: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0x7c4dbf9e0a80: fa fa fa fa fa fa fa fa fd fd fd fd fd fd fd fd
+=>0x7c4dbf9e0b00: fd fd fd fd fd fd fd fd[fd]fd fd fd fa fa fa fa
+  0x7c4dbf9e0b80: fa fa fa fa fd fd fd fd fd fd fd fd fd fd fd fd
+  0x7c4dbf9e0c00: fd fd fd fd fd fd fd fd fa fa fa fa fa fa fa fa
+  0x7c4dbf9e0c80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7c4dbf9e0d00: 00 00 00 00 fa fa fa fa fa fa fa fa fd fd fd fd
+  0x7c4dbf9e0d80: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==22672==ABORTING
