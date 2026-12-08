@@ -27,3 +27,8 @@ test.c
 
 # Submodule specific ignores
 lib/tree-sitter-markdown_useless/
+
+# Analysis scratch dirs + compiled repro harnesses (sources committed, binaries not)
+analysis/repro/work/
+analysis/repro/c/repro_dm04
+analysis/repro/c/repro_lsp01
