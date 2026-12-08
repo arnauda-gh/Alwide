@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/poll.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include "../../utils/logger.h"
 #include "../../utils/tools.h"
@@ -302,6 +303,30 @@ void skipUntilContent(LSP_Server* server) {}
 #define LSP_HEADER_POLL_TIMEOUT_MS 1000
 #define LSP_BODY_POLL_TIMEOUT_MS 2000
 
+// LSP-02: absolute deadline shared by ALL phases of one LSP_readPacket call
+// (header lines, oversized-body drain, brace scan, body read). The per-read
+// poll timeouts above reset on every successful read, so a server that keeps
+// trickling bytes (one byte inside each per-read window) would otherwise keep
+// the caller — the main/UI thread — inside the read loop for hours, freezing
+// the whole editor. Monotonic clock so system clock jumps can neither extend
+// the deadline nor fire it early.
+#define LSP_PACKET_READ_DEADLINE_MS 10000
+
+static long long lspMonotonicMs(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000LL + (long long)ts.tv_nsec / 1000000LL;
+}
+
+// Milliseconds left before the absolute packet deadline; 0 means expired.
+static int lspDeadlineRemainingMs(long long deadline_ms) {
+  long long remaining = deadline_ms - lspMonotonicMs();
+  if (remaining <= 0) {
+    return 0;
+  }
+  return remaining > INT_MAX ? INT_MAX : (int)remaining;
+}
+
 static bool isFatalReadError(ssize_t r) {
   return r == 0 || (r < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK);
 }
@@ -335,18 +360,26 @@ static bool isContentLengthHeaderName(const char* name, size_t name_len) {
 // The stored line excludes the trailing '\n' (a preceding '\r' is kept);
 // bytes beyond bufsize - 1 are consumed but discarded so the stream stays
 // aligned. Short reads are retried (multi-write servers), never abandoned.
+// Every poll is capped by the absolute packet deadline (LSP-02).
 // Returns:
 //   >= 0 : number of bytes stored (buf is NUL-terminated)
 //   -1   : poll timeout waiting for data (nothing consumed)
 //   -2   : fatal read error or EOF (server marked dead)
 //   -3   : line exceeded bufsize - 1 (consumed through '\n', discarded)
-static int readServerLine(LSP_Server* server, char* buf, size_t bufsize) {
+//   -4   : absolute packet deadline exceeded (server marked dead)
+static int readServerLine(LSP_Server* server, char* buf, size_t bufsize, long long deadline_ms) {
   size_t index = 0;
   bool overflow = false;
 
   while (true) {
+    int ms_left = lspDeadlineRemainingMs(deadline_ms);
+    if (ms_left == 0) {
+      fprintf(stderr, "LSP packet read deadline exceeded while reading headers.\n");
+      markServerDead(server);
+      return -4;
+    }
     struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
-    int pr = poll(&pfd, 1, LSP_HEADER_POLL_TIMEOUT_MS);
+    int pr = poll(&pfd, 1, ms_left < LSP_HEADER_POLL_TIMEOUT_MS ? ms_left : LSP_HEADER_POLL_TIMEOUT_MS);
     if (pr < 0) {
       if (errno == EINTR) {
         continue;
@@ -354,6 +387,12 @@ static int readServerLine(LSP_Server* server, char* buf, size_t bufsize) {
       return -1;
     }
     if (pr == 0) {
+      // Per-read timeout: if the poll was capped by (and thus outlived) the
+      // absolute deadline, the server is untrusted — mark it dead (LSP-02).
+      if (lspDeadlineRemainingMs(deadline_ms) == 0) {
+        fprintf(stderr, "LSP packet read deadline exceeded while reading headers.\n");
+        markServerDead(server);
+      }
       return -1;
     }
 
@@ -393,13 +432,21 @@ static int readServerLine(LSP_Server* server, char* buf, size_t bufsize) {
 
 // Consume and discard exactly content_length body bytes so the stream stays
 // aligned with the next packet. Returns true only if the whole body was
-// drained; on a hard pipe error the server is marked dead.
-static bool drainServerBody(LSP_Server* server, size_t content_length) {
+// drained; on a hard pipe error the server is marked dead. All polls are
+// capped by the absolute packet deadline (LSP-02): an oversized body trickled
+// in by a malicious server must not keep the caller blocked indefinitely.
+static bool drainServerBody(LSP_Server* server, size_t content_length, long long deadline_ms) {
   char scratch[4096];
   size_t remaining = content_length;
   while (remaining > 0) {
+    int ms_left = lspDeadlineRemainingMs(deadline_ms);
+    if (ms_left == 0) {
+      fprintf(stderr, "LSP packet read deadline exceeded while draining an oversized body.\n");
+      markServerDead(server);
+      return false;
+    }
     struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
-    int pr = poll(&pfd, 1, LSP_HEADER_POLL_TIMEOUT_MS);
+    int pr = poll(&pfd, 1, ms_left < LSP_HEADER_POLL_TIMEOUT_MS ? ms_left : LSP_HEADER_POLL_TIMEOUT_MS);
     if (pr < 0) {
       if (errno == EINTR) {
         continue;
@@ -407,7 +454,14 @@ static bool drainServerBody(LSP_Server* server, size_t content_length) {
       return false;
     }
     if (pr == 0) {
-      return false; // not enough body available: stream can't be trusted anymore
+      // Not enough body available: the stream can't be trusted anymore. If
+      // the poll was capped by (and thus outlived) the absolute deadline,
+      // mark the server dead as well (LSP-02).
+      if (lspDeadlineRemainingMs(deadline_ms) == 0) {
+        fprintf(stderr, "LSP packet read deadline exceeded while draining an oversized body.\n");
+        markServerDead(server);
+      }
+      return false;
     }
     size_t want = remaining < sizeof(scratch) ? remaining : sizeof(scratch);
     ssize_t n = read(server->inpipefd[0], scratch, want);
@@ -428,6 +482,10 @@ static bool drainServerBody(LSP_Server* server, size_t content_length) {
 }
 
 char* LSP_readPacket(LSP_Server* server) {
+  // LSP-02: all phases below share one absolute deadline; without it a server
+  // trickling bytes resets every per-read poll timeout and freezes the caller
+  // (the main/UI thread) inside this function indefinitely.
+  const long long deadline_ms = lspMonotonicMs() + LSP_PACKET_READ_DEADLINE_MS;
   char line[LSP_HEADER_LINE_MAX];
   bool first_line = true;
   bool have_content_length = false;
@@ -440,9 +498,9 @@ char* LSP_readPacket(LSP_Server* server) {
   // never desynchronizes the stream: the next packet starts right after it.
   bool header_section_ended = false;
   while (!header_section_ended) {
-    int n = readServerLine(server, line, sizeof(line));
-    if (n == -2) {
-      return NULL; // server marked dead
+    int n = readServerLine(server, line, sizeof(line), deadline_ms);
+    if (n == -2 || n == -4) {
+      return NULL; // server marked dead (fatal error or deadline exceeded)
     }
     if (n == -1) {
       return NULL; // poll timeout: give up on this packet
@@ -506,7 +564,7 @@ char* LSP_readPacket(LSP_Server* server) {
   // Rejected length (0 or > 64 MiB): drain exactly content_length body bytes
   // when the size is known, so the stream stays aligned with the next packet.
   if (content_length == 0 || content_length > LSP_MAX_PACKET_SIZE) {
-    if (content_length > 0 && !drainServerBody(server, content_length)) {
+    if (content_length > 0 && !drainServerBody(server, content_length, deadline_ms)) {
       return NULL;
     }
     fprintf(stderr, "Error with lsp read : rejected Content-Length '%zu' (must be in 1..%d).\r\n", content_length,
@@ -517,8 +575,14 @@ char* LSP_readPacket(LSP_Server* server) {
   // reach first '{' some lsp servers add more break lines...  :/
   bool found_brace = false;
   while (!found_brace) {
+    int ms_left = lspDeadlineRemainingMs(deadline_ms);
+    if (ms_left == 0) {
+      fprintf(stderr, "LSP packet read deadline exceeded while scanning for the body.\n");
+      markServerDead(server);
+      return NULL;
+    }
     struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
-    int pr = poll(&pfd, 1, LSP_HEADER_POLL_TIMEOUT_MS);
+    int pr = poll(&pfd, 1, ms_left < LSP_HEADER_POLL_TIMEOUT_MS ? ms_left : LSP_HEADER_POLL_TIMEOUT_MS);
     if (pr < 0) {
       if (errno == EINTR) {
         continue;
@@ -526,6 +590,10 @@ char* LSP_readPacket(LSP_Server* server) {
       return NULL;
     }
     if (pr == 0) {
+      if (lspDeadlineRemainingMs(deadline_ms) == 0) {
+        fprintf(stderr, "LSP packet read deadline exceeded while scanning for the body.\n");
+        markServerDead(server);
+      }
       return NULL;
     }
     char c;
@@ -553,8 +621,18 @@ char* LSP_readPacket(LSP_Server* server) {
   content[0] = '{'; // We already read the first '{'
   size_t bytes_read = 0;
   while (bytes_read < content_length - 1) {
+    // LSP-02: the 2 s body timeout below is per read; without this cumulative
+    // check a server trickling one byte inside every 2 s window would keep
+    // the UI thread inside this loop for hours.
+    int ms_left = lspDeadlineRemainingMs(deadline_ms);
+    if (ms_left == 0) {
+      fprintf(stderr, "LSP packet read deadline exceeded while reading the body.\n");
+      markServerDead(server);
+      free(content);
+      return NULL;
+    }
     struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
-    int pr = poll(&pfd, 1, LSP_BODY_POLL_TIMEOUT_MS);
+    int pr = poll(&pfd, 1, ms_left < LSP_BODY_POLL_TIMEOUT_MS ? ms_left : LSP_BODY_POLL_TIMEOUT_MS);
     if (pr < 0) {
       if (errno == EINTR) {
         continue;
@@ -563,6 +641,10 @@ char* LSP_readPacket(LSP_Server* server) {
     }
     if (pr == 0) {
       fprintf(stderr, "LSP timeout while reading body.\n");
+      if (lspDeadlineRemainingMs(deadline_ms) == 0) {
+        fprintf(stderr, "LSP packet read deadline exceeded while reading the body.\n");
+        markServerDead(server);
+      }
       break;
     }
     ssize_t r = read(server->inpipefd[0], content + 1 + bytes_read, content_length - 1 - bytes_read);
