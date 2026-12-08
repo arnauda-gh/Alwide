@@ -297,119 +297,251 @@ bool LSP_getServerSyncState(LSP_Server* server, bool* is_init_done, LSP_Position
 
 void skipUntilContent(LSP_Server* server) {}
 
-#define BUFF_SIZE           256
-#define HEADER_FIRST_FIELD  "Content-Length:"
 #define LSP_MAX_PACKET_SIZE (64 * 1024 * 1024)
+#define LSP_HEADER_LINE_MAX 512
+#define LSP_HEADER_POLL_TIMEOUT_MS 1000
+#define LSP_BODY_POLL_TIMEOUT_MS 2000
 
 static bool isFatalReadError(ssize_t r) {
   return r == 0 || (r < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK);
 }
 
-char* LSP_readPacket(LSP_Server* server) {
-  char buf[BUFF_SIZE];
+// Case-insensitive match of a header name against "Content-Length"
+// (LSP header names are case-insensitive).
+static bool isContentLengthHeaderName(const char* name, size_t name_len) {
+  static const char expected[] = "Content-Length";
+  const size_t expected_len = sizeof(expected) - 1;
+  if (name_len != expected_len) {
+    return false;
+  }
+  for (size_t i = 0; i < expected_len; i++) {
+    char a = name[i];
+    char b = expected[i];
+    if (a >= 'A' && a <= 'Z') {
+      a = (char)(a + ('a' - 'A'));
+    }
+    if (b >= 'A' && b <= 'Z') {
+      b = (char)(b + ('a' - 'A'));
+    }
+    if (a != b) {
+      return false;
+    }
+  }
+  return true;
+}
 
-  // read the first head field title.
-  int header_size = strlen(HEADER_FIRST_FIELD);
-  ssize_t n = read(server->inpipefd[0], buf, header_size);
+// Read one LF-terminated line from the server pipe, one byte at a time so
+// that bytes belonging to the next packet are never consumed.
+// The stored line excludes the trailing '\n' (a preceding '\r' is kept);
+// bytes beyond bufsize - 1 are consumed but discarded so the stream stays
+// aligned. Short reads are retried (multi-write servers), never abandoned.
+// Returns:
+//   >= 0 : number of bytes stored (buf is NUL-terminated)
+//   -1   : poll timeout waiting for data (nothing consumed)
+//   -2   : fatal read error or EOF (server marked dead)
+//   -3   : line exceeded bufsize - 1 (consumed through '\n', discarded)
+static int readServerLine(LSP_Server* server, char* buf, size_t bufsize) {
+  size_t index = 0;
+  bool overflow = false;
 
-  if (n <= 0) {
-    if (isFatalReadError(n)) {
+  while (true) {
+    struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
+    int pr = poll(&pfd, 1, LSP_HEADER_POLL_TIMEOUT_MS);
+    if (pr < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      return -1;
+    }
+    if (pr == 0) {
+      return -1;
+    }
+
+    char c;
+    ssize_t n = read(server->inpipefd[0], &c, 1);
+    if (n < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+        continue;
+      }
       markServerDead(server);
+      return -2;
     }
-    return NULL;
-  }
-  buf[n] = '\0';
-
-  // If the first header is not the expected one.
-  if (n != header_size || strcmp(HEADER_FIRST_FIELD, buf) != 0) {
-    buf[n] = '\0';
-    fprintf(stderr, "Error with lsp read : expected '%s' but got '%.*s' (len %zd).\r\n", HEADER_FIRST_FIELD, (int)n,
-            buf, n);
-    return NULL;
-  }
-
-  // save the value of the first field in buf.
-  int index = 0;
-  while (index < BUFF_SIZE - 1) {
-    if (poll(&(struct pollfd){.fd = server->inpipefd[0], .events = POLLIN}, 1, 1000) != 1) {
-      break;
+    if (n == 0) {
+      markServerDead(server);
+      return -2;
     }
-    n = read(server->inpipefd[0], buf + index, 1);
-    if (n <= 0) {
-      if (isFatalReadError(n)) {
-        markServerDead(server);
-        return NULL;
+
+    if (c == '\n') {
+      if (overflow) {
+        return -3;
       }
-      break;
+      buf[index] = '\0';
+      return (int)index;
     }
-    if (buf[index] == '\n') {
-      break;
-    }
-    index++;
-  }
-  buf[index] = '\0';
-
-  // Extract the content_length from buf.
-  const char* len_start = buf;
-  while (*len_start == ' ' || *len_start == '\t') {
-    len_start++;
-  }
-  if (*len_start < '0' || *len_start > '9') {
-    fprintf(stderr, "Error with lsp read : couldn't extract content length from '%s'.\r\n", buf);
-    return NULL;
-  }
-  errno = 0;
-  char* endptr = NULL;
-  unsigned long parsed_len = strtoul(len_start, &endptr, 10);
-  if (errno == ERANGE || endptr == len_start ||
-      (*endptr != '\0' && *endptr != ' ' && *endptr != '\t' && *endptr != '\r' && *endptr != '\n') ||
-      parsed_len == 0 || parsed_len > LSP_MAX_PACKET_SIZE) {
-    fprintf(stderr, "Error with lsp read : couldn't extract content length from '%s'.\r\n", buf);
-    return NULL;
-  }
-  size_t content_length = (size_t)parsed_len;
-
-  // Extract the full second field. (This field is ignored).
-  index = 0;
-  while (index < BUFF_SIZE - 1) {
-    if (poll(&(struct pollfd){.fd = server->inpipefd[0], .events = POLLIN}, 1, 1000) != 1) {
-      break;
-    }
-    n = read(server->inpipefd[0], buf + index, 1);
-    if (n <= 0) {
-      if (isFatalReadError(n)) {
-        markServerDead(server);
-        return NULL;
+    if (!overflow) {
+      if (index < bufsize - 1) {
+        buf[index] = c;
+        index++;
+      } else {
+        buf[bufsize - 1] = '\0';
+        overflow = true;
       }
-      break;
     }
-    if (buf[index] == '\n') {
-      break;
+    // else: overflow — consume and discard the rest of the oversized line.
+  }
+}
+
+// Consume and discard exactly content_length body bytes so the stream stays
+// aligned with the next packet. Returns true only if the whole body was
+// drained; on a hard pipe error the server is marked dead.
+static bool drainServerBody(LSP_Server* server, size_t content_length) {
+  char scratch[4096];
+  size_t remaining = content_length;
+  while (remaining > 0) {
+    struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
+    int pr = poll(&pfd, 1, LSP_HEADER_POLL_TIMEOUT_MS);
+    if (pr < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      return false;
     }
-    index++;
+    if (pr == 0) {
+      return false; // not enough body available: stream can't be trusted anymore
+    }
+    size_t want = remaining < sizeof(scratch) ? remaining : sizeof(scratch);
+    ssize_t n = read(server->inpipefd[0], scratch, want);
+    if (n < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+        continue;
+      }
+      markServerDead(server);
+      return false;
+    }
+    if (n == 0) {
+      markServerDead(server);
+      return false;
+    }
+    remaining -= (size_t)n;
+  }
+  return true;
+}
+
+char* LSP_readPacket(LSP_Server* server) {
+  char line[LSP_HEADER_LINE_MAX];
+  bool first_line = true;
+  bool have_content_length = false;
+  bool content_length_invalid = false;
+  size_t content_length = 0;
+
+  // Header section: buffer lines until the empty CRLF terminator. Header
+  // order and extra headers (Content-Type, ...) are tolerated, and the whole
+  // section is always consumed up to the terminator, so a malformed section
+  // never desynchronizes the stream: the next packet starts right after it.
+  bool header_section_ended = false;
+  while (!header_section_ended) {
+    int n = readServerLine(server, line, sizeof(line));
+    if (n == -2) {
+      return NULL; // server marked dead
+    }
+    if (n == -1) {
+      return NULL; // poll timeout: give up on this packet
+    }
+    if (n == -3) {
+      first_line = false;
+      continue; // oversized garbage line: consumed, ignored
+    }
+
+    if (first_line) {
+      first_line = false;
+      // Tolerate a leading UTF-8 BOM at the start of the header section.
+      if (n >= 3 && (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB &&
+          (unsigned char)line[2] == 0xBF) {
+        memmove(line, line + 3, strlen(line + 3) + 1);
+      }
+    }
+
+    // Empty line: end of the header section.
+    if (line[0] == '\0' || (line[0] == '\r' && line[1] == '\0')) {
+      header_section_ended = true;
+      continue;
+    }
+
+    // "Name: value" line. Lines without a colon are not headers: ignore them
+    // and keep scanning (a desynchronized stream may contain junk lines).
+    char* colon = strchr(line, ':');
+    if (colon == NULL) {
+      continue;
+    }
+    if (!isContentLengthHeaderName(line, (size_t)(colon - line))) {
+      continue; // other headers (Content-Type, ...) are ignored
+    }
+    if (have_content_length || content_length_invalid) {
+      continue; // first Content-Length wins; duplicates are ignored
+    }
+
+    // Extract and validate the Content-Length value.
+    const char* value = colon + 1;
+    while (*value == ' ' || *value == '\t') {
+      value++;
+    }
+    errno = 0;
+    char* endptr = NULL;
+    unsigned long parsed_len = strtoul(value, &endptr, 10);
+    if (value[0] < '0' || value[0] > '9' || errno == ERANGE || endptr == value ||
+        (*endptr != '\0' && *endptr != ' ' && *endptr != '\t' && *endptr != '\r' && *endptr != '\n')) {
+      fprintf(stderr, "Error with lsp read : couldn't extract content length from '%s'.\r\n", line);
+      content_length_invalid = true;
+      continue;
+    }
+    have_content_length = true;
+    content_length = (size_t)parsed_len;
+  }
+
+  if (!have_content_length) {
+    fprintf(stderr, "Error with lsp read : no usable 'Content-Length' header in the packet header section.\r\n");
+    return NULL;
+  }
+
+  // Rejected length (0 or > 64 MiB): drain exactly content_length body bytes
+  // when the size is known, so the stream stays aligned with the next packet.
+  if (content_length == 0 || content_length > LSP_MAX_PACKET_SIZE) {
+    if (content_length > 0 && !drainServerBody(server, content_length)) {
+      return NULL;
+    }
+    fprintf(stderr, "Error with lsp read : rejected Content-Length '%zu' (must be in 1..%d).\r\n", content_length,
+            LSP_MAX_PACKET_SIZE);
+    return NULL;
   }
 
   // reach first '{' some lsp servers add more break lines...  :/
-  index = 0;
-  buf[0] = '\0';
-  while (index < BUFF_SIZE - 1) {
-    if (poll(&(struct pollfd){.fd = server->inpipefd[0], .events = POLLIN}, 1, 1000) != 1) {
-      break;
-    }
-    n = read(server->inpipefd[0], buf, 1);
-    if (n <= 0) {
-      if (isFatalReadError(n)) {
-        markServerDead(server);
+  bool found_brace = false;
+  while (!found_brace) {
+    struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
+    int pr = poll(&pfd, 1, LSP_HEADER_POLL_TIMEOUT_MS);
+    if (pr < 0) {
+      if (errno == EINTR) {
+        continue;
       }
       return NULL;
     }
-    if (buf[0] == '{') {
-      break;
+    if (pr == 0) {
+      return NULL;
     }
-    index++;
-  }
-  if (n <= 0 || buf[0] != '{') {
-    return NULL;
+    char c;
+    ssize_t n = read(server->inpipefd[0], &c, 1);
+    if (n < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+        continue;
+      }
+      markServerDead(server);
+      return NULL;
+    }
+    if (n == 0) {
+      markServerDead(server);
+      return NULL;
+    }
+    found_brace = (c == '{');
   }
 
   // Allocate the content array
@@ -421,15 +553,28 @@ char* LSP_readPacket(LSP_Server* server) {
   content[0] = '{'; // We already read the first '{'
   size_t bytes_read = 0;
   while (bytes_read < content_length - 1) {
-    if (poll(&(struct pollfd){.fd = server->inpipefd[0], .events = POLLIN}, 1, 2000) != 1) {
+    struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
+    int pr = poll(&pfd, 1, LSP_BODY_POLL_TIMEOUT_MS);
+    if (pr < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      break;
+    }
+    if (pr == 0) {
       fprintf(stderr, "LSP timeout while reading body.\n");
       break;
     }
     ssize_t r = read(server->inpipefd[0], content + 1 + bytes_read, content_length - 1 - bytes_read);
-    if (r <= 0) {
-      if (isFatalReadError(r)) {
-        markServerDead(server);
+    if (r < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+        continue;
       }
+      markServerDead(server);
+      break;
+    }
+    if (r == 0) {
+      markServerDead(server);
       break;
     }
     bytes_read += (size_t)r;
