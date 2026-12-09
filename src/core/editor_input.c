@@ -719,9 +719,12 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
       gui_updateEDW(&ctx->gui_context);
       break;
     case K_SPECIAL(K_MOD_CTRL, 's'):
+      // TM-02: a save action must never return EVENT_QUIT. An untitled buffer has
+      // no file path yet (no save-as flow exists): notify the user and keep the
+      // editor running with the buffer + its unsaved work intact.
       if (io_file->status == NONE) {
-        printf("\r\nNo specified file\r\n");
-        return EVENT_QUIT;
+        notifyUser(ctx, LOG_WARNING, "No file specified: untitled buffer has no path yet; your work is kept in the buffer.");
+        break;
       }
       if (lsp_data->is_enable) {
         askFormatting(fc);
