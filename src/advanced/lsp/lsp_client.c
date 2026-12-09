@@ -982,6 +982,69 @@ static int lsp_sendPacketWithJSONKey(LSP_Server* server, char* method, cJSON* co
   return temp_id;
 }
 
+//////// ---------------- JSON-RPC ID MATCHING (LSP-16) ----------------
+
+/* LSP-16: JSON-RPC request ids are numbers OR strings (both spec-legal).
+ * Alwide only ever SENDS numeric ids, but:
+ *   - a server MAY answer a request with the id echoed as a string,
+ *   - a server MAY originate requests (window/workDoneProgress/create, ...)
+ *     with string ids of its own.
+ * The internal model keeps numeric ids (LSP_PacketID), so matching and
+ * echoing go through the id's cJSON item, never through a blind numeric
+ * conversion: cJSON_GetNumberValue() returns NaN for non-numbers and
+ * (unsigned long)NaN is undefined behavior (0x8000000000000000 on x86-64).
+ * Pre-fix that garbage never matched a string id: the init loop spun on a
+ * string-echoed initialize answer until the read deadline marked the server
+ * dead, and string-echoed feature responses fell to the orphan-drop path.
+ *
+ * Mechanism — canonical decimal-string comparison on both sides: a numeric
+ * id item renders as its unsigned integer value, a string id item renders
+ * as-is, and a pending context's numeric id renders the same way. So
+ * numeric 5 matches internal id 5, string "5" matches internal id 5 (the
+ * spec-legal echo case), string "abc" matches no numeric internal id (it
+ * falls to the orphan-drop path), and ids with no canonical form (null /
+ * bool / object / array, negative or out-of-range numbers, strings too long
+ * to hold — a truncated comparison must never match) never match anything.
+ * Server-originated requests are answered by echoing their id ITEM verbatim
+ * (type preserved), so the server can match its own request. */
+#define LSP_CANONICAL_ID_BUF 32
+
+static bool lspCanonicalIdString(cJSON* id_item, char* buf, size_t bufsize) {
+  if (id_item == NULL) {
+    return false;
+  }
+  if (cJSON_IsNumber(id_item)) {
+    double value = id_item->valuedouble;
+    // NaN / negative / out of unsigned-long range: no canonical form.
+    if (!(value >= 0.0) || value >= 18446744073709551616.0 || value > (double)ULONG_MAX) {
+      return false;
+    }
+    snprintf(buf, bufsize, "%lu", (unsigned long)value);
+    return true;
+  }
+  if (cJSON_IsString(id_item)) {
+    if (strlen(id_item->valuestring) >= bufsize) {
+      return false; // cannot hold it: refuse instead of comparing a truncation
+    }
+    snprintf(buf, bufsize, "%s", id_item->valuestring);
+    return true;
+  }
+  return false;
+}
+
+// LSP-16: true iff the packet's "id" item canonically equals `expected` — a
+// numeric id Alwide sent. Covers the string-echo case (server answers id N
+// as "N").
+static bool lspPacketIdMatches(cJSON* packet, LSP_PacketID expected) {
+  char wire_id[LSP_CANONICAL_ID_BUF];
+  if (!lspCanonicalIdString(cJSON_GetObjectItem(packet, "id"), wire_id, sizeof(wire_id))) {
+    return false;
+  }
+  char expected_id[LSP_CANONICAL_ID_BUF];
+  snprintf(expected_id, sizeof(expected_id), "%lu", (unsigned long)expected);
+  return strcmp(wire_id, expected_id) == 0;
+}
+
 LSP_PACKET_TYPE LSP_getPacketType(cJSON* content) {
   cJSON* id_obj = cJSON_GetObjectItem(content, "id");
   cJSON* method_obj = cJSON_GetObjectItem(content, "method");
@@ -1026,35 +1089,37 @@ void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, c
 }
 
 
-bool LSP_popResponseContext(LSP_Server* server, LSP_PacketID id, LSP_ResponseContext* context) {
+// LSP-16: pop by the response's id ITEM (canonical comparison — see
+// lspCanonicalIdString): a numeric id matches a numeric context, a
+// string-echoed id matches the numeric id it echoes, anything else (or no
+// match) → false → the caller's orphan-drop path. Ownership contract
+// unchanged: the popped node's payload pointer is copied into *context and
+// only the list node is freed here (the caller/dispatcher consumes or frees
+// the payload — LSP-15).
+bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseContext* context) {
+  char wire_id[LSP_CANONICAL_ID_BUF];
+  if (!lspCanonicalIdString(id_item, wire_id, sizeof(wire_id))) {
+    return false; // null/bool/object/array id, unusable number, over-long string
+  }
+
   // LSP-08: see LSP_addResponseContext (list may be cleared by markServerDead).
   if (server->lock_initialized) {
     pthread_mutex_lock(&server->pending_lock);
   }
   bool found = false;
-  if (server->response_contexts == NULL) {
-    found = false;
-  }
-  else if (server->response_contexts->id == id) {
-    *context = *server->response_contexts;
-    LSP_ResponseContext* tmp = server->response_contexts;
-    server->response_contexts = server->response_contexts->next;
-    free(tmp);
-    found = true;
-  }
-  else {
-    LSP_ResponseContext* current = server->response_contexts;
-    while (current->next != NULL) {
-      if (current->next->id == id) {
-        *context = *current->next;
-        LSP_ResponseContext* tmp = current->next;
-        current->next = tmp->next;
-        free(tmp);
-        found = true;
-        break;
-      }
-      current = current->next;
+  LSP_ResponseContext** link = &server->response_contexts;
+  while (*link != NULL) {
+    char context_id[LSP_CANONICAL_ID_BUF];
+    snprintf(context_id, sizeof(context_id), "%lu", (unsigned long)(*link)->id);
+    if (strcmp(context_id, wire_id) == 0) {
+      *context = **link;
+      LSP_ResponseContext* tmp = *link;
+      *link = tmp->next;
+      free(tmp);
+      found = true;
+      break;
     }
+    link = &(*link)->next;
   }
   if (server->lock_initialized) {
     pthread_mutex_unlock(&server->pending_lock);
@@ -1350,7 +1415,11 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
       return;
     }
     LSP_PACKET_TYPE type = LSP_getPacketType(content);
-    if (type == LSP_RESPONSE && LSP_getPacketID(content) == (LSP_PacketID)tmp_id) {
+    // LSP-16: canonical id match — a server answering `initialize` with the
+    // id echoed as a STRING (spec-legal) matches the numeric id we sent;
+    // pre-fix the blind numeric conversion never matched it and the loop
+    // spun until the read deadline marked the server dead.
+    if (type == LSP_RESPONSE && lspPacketIdMatches(content, (LSP_PacketID)tmp_id)) {
       break;
     }
     // LSP-06: answer server-originated requests with the smallest legal
@@ -1360,10 +1429,15 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
     // Method-specific handling (-32601, showMessageRequest, registerCapability)
     // is intentionally left to LSP-19.
     if (type == LSP_REQUEST) {
-      LSP_PacketID request_id = LSP_getPacketID(content);
+      // LSP-16: echo the request's id ITEM verbatim — a server may originate
+      // the request with a STRING id of its own; converting it to a number
+      // (pre-fix) made our answer unmatchable for that server.
+      cJSON* request_id_obj = cJSON_GetObjectItem(content, "id");
       cJSON* response = cJSON_CreateObject();
       cJSON_AddStringToObject(response, "jsonrpc", "2.0");
-      cJSON_AddNumberToObject(response, "id", request_id);
+      if (request_id_obj != NULL) {
+        cJSON_AddItemToObject(response, "id", cJSON_Duplicate(request_id_obj, true));
+      }
       cJSON_AddNullToObject(response, "result");
       char* response_text = cJSON_PrintUnformatted(response);
       if (response_text != NULL) {
@@ -1462,8 +1536,22 @@ LSP_PacketID LSP_getPacketID(cJSON* request_body) {
   assert(LSP_getPacketType(request_body) == LSP_REQUEST || LSP_getPacketType(request_body) == LSP_RESPONSE);
   cJSON* id_obj = cJSON_GetObjectItem(request_body, "id");
   assert(id_obj != NULL);
-  unsigned long current_id = (unsigned long)cJSON_GetNumberValue(id_obj);
-  return current_id;
+  // LSP-16: never convert a non-numeric id blindly — cJSON_GetNumberValue()
+  // returns NaN for non-numbers and (unsigned long)NaN is undefined behavior.
+  // Numeric ids convert exactly within the range guards; string (or otherwise
+  // unusable) ids have no numeric representation in the internal model and
+  // return 0, the LSP-07 "no request was sent" sentinel — no response context
+  // ever holds id 0, so such a packet can never match a context. Callers that
+  // must handle string ids (response matching, request echoing) pass the
+  // cJSON id item instead of using this numeric extraction.
+  if (!cJSON_IsNumber(id_obj)) {
+    return 0;
+  }
+  double value = id_obj->valuedouble;
+  if (!(value >= 0.0) || value >= 18446744073709551616.0 || value > (double)ULONG_MAX) {
+    return 0;
+  }
+  return (LSP_PacketID)value;
 }
 
 char* LSP_getPacketMethod(cJSON* request_body) {
@@ -1850,10 +1938,17 @@ void LSP_destroyCodeActionList(LSP_CodeActionList* list) {
   list->size = 0;
 }
 
-void LSP_sendResponse(LSP_Server* server, LSP_PacketID id, cJSON* result) {
+// LSP-16: `id_item` is the REQUEST's "id" item, echoed verbatim (type
+// preserved) so the server can match its own request — servers may originate
+// requests with string ids; a blind numeric conversion rewrote them into
+// garbage. NULL id_item (unreachable from the wire: REQUEST packets always
+// carry an id) sends an id-less response.
+void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result) {
   cJSON* response = cJSON_CreateObject();
   cJSON_AddStringToObject(response, "jsonrpc", "2.0");
-  cJSON_AddNumberToObject(response, "id", id);
+  if (id_item != NULL) {
+    cJSON_AddItemToObject(response, "id", cJSON_Duplicate(id_item, true));
+  }
   if (result) {
     cJSON_AddItemToObject(response, "result", result);
   }

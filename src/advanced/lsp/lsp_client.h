@@ -117,7 +117,12 @@ int LSP_sendPacketWithJSON(LSP_Server* server, char* method, cJSON* content, LSP
 LSP_PACKET_TYPE LSP_getPacketType(cJSON* content);
 
 void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, char* file_name, void* payload);
-bool LSP_popResponseContext(LSP_Server* server, LSP_PacketID id, LSP_ResponseContext* context);
+// LSP-16: pop the pending request context matching the response's wire id
+// ITEM (canonical comparison — see lspCanonicalIdString in lsp_client.c):
+// numeric ids match numerically, a string-echoed id matches the numeric id
+// it echoes, anything else (or no match) → false → orphan-drop. The caller
+// must NOT hold pending_lock (the function takes it internally — LSP-08).
+bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseContext* context);
 bool LSP_hasPendingRequest(LSP_Server* server, char* method);
 // LSP-04: like LSP_hasPendingRequest but also matches the request's target
 // file (exact strcmp on the stored file_name). Pure list scan: no
@@ -140,6 +145,11 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
 
 cJSON* LSP_extractPacketResult(cJSON* response_obj);
 
+// LSP-16: extract the packet's id as a NUMBER. JSON-RPC ids may be strings;
+// this returns 0 (the "no request" sentinel — no response context holds id
+// 0) for any non-numeric/unusable id, never the old UB NaN conversion. For
+// matching/echoing that must handle string ids, use the cJSON id item with
+// LSP_popResponseContext / LSP_sendResponse instead.
 LSP_PacketID LSP_getPacketID(cJSON* request_body);
 
 char* LSP_getPacketMethod(cJSON* request_body);
@@ -261,7 +271,9 @@ typedef struct {
 LSP_CodeAction LSP_getCodeActionFromJSON(cJSON* json);
 void LSP_destroyCodeAction(LSP_CodeAction* code_action);
 
-void LSP_sendResponse(LSP_Server* server, LSP_PacketID id, cJSON* result);
+// LSP-16: answer a server-originated request — `id_item` is the request's
+// "id" item, echoed verbatim (numeric or string) so the server matches it.
+void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result);
 
 void LSP_requestExecuteCommand(LSP_Server* lsp, char* file_name, LSP_Command* command);
 

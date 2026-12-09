@@ -17,18 +17,21 @@
 
 
 void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
-  LSP_PacketID id = LSP_getPacketID(packet);
-
   // Zero-init: if no request context matches, nothing may ever be dispatched
   // on stack garbage (release builds: strcmp over uninitialized
   // file_name/method would run until segfault or misroute).
   LSP_ResponseContext context = {0};
-  bool pop_result = LSP_popResponseContext(lsp, id, &context);
+  // LSP-16: match the response's id ITEM against the pending contexts
+  // (canonical comparison): a numeric id matches numerically, a server that
+  // echoes our numeric id as a STRING (spec-legal) matches too — pre-fix the
+  // blind (unsigned long)NaN conversion matched nothing and every string-echoed
+  // response fell to the orphan-drop path below.
+  bool pop_result = LSP_popResponseContext(lsp, cJSON_GetObjectItem(packet, "id"), &context);
   if (!pop_result) {
     // Orphan/duplicate response: no pending request context matches this id
     // (e.g. the server answered the same id twice, or invented one). Drop it
     // gracefully instead of dispatching on an invalid context.
-    notifyUser(NULL, LOG_DEBUG, "LSP Response: dropped orphan response for id %lu (no matching request context).", id);
+    notifyUser(NULL, LOG_DEBUG, "LSP Response: dropped orphan response (no matching request context).");
     return;
   }
 
