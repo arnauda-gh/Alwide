@@ -48,11 +48,29 @@ static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
 
   // Ctrl+S: Save and quit
   if (key == K_SPECIAL(K_MOD_CTRL, 's')) {
-    // Save all edited files
+    // TM-05: refuse the quit while an edited untitled buffer exists. There is no
+    // save-as flow yet, so its work can never reach disk: quitting here would
+    // silently discard it against the user's explicit save choice. Same ruling
+    // as the close popup's untitled handling (warn + cancel, buffer kept).
+    for (int i = 0; i < ctx->file_count; i++) {
+      FileContainer* fc = &ctx->files[i];
+      if (isFileEdited(fc) && fc->io_file.status == NONE) {
+        gui_closeTPW(&ctx->gui_context, popup);
+        notifyUser(ctx, LOG_WARNING, "Cannot save an untitled buffer; quit aborted. Its unsaved work stays in the buffer.");
+        return true;
+      }
+    }
+
+    // Save all edited files. A failed save aborts the quit (TM-05: same check
+    // as the close popup) — the editor stays alive with every buffer intact.
     for (int i = 0; i < ctx->file_count; i++) {
       FileContainer* fc = &ctx->files[i];
       if (isFileEdited(fc) && fc->io_file.status != NONE) {
-        saveFileContainer(fc);
+        if (!saveFileContainer(fc)) {
+          gui_closeTPW(&ctx->gui_context, popup);
+          notifyUser(ctx, LOG_ERROR, "Failed to save file!");
+          return true;
+        }
         setlastFilePosition(fc->io_file.path_abs, cursor_row(fc->cursor), cursor_col(fc->cursor), fc->screen_x, fc->screen_y);
         saveCurrentStateControl(*fc->history_root, fc->history_frame, fc->io_file.path_abs);
       }
