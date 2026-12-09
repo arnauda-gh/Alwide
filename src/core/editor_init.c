@@ -54,6 +54,8 @@ void initDefaultContext(int file_count, EditorContext* ctx) {
   ctx->peek_c = -1;
   ctx->quit_popup_active = false;
   ctx->force_quit = false;
+  ctx->close_popup_active = false;
+  ctx->close_popup_file_index = -1;
   initNavigationHistory(&ctx->nav_history);
 }
 

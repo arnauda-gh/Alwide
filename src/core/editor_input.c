@@ -222,6 +222,13 @@ static void handleBracketedPaste(EditorContext* ctx) {
 
 bool runInternalLogic(EditorContext* ctx, int key, EventLoopAction* out_action) {
   if (key == K_SPECIAL(K_MOD_CTRL, 'q')) {
+    // DM-01: while the buffer-close confirmation popup is focused, let the popup
+    // handle Ctrl+Q (cancel) instead of hijacking it into the quit flow, which
+    // would bypass the close prompt and destroy unsaved work.
+    if (ctx->close_popup_active) {
+      return false;
+    }
+
     if (gui_isQuitPopupActive(ctx)) {
       *out_action = EVENT_QUIT;
       return true;
@@ -701,6 +708,12 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
     case K_SPECIAL(K_MOD_CTRL, 'q'):
       return EVENT_QUIT;
     case K_SPECIAL(K_MOD_CTRL, 'w'):
+      // DM-01: never destroy an edited buffer silently — confirm first with the
+      // save/discard/cancel popup; unedited buffers still close instantly.
+      if (ctx->file_count > 1 && isFileEdited(&ctx->files[ctx->current_file_index])) {
+        gui_openClosePopup(ctx, ctx->current_file_index);
+        break;
+      }
       closeFile(&ctx->files, &ctx->file_count, &ctx->current_file_index, &ctx->refresh_local_vars);
       gui_updateOFW(&ctx->gui_context);
       gui_updateEDW(&ctx->gui_context);

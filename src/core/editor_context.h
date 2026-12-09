@@ -34,6 +34,8 @@ typedef struct EditorContext {
 
   bool quit_popup_active;
   bool force_quit;
+  bool close_popup_active;    // DM-01: buffer-close confirmation popup is open.
+  int close_popup_file_index; // DM-01: index of the buffer the close popup targets.
 
   NavigationHistory nav_history;
 } EditorContext;
