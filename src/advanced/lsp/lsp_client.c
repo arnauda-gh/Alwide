@@ -1915,12 +1915,19 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
       snprintf(item->detail, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item_2));
     }
     if ((tmp_item_2 = cJSON_GetObjectItem(tmp_item, "description")) != NULL) {
-      snprintf(item->description, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item_2));
+      // LSP-12: "description" is char[MESSAGE_LENGTH] (4092) — bound the copy by
+      // the field's real size, not METHOD_MAX_LENGTH (200), to stop gratuitously
+      // truncating long server descriptions.
+      snprintf(item->description, sizeof(item->description), "%s", cJSON_GetStringValue(tmp_item_2));
     }
   }
 
   // fill if present detail
-  if ((tmp_item = cJSON_GetObjectItem(tmp_item, "detail")) != NULL) {
+  // LSP-12: query the completion item ROOT object — mainstream servers (gopls,
+  // rust-analyzer, pyright) put "detail" at the top level of the item. Pre-fix
+  // this block re-queried tmp_item (the "labelDetails" sub-object, or NULL when
+  // absent), double-copying labelDetails.detail and never reading the root one.
+  if ((tmp_item = cJSON_GetObjectItem(json, "detail")) != NULL) {
     snprintf(item->detail, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
   }
 
