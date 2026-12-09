@@ -7,24 +7,14 @@
 #include "../../../terminal/windows/pow.h"
 #include "../../../utils/logger.h"
 #include "../lsp-features/lsp_completion.h"
-#include "../lsp-features/lsp_tools.h"
 #include "../../../core/features/navigation_history.h"
 
 void jumpToLocation(ModuleContext* data, LSP_Location location) {
-  /* Jump only to regular files (unchanged). */
+  /* Allow jumping outside the workspace (e.g. system headers) but only to regular files. */
   struct stat st;
   if (location.file_name.file_name[0] != '/' || stat(location.file_name.file_name, &st) != 0 ||
       !S_ISREG(st.st_mode)) {
     notifyUser(data->editor_context, LOG_WARNING, "Refused to open non-regular or invalid LSP target.");
-    return;
-  }
-
-  /* LSP-09: confine goto targets to the workspace root — a malicious server
-   * must not make the editor open arbitrary files (deny + notify; system
-   * headers outside the workspace can still be opened manually). */
-  if (!LSP_isServerTargetInWorkspace(data->editor_context, location.file_name.file_name)) {
-    notifyUser(data->editor_context, LOG_WARNING, "LSP-09: refused out-of-workspace LSP goto target: %s",
-               location.file_name.file_name);
     return;
   }
 

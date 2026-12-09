@@ -116,58 +116,7 @@ static PayloadStateChange buildSafeFilePayload(FileContainer* fc, TS_Data* inact
 }
 
 /*
- * LSP-09: workspace confinement for server-originated file targets.
- *
- * Workspace root: the editor's root folder (EditorContext pwd), initialized
- * from workspace_settings.dir_path (`al <dir>`) or $PWD — the same source
- * sent to servers as rootUri/workspaceFolders (lsp_handler.c sendInit).
- *
- * Policy (deny + notify): a target is allowed iff realpath(target) — symlinks
- * followed, so a symlink escape resolves outside and is refused — lies inside
- * the realpath'd workspace root, using a boundary-respecting prefix check
- * ("<root>/x" is inside; "<root>2/x" is NOT, even though the root string is a
- * prefix of it). Nonexistent targets are confined via their resolved parent
- * directory; they still must exist to be opened/modified (the callers'
- * stat/S_ISREG checks are unchanged), so applyEdit file creation remains
- * unsupported — same as before the fix.
- *
- * Returns true iff target_path may be opened/modified on the server's behalf.
- */
-bool LSP_isServerTargetInWorkspace(struct EditorContext* ctx, const char* target_path) {
-  if (ctx == NULL || target_path == NULL || target_path[0] != '/') {
-    return false;
-  }
-
-  char root[PATH_MAX];
-  if (realpath(ctx->pwd.path, root) == NULL) {
-    return false; /* No usable workspace root -> fail closed. */
-  }
-  size_t root_len = strlen(root);
-  while (root_len > 1 && root[root_len - 1] == '/') {
-    root[--root_len] = '\0';
-  }
-
-  char resolved[PATH_MAX];
-  if (realpath(target_path, resolved) == NULL) {
-    /* Target does not exist: confine via its parent directory instead. */
-    char parent_copy[PATH_MAX];
-    snprintf(parent_copy, sizeof(parent_copy), "%s", target_path);
-    char* parent_dir = dirname(parent_copy);
-    if (parent_dir == NULL || realpath(parent_dir, resolved) == NULL) {
-      return false;
-    }
-  }
-
-  if (strcmp(resolved, root) == 0) {
-    return true;
-  }
-  return strncmp(resolved, root, root_len) == 0 && resolved[root_len] == '/';
-}
-
-/*
  * Multi-file LSP WorkspaceEdit policy:
- * - Targets are confined to the workspace root (LSP-09): out-of-workspace
- *   targets (incl. symlink escapes) are refused + notified, never opened.
  * - Active buffer: edit silently in memory.
  * - Other open buffers: edit in memory (unsaved) and notify.
  * - Unopened regular files: open without stealing focus, edit (unsaved), and notify.
@@ -199,15 +148,6 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
   for (int i = 0; i < ws_edit->document_changes_count; i++) {
     LSP_TextDocumentEdit* doc_edit = &ws_edit->document_changes[i];
     if (doc_edit->edits_count <= 0 || doc_edit->text_document.file_name[0] != '/') {
-      continue;
-    }
-
-    // LSP-09: confine server-supplied targets to the workspace root — a
-    // malicious/compromised server must not open or modify arbitrary files
-    // (deny + notify; see LSP_isServerTargetInWorkspace).
-    if (!LSP_isServerTargetInWorkspace(data->editor_context, doc_edit->text_document.file_name)) {
-      notifyUser(data->editor_context, LOG_WARNING, "LSP-09: refused out-of-workspace LSP edit target: %s",
-                 doc_edit->text_document.file_name);
       continue;
     }
 
