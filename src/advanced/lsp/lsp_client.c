@@ -187,6 +187,7 @@ static void freePendingPackets(LSP_Server* server) {
     curr = curr->next;
     free(tmp->method);
     free(tmp->params);
+    free(tmp->coalesce_key); // LSP-07
     free(tmp);
   }
   server->pending_packets = NULL;
@@ -297,6 +298,17 @@ bool LSP_getServerSyncState(LSP_Server* server, bool* is_init_done, LSP_Position
 
 
 void skipUntilContent(LSP_Server* server) {}
+
+// LSP-07: hard bound on the number of packets buffered while the server is
+// initializing. The pending queue used to grow without limit — one full-text
+// textDocument/didChange per keystroke on a big file (MB-scale buffers during
+// a slow rust-analyzer/jdtls cold-cache init) meant ~buffer-size growth per
+// keystroke (OOM) and a stale-snapshot flood at flush time. didChange
+// notifications are now coalesced per document URI (only the latest survives,
+// see lsp_sendPacketEx), and any enqueue past this cap is dropped with a
+// greppable "LSP-07" log line. 64 covers any realistic set of documents edited
+// before a slow init completes, while bounding worst-case queued memory.
+#define LSP_MAX_PENDING_PACKETS 64
 
 #define LSP_MAX_PACKET_SIZE (64 * 1024 * 1024)
 #define LSP_HEADER_LINE_MAX 512
@@ -805,7 +817,11 @@ static int _LSP_sendPacketInternal(LSP_Server* server, char* method, char* param
   return 0;
 }
 
-int LSP_sendPacket(LSP_Server* server, char* method, char* params, LSP_PACKET_TYPE type) {
+// LSP-07: internal send core. `coalesce_key` (NULL for every caller except
+// LSP_notifyLspFileDidChange) marks a packet as coalescable while it waits in
+// the pending queue: see the queueing branch below.
+static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_PACKET_TYPE type,
+                            const char* coalesce_key) {
   if (server == NULL || !server->lock_initialized) {
     return 0;
   }
@@ -825,12 +841,69 @@ int LSP_sendPacket(LSP_Server* server, char* method, char* params, LSP_PACKET_TY
 
   // Buffer packets until the initialize handshake and pending queue flush complete.
   if (!is_initialize && !server->is_init_done) {
+    // LSP-07: coalesce per-key (per-URI) notifications. A newer change for a
+    // document that already has one pending supersedes the older queued entry
+    // IN PLACE (order relative to an earlier didOpen for the same URI is
+    // preserved): only the latest full-text snapshot can matter to the server,
+    // and one entry per URI is what bounds the queue during a slow init.
+    if (coalesce_key != NULL && method != NULL) {
+      for (LSP_PendingPacket* curr = server->pending_packets; curr != NULL; curr = curr->next) {
+        if (curr->coalesce_key != NULL && curr->method != NULL && strcmp(curr->method, method) == 0 &&
+            strcmp(curr->coalesce_key, coalesce_key) == 0) {
+          char* new_params = strdup(params ? params : "{}");
+          if (new_params != NULL) {
+            free(curr->params);
+            curr->params = new_params;
+          }
+          // On OOM the stale entry stays queued: it is still a valid (older)
+          // notification for the same document.
+          pthread_mutex_unlock(&server->pending_lock);
+          return (int)packet_id;
+        }
+      }
+    }
+
+    // LSP-07: cap the queue. Overflow policy: REFUSE-NEW (drop the incoming
+    // packet, keep the queued ones). FIFO order is preserved — a dropped
+    // didChange can never slip ahead of a still-queued didOpen it depends on —
+    // and a refused request returns id 0, so its caller registers no response
+    // context for a packet that was never sent. The drop is logged with an
+    // "LSP-07" marker so it is greppable.
+    int pending_count = 0;
+    for (LSP_PendingPacket* curr = server->pending_packets; curr != NULL; curr = curr->next) {
+      pending_count++;
+    }
+    if (pending_count >= LSP_MAX_PENDING_PACKETS) {
+      fprintf(stderr, "LSP-07: pending packet queue full (%d packets); dropping new packet method=%s uri=%s\n",
+              pending_count, method ? method : "(none)", coalesce_key ? coalesce_key : "(none)");
+      pthread_mutex_unlock(&server->pending_lock);
+      return 0;
+    }
+
     LSP_PendingPacket* new_packet = malloc(sizeof(LSP_PendingPacket));
+    if (new_packet == NULL) {
+      // LSP-07: the old code never checked this malloc (NULL-deref on OOM).
+      pthread_mutex_unlock(&server->pending_lock);
+      return 0;
+    }
     new_packet->method = method ? strdup(method) : NULL;
     new_packet->params = strdup(params ? params : "{}");
     new_packet->type = type;
     new_packet->id = packet_id;
+    new_packet->coalesce_key = coalesce_key != NULL ? strdup(coalesce_key) : NULL;
     new_packet->next = NULL;
+
+    if ((method != NULL && new_packet->method == NULL) || new_packet->params == NULL ||
+        (coalesce_key != NULL && new_packet->coalesce_key == NULL)) {
+      // LSP-07: allocation checks — drop the packet instead of queueing a
+      // half-initialized node.
+      free(new_packet->method);
+      free(new_packet->params);
+      free(new_packet->coalesce_key);
+      free(new_packet);
+      pthread_mutex_unlock(&server->pending_lock);
+      return 0;
+    }
 
     if (server->pending_packets == NULL) {
       server->pending_packets = new_packet;
@@ -859,9 +932,23 @@ int LSP_sendPacket(LSP_Server* server, char* method, char* params, LSP_PACKET_TY
   return res;
 }
 
+int LSP_sendPacket(LSP_Server* server, char* method, char* params, LSP_PACKET_TYPE type) {
+  return lsp_sendPacketEx(server, method, params, type, NULL);
+}
+
 int LSP_sendPacketWithJSON(LSP_Server* server, char* method, cJSON* content, LSP_PACKET_TYPE type) {
   char* json_params = cJSON_PrintUnformatted(content);
   int temp_id = LSP_sendPacket(server, method, json_params, type);
+  free(json_params);
+  return temp_id;
+}
+
+// LSP-07: JSON-params send with an explicit pending-queue coalescing key
+// (only meaningful while the packet gets queued before is_init_done).
+static int lsp_sendPacketWithJSONKey(LSP_Server* server, char* method, cJSON* content, LSP_PACKET_TYPE type,
+                                     const char* coalesce_key) {
+  char* json_params = cJSON_PrintUnformatted(content);
+  int temp_id = lsp_sendPacketEx(server, method, json_params, type, coalesce_key);
   free(json_params);
   return temp_id;
 }
@@ -1275,6 +1362,7 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
       batch = batch->next;
       free(tmp->method);
       free(tmp->params);
+      free(tmp->coalesce_key); // LSP-07
       free(tmp);
     }
   }
@@ -2286,7 +2374,13 @@ void LSP_notifyLspFileDidChange(LSP_Server* lsp, char* file_name, cJSON* array_o
   cJSON_AddItemToObject(request_content, "textDocument", text_document);
   cJSON_AddItemToObject(request_content, "contentChanges", array_of_changes);
 
-  LSP_sendPacketWithJSON(lsp, "textDocument/didChange", request_content, LSP_NOTIFICATION);
+  // LSP-07: coalescing key = the document URI. While the server initializes,
+  // every keystroke on a big file queues a full-text didChange; with this key
+  // only the latest change per URI stays queued instead of one entry (and one
+  // full-text snapshot) per keystroke.
+  char uri[URI_MAX];
+  getLocalURI(file_name, uri);
+  lsp_sendPacketWithJSONKey(lsp, "textDocument/didChange", request_content, LSP_NOTIFICATION, uri);
 
   cJSON_Delete(request_content);
 }

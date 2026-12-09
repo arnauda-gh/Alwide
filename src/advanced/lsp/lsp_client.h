@@ -41,6 +41,13 @@ struct _LSP_PendingPacket {
   char* params;
   LSP_PACKET_TYPE type;
   LSP_PacketID id;
+  // LSP-07: pending-queue coalescing key (NULL = never coalesced). Packets
+  // carrying a key (textDocument/didChange, keyed by the document URI) are
+  // coalesced while queued before is_init_done: a newer packet with the same
+  // method + key supersedes the older queued entry in place instead of
+  // appending, so a big file typed during a slow init keeps exactly one
+  // (latest) full-text snapshot per URI pending.
+  char* coalesce_key;
   struct _LSP_PendingPacket* next;
 };
 
