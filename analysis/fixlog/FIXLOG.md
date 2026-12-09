@@ -3,7 +3,38 @@
 Design: `analysis/PIPELINE_PLAN.md` v3 (batch model). Sequential subagents, one per bug,
 incremental commits on the batch branch. Orchestrator verifies every commit independently.
 
-## Current run
+## Batch B — `fix/save-flow` — COMPLETE 🎉 (history)
+
+- **Branch:** `fix/save-flow` · created 2026-12-09 from dev `645fbcf` (batch-A docs commit;
+  source content == BASE `dfd4d2d`) · baseline was 15/15 · **final tip: `07bc1a3`** —
+  **3/3 DONE**, suite 15 → 25/25, summary: `SUMMARY-save-flow.md`.
+- **Queue (plan §4.2; CO-03 excluded — Rev. 4 WORKS-AS-INTENDED):** DM-01 (CRIT) →
+  TM-02 (CRIT) → TM-05 (MED). Merge order B→A: batch B merges BEFORE fix/lsp-stack;
+  collision notes in `LSP-14.md` (committed, dev) carry the DM-01 handoff.
+- **Done & verified:** **DM-01** `b21469d` (Ctrl+W gate: edited buffer → close-buffer popup
+  [Ctrl+S save-then-close / `d` discard / `q` cancel]; caller-side — `file_management.c`
+  0-line diff; CO-03 assert untouched, 0 assert lines in diff; e2e `test_close_buffer.py` ×5;
+  20/20; repro flip PROVEN→popup; B→A merge note: LSP-14 didClose must also hook
+  `close_buffer_popup_finish`). · **TM-02** `e87b987` (Ctrl+S NONE-branch: notifyUser +
+  break, never EVENT_QUIT; raw printf gone; saved-file path + CO-03 assert byte-identical,
+  0 assert lines in diff; e2e `test_save_untitled.py` ×2; 22/22; repro flip PROVEN→alive;
+  line-709 EVENT_QUIT verified = Ctrl+Q handler, legitimate). · **TM-05** `07bc1a3`
+  (quit popup: saveFileContainer return checked — abort+notify on failure; quit refused
+  while edited untitled buffer exists; happy path unchanged; 0 assert lines in diff; e2e
+  `test_quit_save.py` ×3; 25/25; BASE: silent exit on both failure scenarios).
+- **Batch B closed 2026-12-09.** Next batch per user direction (plan §4.4 D5: per-batch
+  user pick; severity-driven recommendation after B: D → C → E → F).
+- Rules carried over: explicit-path staging only, never stage `analysis/`; no branch ops
+  beyond the given branch; no lib/; timeout discipline + O_NONBLOCK PTY pattern; WORKING
+  STYLE prompt block (STATUS.md standing order 1).
+
+| # | ID | Sev | Repro asset | Status | Commit | Notes |
+|---|----|-----|-------------|--------|--------|-------|
+| 1 | DM-01 | CRIT ⚡ | `scripts/repro_dm01_ctrlw.py` | **DONE** | `b21469d` | Ctrl+W gate + close-buffer popup; file_management.c untouched; e2e `test_close_buffer.py` ×5; verified 20/20 |
+| 2 | TM-02 | CRIT ⚡ | `scripts/repro_tm02_ctrls_untitled.py` | **DONE** | `e87b987` | notifyUser + break on NONE status; never quit from save; e2e `test_save_untitled.py` ×2; verified 22/22 |
+| 3 | TM-05 | MED 📖 | none — agent added test | **DONE** | `07bc1a3` | save-failure abort+notify; untitled refusal; e2e `test_quit_save.py` ×3; verified 25/25 — **BATCH B COMPLETE** |
+
+## Batch A — `fix/lsp-stack` — COMPLETE (history)
 - **BASE:** `dfd4d2d` (docs commit on `dev`, 2026-12-08) · baseline `make test`: **15/15 OK**
 - **Batch A: COMPLETE** 🎉 — branch `fix/lsp-stack` · 2026-12-08 → 2026-12-09 ·
   **19/19 bugs fixed, final tip: `4a35d28`** · suite 15 → **39/39** · ready for user review.
@@ -62,11 +93,7 @@ incremental commits on the batch branch. Orchestrator verifies every commit inde
   RESULT_NULL for unknown requests captured) · **LSP-14** `4a35d28` (didClose via call-site
   helper — `closeFile`/`file_management.c` 0-line diff, batch-B zone preserved; version
   session-monotonic; 4-test e2e `test_lsp_did_close.py`; 39/39; BASE: no didClose + version 1).
-- **In flight:** LSP-19 agent — **DONE, verified, logged** (see above).
-- **In flight:** LSP-14 agent (launched 2026-12-09 — session id appended on notification).
-  FINAL Batch A item. Do NOT launch anything until it completes; **orchestrator does NO work
-  in parallel with a running agent** (user rule 2026-12-09). Batch-B collision zone
-  (`closeFile`): surgical scope + clean seams for DM-01/TM-02 are mandatory.
+- **Final item:** LSP-14 `4a35d28` — DONE, verified, logged (see above). Batch A closed.
 - Housekeeping 2026-12-09: `tests/e2e/__pycache__/` (agent-run junk) removed TWICE —
   add `__pycache__/` to .gitignore in the batch-end docs commit. `analysis/PIPELINE_PLAN.md`
   has uncommitted WORKING-STYLE template edits (post-BASE, on the fix branch) — fold into
