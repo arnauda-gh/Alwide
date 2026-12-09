@@ -161,6 +161,15 @@ CATALOG ENTRY (analysis/02_bugs.md §3, pasted in full):
 REPRO ASSET: <absolute path or "none">
 EXPECTED FILES: <file list from catalog Location>
 
+WORKING STYLE (user directive 2026-12-09 — follow strictly):
+- BATCH your reads: load the whole target file(s) + headers + sibling fixlogs in ONE
+  tool round, not one snippet at a time. Know what you have already read; never re-read.
+- Straight to the point: minimal deliberation, no redundant reasoning, no restating
+  established facts. Trust your own knowledge and the context already loaded; re-check
+  only when genuinely necessary. The sibling context above is authoritative — act on it.
+- Decisive within the given scope; escalate (BLOCKED) only when the scope truly forbids
+  a fix. Speed matters — the orchestrator is waiting.
+
 HARD RULES:
 1. Commit on the already-checked-out batch branch (on top of HEAD). Never switch or
    create branches, never reset/rebase (HEAD carries sibling fixes), never push,

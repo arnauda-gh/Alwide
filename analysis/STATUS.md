@@ -11,11 +11,19 @@ re-review verdicts folded inline + **5 severity upgrades APPLIED**: TM-02→CRIT
 CO-07/TM-11/TS-09→MED; TS-03 kept MED but leads fix order). All deliverables consistent
 (see `analysis/README.md` index). Repo source untouched: git shows only `?? analysis/`
 + 2 pre-existing dirty lib/ submodule entries. Nothing committed yet.
-**Pipeline status: RUNNING (started 2026-12-08) — Batch A `fix/lsp-stack` (19 LSP bugs,
-sequential subagents, incremental commits on one branch). Live state:
+**Pipeline status: Batch A COMPLETE (2026-12-09) — `fix/lsp-stack`, 19/19 LSP bugs, tip
+`4a35d28`, suite 15→39/39, summary: `analysis/fixlog/SUMMARY-lsp-stack.md`. Batch B
+`fix/save-flow` (DM-01, TM-02, TM-05) starting per standing order (3) below. Live state:
 `analysis/fixlog/FIXLOG.md`; design: `analysis/PIPELINE_PLAN.md` v3 (batch model).
 Rev. 4: CO-03 reclassified WORKS-AS-INTENDED (debug-build asserts = intentional fail-fast,
-user ruling) — excluded from fix scope. Batches B–F queued pending user go-ahead.**
+user ruling) — excluded from fix scope. Batches C–F queued after B.
+**STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
+WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
+whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant
+deliberation; trust own knowledge + already-loaded context, re-check only when necessary.
+(2) Orchestrator STOPS instantly after launching a subagent — never do any job in parallel
+with a running subagent. (3) Batch B (`fix/save-flow`: DM-01, TM-02, TM-05) is approved to
+start automatically when Batch A ends — no further authorization needed.**
 
 ## Project snapshot
 - Repo: `/home/arno/dev/test/Alwide` — "Alwide", a TUI IDE in C (~24k LOC in `src/`, binary `al`).

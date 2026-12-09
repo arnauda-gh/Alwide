@@ -32,3 +32,6 @@ lib/tree-sitter-markdown_useless/
 analysis/repro/work/
 analysis/repro/c/repro_dm04
 analysis/repro/c/repro_lsp01
+
+# Python test artifacts
+__pycache__/

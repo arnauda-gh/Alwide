@@ -1,0 +1,111 @@
+# FIXLOG — fix pipeline live state
+
+Design: `analysis/PIPELINE_PLAN.md` v3 (batch model). Sequential subagents, one per bug,
+incremental commits on the batch branch. Orchestrator verifies every commit independently.
+
+## Current run
+- **BASE:** `dfd4d2d` (docs commit on `dev`, 2026-12-08) · baseline `make test`: **15/15 OK**
+- **Batch A: COMPLETE** 🎉 — branch `fix/lsp-stack` · 2026-12-08 → 2026-12-09 ·
+  **19/19 bugs fixed, final tip: `4a35d28`** · suite 15 → **39/39** · ready for user review.
+- **Milestone 2026-12-09:** all **12 non-LOW** Batch A bugs DONE (LSP-01..12); LOW phase
+  (rows 13–19) in progress.
+- **Standing order (user, 2026-12-09):** when Batch A ends, start Batch B
+  (`fix/save-flow`: DM-01, TM-02, TM-05) — no further authorization needed.
+- **Done & orchestrator-verified:** **LSP-05** `088f2b0` (header resync + body drain; e2e
+  `test_lsp_resync.py`; 16/16) · **LSP-02** `70454cb` (10 s absolute deadline across ALL
+  read phases; e2e `test_lsp_deadline.py`; 17/17) · **LSP-01** `8627bef` (orphan responses
+  dropped gracefully, zero-init dispatcher ctx; e2e `test_lsp_orphan_response.py`; 18/18;
+  **Rev. 4 honored — `LSP_getPacketType` assert untouched**) · **LSP-10** `9d268b6`
+  (malformed TextEdits skipped at parse + chokepoint; e2e `test_lsp_null_newtext.py`;
+  19/19; also touched `lsp_tools.c` as the single skip-chokepoint — documented**) ·
+  **LSP-11** `9ca6ab8` (9 `strncpy`→`snprintf` sites: 6 catalog + 3 same-pattern found by
+  content; e2e `test_lsp_oversized_signature.py` survival guard; 20/20; BASE-fail evidence
+  via scratch harness discrimination) · **LSP-03** `b7a9503` (refuse-drop formatting
+  responses targeting a non-active file; e2e `test_lsp_wrong_file_format.py`; 21/21;
+  **agent session interrupted after commit — orchestrator verified independently incl.
+  BASE discrimination; fixlog reconstructed**) · **LSP-04** `3fa4503` (staleness guard:
+  per-file edit counter + guard snapshot, discard-before-allocation, de-dup in-flight
+  formatting, timeout-unregister → orphan-drop composition; **`editor_input.c` 0-line
+  diff — CO-03 assert byte-identical, clean batch-B seam**; e2e
+  `test_lsp_stale_formatting.py`; 22/22) · **LSP-12** `2cf0315` (detail parsed from item
+  root, root-wins; description bound `sizeof` not 200; **0 assert lines in diff — Rev. 4
+  honored**; e2e `test_lsp_completion_detail.py` survival guard; 23/23; BASE discrimination
+  via harness vs parent-commit snapshot) · **LSP-06** `858e90d` (logMessage recursion →
+  iterative; minimal null/error answers to server requests during init; e2e
+  `test_lsp_log_message_flood.py`; 24/24; BASE discrimination: ASAN stack-overflow on
+  50k-message flood → fixed drains in 2.5 s) · **LSP-07** `ae94fbc` (didChange coalesced
+  per URI in place; queue cap 64 refuse-new + greppable drop log; checked allocs; e2e
+  `test_lsp_did_change_coalesce.py`; 25/25; deterministic BASE-fail + harness 200→1/400→64) ·
+  **LSP-08** `34d7215` (markServerDead frees response_contexts + waitpid reap; lazy
+  recovery with user notification + **respawn cap 3/lang/session**; context fns locked;
+  e2e `test_lsp_server_crash_recovery.py` ×2 scenarios; 27/27; BASE: zombie-Z + no-respawn
+  probe; `lsp_handler.h` exception documented — struct fields) · **LSP-09** `a2caca2`
+  (workspace confinement: realpath + boundary-respecting prefix, symlink-escape refusal,
+  fail-closed, deny+notify; code actions confined via chokepoint; e2e
+  `test_lsp_workspace_confinement.py`; 28/28; BASE: all 3 outside targets opened+modified) ·
+  **LSP-13** `ae4f070` (SWO comparator + stable end-position key; e2e
+  `test_lsp_same_position_edits.py`; 29/29; BASE fails deterministically in harness AND e2e) ·
+  **LSP-15** `484ed9c` (free payload on file-not-found/error/unknown-method returns; audit
+  confirmed orphan-drop + LSP-03 refuse-drop already safe; e2e `test_lsp_error_response_leak.py`;
+  30/30; BASE LSAN: 48B+36B leaks @ hover/goto, fixed clean) · **LSP-16** `42c6a95`
+  (stringify-both-sides canonical id matching; pop by wire id item; echoes verbatim; UB
+  conversion killed; e2e `test_lsp_string_request_ids.py`; 31/31; BASE captured the UB live:
+  `{"id": 9.22e18}` echo + init marked dead) · **LSP-17** `dafffc8` (SKIP-LSP policy — `"/"`
+  fallback rejected: would defeat LSP-09 confinement; getLSPWorkspacePath helper + getLocalURI
+  NULL guard; e2e `test_lsp_null_pwd.py`; 32/32; BASE: ASAN SEGV in strncpy ← getLocalURI) ·
+  **LSP-18** `522e2c3` (design B: LSP disabled for untitled buffers at the setLspDatas
+  chokepoint — no save-as flow exists so synthetic URI buys nothing; honest notification; e2e
+  `test_lsp_untitled_buffer.py` ×2; 34/34; BASE: `file://untitled` → exact cataloged drop) ·
+  **LSP-19** `114c260` (`LSP_buildServerRequestAnswer`: -32601 + result:null acks for
+  showMessageRequest/(un)registerCapability; init loop upgraded from LSP-06 stop-gaps;
+  $/progress consume-and-drop; e2e `test_lsp_server_requests.py` both windows; 35/35; BASE:
+  RESULT_NULL for unknown requests captured) · **LSP-14** `4a35d28` (didClose via call-site
+  helper — `closeFile`/`file_management.c` 0-line diff, batch-B zone preserved; version
+  session-monotonic; 4-test e2e `test_lsp_did_close.py`; 39/39; BASE: no didClose + version 1).
+- **In flight:** LSP-19 agent — **DONE, verified, logged** (see above).
+- **In flight:** LSP-14 agent (launched 2026-12-09 — session id appended on notification).
+  FINAL Batch A item. Do NOT launch anything until it completes; **orchestrator does NO work
+  in parallel with a running agent** (user rule 2026-12-09). Batch-B collision zone
+  (`closeFile`): surgical scope + clean seams for DM-01/TM-02 are mandatory.
+- Housekeeping 2026-12-09: `tests/e2e/__pycache__/` (agent-run junk) removed TWICE —
+  add `__pycache__/` to .gitignore in the batch-end docs commit. `analysis/PIPELINE_PLAN.md`
+  has uncommitted WORKING-STYLE template edits (post-BASE, on the fix branch) — fold into
+  the batch-end docs commit.
+- **Prompt protocol update (user, 2026-12-09):** every subagent prompt now carries a
+  WORKING STYLE block — batch-read tools to load many files per round; straight to the
+  point; trust own knowledge + already-read files; minimal redundant deliberation;
+  re-check only when necessary. Applies to all agents from LSP-07 onward
+  (canonical template: `PIPELINE_PLAN.md` §7).
+- Resolved incident 2026-12-08: LSP-05 agent's scratch harness deadlocked (writer on a
+  full pipe, `anon_pipe_write`); orchestrator SIGTERMed it; agent resumed and completed.
+  Lesson institutionalized: every agent prompt now carries a timeout-discipline rule.
+- **Rev. 4 ruling (user):** CO-03 = WORKS-AS-INTENDED (excluded). Debug-build asserts are
+  intentional fail-fast — LSP-01/LSP-12 fix scope limited to release-path safety / parsing
+  correctness; no commit may be framed as "remove the assert".
+
+## Batch A queue (order = commit order on the branch)
+
+| # | ID | Sev | Repro asset | Status | Commit | Notes |
+|---|----|-----|-------------|--------|--------|-------|
+| 1 | LSP-05 | MED ⚡ | `c/repro_lsp01.c` + `transcripts/lsp01_lsp05_output.txt` | **DONE** | `088f2b0` | header resync + body drain; e2e `test_lsp_resync.py`; verified 16/16 |
+| 2 | LSP-02 | HIGH 📖 | none — agent added test | **DONE** | `70454cb` | 10 s absolute deadline, all phases; e2e `test_lsp_deadline.py`; verified 17/17 |
+| 3 | LSP-01 | HIGH ⚡ | `c/repro_lsp01.c` + same transcript | **DONE** | `8627bef` | Rev. 4 honored: release UB fixed; getPacketType assert untouched; e2e `test_lsp_orphan_response.py`; verified 18/18 |
+| 4 | LSP-10 | MED 📖 | none — agent added test | **DONE** | `9d268b6` | malformed TextEdits skipped (parse + `lsp_tools.c` chokepoint); e2e `test_lsp_null_newtext.py`; verified 19/19 |
+| 5 | LSP-11 | MED 📖 | none — agent added test | **DONE** | `9ca6ab8` | 9 snprintf conversions; e2e `test_lsp_oversized_signature.py`; verified 20/20 |
+| 6 | LSP-03 | HIGH ⚡ | `scripts/repro_lsp03_wrong_file.py` + `fake_lsp_server.py` | **DONE** | `b7a9503` | refuse-drop when target != active; repro flipped (b.py clean); e2e `test_lsp_wrong_file_format.py`; verified 21/21 (fixlog reconstructed post-interruption) |
+| 7 | LSP-04 | HIGH 📖 | none — agent added test | **DONE** | `3fa4503` | staleness guard + de-dup + timeout unregister; editor_input.c untouched; e2e `test_lsp_stale_formatting.py`; verified 22/22 |
+| 8 | LSP-12 | MED 📖 | none — agent added test | **DONE** | `2cf0315` | detail from item root (root-wins); description sizeof bound; assert byte-identical (Rev. 4); e2e `test_lsp_completion_detail.py`; verified 23/23 |
+| 9 | LSP-06 | MED 📖 | none — agent added test | **DONE** | `858e90d` | recursion → loop; init answers (minimal, LSP-19 keeps -32601 infra); e2e `test_lsp_log_message_flood.py`; verified 24/24 (BASE: stack-overflow) |
+| 10 | LSP-07 | MED 📖 | none — agent added test | **DONE** | `ae94fbc` | coalesce per URI + cap 64 refuse-new; e2e `test_lsp_did_change_coalesce.py`; verified 25/25 |
+| 11 | LSP-08 | MED 📖 | none — agent added test | **DONE** | `34d7215` | reap + free contexts + notify + respawn cap 3; e2e `test_lsp_server_crash_recovery.py`; verified 27/27 |
+| 12 | LSP-09 | MED 📖 (sec) | none — agent added test | **DONE** | `a2caca2` | workspace confinement (realpath+boundary prefix, symlink refusal, fail-closed); e2e `test_lsp_workspace_confinement.py`; verified 28/28 |
+| 13 | LSP-13 | LOW 📖 | none — agent added test | **DONE** | `ae4f070` | SWO comparator + end-position key; e2e `test_lsp_same_position_edits.py`; verified 29/29 |
+| 14 | LSP-15 | LOW 📖 | none — agent added test | **DONE** | `484ed9c` | free payload on 3 leak paths; audit: orphan-drop + refuse-drop safe; e2e `test_lsp_error_response_leak.py`; verified 30/30 |
+| 15 | LSP-16 | LOW 📖 | none — agent added test | **DONE** | `42c6a95` | canonical id string matching both sides; UB killed; e2e `test_lsp_string_request_ids.py`; verified 31/31 |
+| 16 | LSP-17 | LOW 📖 | none — agent added test | **DONE** | `dafffc8` | skip-LSP policy + getLocalURI NULL guard; e2e `test_lsp_null_pwd.py`; verified 32/32 |
+| 17 | LSP-18 | LOW 📖 | none — agent added test | **DONE** | `522e2c3` | design B: LSP off for untitled buffers (chokepoint gate); e2e `test_lsp_untitled_buffer.py` ×2; verified 34/34 |
+| 18 | LSP-19 | LOW 📖 | none — agent added test | **DONE** | `114c260` | -32601 + acks both windows; $/progress dropped; e2e `test_lsp_server_requests.py`; verified 35/35 |
+| 19 | LSP-14 | LOW 📖 | none — agent added test | **DONE** | `4a35d28` | didClose call-site helper; closeFile untouched (0-line diff); e2e `test_lsp_did_close.py` ×4; verified 39/39 — **BATCH A COMPLETE** |
+
+## Batch summaries
+*(filled at batch end — `analysis/fixlog/SUMMARY-lsp-stack.md`)*
