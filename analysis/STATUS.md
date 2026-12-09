@@ -11,13 +11,17 @@ re-review verdicts folded inline + **5 severity upgrades APPLIED**: TM-02→CRIT
 CO-07/TM-11/TS-09→MED; TS-03 kept MED but leads fix order). All deliverables consistent
 (see `analysis/README.md` index). Repo source untouched: git shows only `?? analysis/`
 + 2 pre-existing dirty lib/ submodule entries. Nothing committed yet.
-**Pipeline status: Batch A COMPLETE (`fix/lsp-stack`, 19/19, tip `4a35d28`, 15→39/39) ·
-Batch B COMPLETE (`fix/save-flow`, 3/3 incl. BOTH CRITICALs, tip `07bc1a3`, 15→25/25).
-Summaries: `analysis/fixlog/SUMMARY-{lsp-stack,save-flow}.md`. Both branches local-only,
-user review pending; next batch per user direction (plan §4.4 D5). Live state:
-`analysis/fixlog/FIXLOG.md`; design: `analysis/PIPELINE_PLAN.md` v3 (batch model).
-Rev. 4: CO-03 reclassified WORKS-AS-INTENDED (debug-build asserts = intentional fail-fast,
-user ruling) — excluded from fix scope. Batches C–F queued pending user direction.
+**Pipeline status: Batch A COMPLETE + review applied (`fix/lsp-stack`: 19/19 fixed → 18
+fixes + LSP-09 RECLASSIFIED WORKS-AS-INTENDED (Rev. 5), reverted by `c501c18`; tip
+`c501c18`, suite 15→38/38) · Batch B COMPLETE + review feedback applied (`fix/save-flow`:
+3/3 incl. BOTH CRITICALs + R1 wrapper refactor `762c144` + R2 save-as feature `e87cfe9` +
+R3 untitled-persistence fix `3497345`; tip `3497345`, suite 15→34/34). Review-phase
+records: `analysis/fixlog/{REVIEW-refactor-input-actions,REVIEW-save-as-flow,CO-11b-
+untitled-persistence,LSP-09-REVERT}.md`. Summaries: `SUMMARY-{lsp-stack,save-flow}.md`.
+Both branches local-only, user review pending; next batch per user direction (plan §4.4
+D5: C/D/E/F). Live state: `analysis/fixlog/FIXLOG.md`; design: `PIPELINE_PLAN.md` v3.
+Rev. 4: CO-03 WORKS-AS-INTENDED (asserts = intentional fail-fast). Rev. 5: LSP-09
+WORKS-AS-INTENDED (the editor trusts its LSP servers). Batches C–F queued.
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
 WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
 whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant

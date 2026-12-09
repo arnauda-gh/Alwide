@@ -3,6 +3,17 @@
 Design: `analysis/PIPELINE_PLAN.md` v3 (batch model). Sequential subagents, one per bug,
 incremental commits on the batch branch. Orchestrator verifies every commit independently.
 
+## Post-batch-B review feedback — CURRENT WORK QUEUE (user, 2026-12-09)
+
+Sequential agents, one at a time; orchestrator does NO parallel work with a running agent.
+
+| # | Item | Branch | Status | Notes |
+|---|------|--------|--------|-------|
+| R1 | High-level wrapper refactor (B3) + `gui_isClosePopupActive` accessor (B1) | `fix/save-flow` | **DONE** `762c144` | new `src/core/input_actions.c/h` (`inputActionQuit`/`CloseBuffer`/`SaveNoneStatus`); editor_input.c −44 net, 0 raw field hits; assert intact :707; `gui_resetClosePopupState` exception documented; 25/25; R2 seam = `inputActionSaveNoneStatus` |
+| R2 | **Save-as flow for untitled buffers** (NEW feature task) | `fix/save-flow` | **DONE** `e87cfe9` | new `save_as_popup` module + `inputActionSaveAsCommit` (setupFile → saveFileContainer → post-save wiring); all 3 paths wired; 2 tests adapted (refusal→save-as, intent preserved); editor_input.c 0-line diff; 30/30; failure→revert-to-untitled so CO-03 assert can't trip |
+| R3 | Untitled-buffer phantom persistence (= CO-11 second half) | `fix/save-flow` | **DONE** `3497345` | write side skips `status==NONE` (+ current_file remap); read side skips literal `untitled` in files array + both nav stacks (upgrade path); `dumpEditorStateToJson` audited, deliberately unchanged (write-only diagnostic); e2e `test_untitled_persistence.py` ×4, ALL fail on BASE (incl. real `./untitled` file created post-relaunch); 34/34; CO-11 first half still queued for batch F |
+| R4 | **Revert LSP-09** (`a2caca2` on `fix/lsp-stack`): user ruling Rev. 5 — workspace confinement was INTENDED ("we mainly trust the lsp servers") | `fix/lsp-stack` | **DONE** `c501c18` | clean `git revert`, zero conflicts; LSP-13 comparator byte-exact preserved; confinement test deleted; 0 leftover refs; suite 39→**38/38**; Rev. 5 docs ripple: orchestrator (this docs commit) |
+
 ## Batch B — `fix/save-flow` — COMPLETE 🎉 (history)
 
 - **Branch:** `fix/save-flow` · created 2026-12-09 from dev `645fbcf` (batch-A docs commit;
@@ -38,6 +49,10 @@ incremental commits on the batch branch. Orchestrator verifies every commit inde
 - **BASE:** `dfd4d2d` (docs commit on `dev`, 2026-12-08) · baseline `make test`: **15/15 OK**
 - **Batch A: COMPLETE** 🎉 — branch `fix/lsp-stack` · 2026-12-08 → 2026-12-09 ·
   **19/19 bugs fixed, final tip: `4a35d28`** · suite 15 → **39/39** · ready for user review.
+- **Rev. 5 (2026-12-09, user review):** **LSP-09 RECLASSIFIED WORKS-AS-INTENDED** — the
+  editor trusts its LSP servers; confinement was not a defect. Fix reverted by `c501c18`
+  (branch tip now `c501c18`, 20 commits, suite **38/38**); LSP-13 + all siblings preserved
+  byte-exact. Batch A effective record: **18 fixes + 1 reclassified**.
 - **Milestone 2026-12-09:** all **12 non-LOW** Batch A bugs DONE (LSP-01..12); LOW phase
   (rows 13–19) in progress.
 - **Standing order (user, 2026-12-09):** when Batch A ends, start Batch B
@@ -125,7 +140,7 @@ incremental commits on the batch branch. Orchestrator verifies every commit inde
 | 9 | LSP-06 | MED 📖 | none — agent added test | **DONE** | `858e90d` | recursion → loop; init answers (minimal, LSP-19 keeps -32601 infra); e2e `test_lsp_log_message_flood.py`; verified 24/24 (BASE: stack-overflow) |
 | 10 | LSP-07 | MED 📖 | none — agent added test | **DONE** | `ae94fbc` | coalesce per URI + cap 64 refuse-new; e2e `test_lsp_did_change_coalesce.py`; verified 25/25 |
 | 11 | LSP-08 | MED 📖 | none — agent added test | **DONE** | `34d7215` | reap + free contexts + notify + respawn cap 3; e2e `test_lsp_server_crash_recovery.py`; verified 27/27 |
-| 12 | LSP-09 | MED 📖 (sec) | none — agent added test | **DONE** | `a2caca2` | workspace confinement (realpath+boundary prefix, symlink refusal, fail-closed); e2e `test_lsp_workspace_confinement.py`; verified 28/28 |
+| 12 | LSP-09 | MED 📖 (sec) | none — agent added test | **REVERTED (Rev. 5)** | `a2caca2` → reverted by `c501c18` | WORKS-AS-INTENDED per user ruling ("we trust the LSP servers"); confinement + test removed; LSP-13 preserved byte-exact; suite 38/38 |
 | 13 | LSP-13 | LOW 📖 | none — agent added test | **DONE** | `ae4f070` | SWO comparator + end-position key; e2e `test_lsp_same_position_edits.py`; verified 29/29 |
 | 14 | LSP-15 | LOW 📖 | none — agent added test | **DONE** | `484ed9c` | free payload on 3 leak paths; audit: orphan-drop + refuse-drop safe; e2e `test_lsp_error_response_leak.py`; verified 30/30 |
 | 15 | LSP-16 | LOW 📖 | none — agent added test | **DONE** | `42c6a95` | canonical id string matching both sides; UB killed; e2e `test_lsp_string_request_ids.py`; verified 31/31 |

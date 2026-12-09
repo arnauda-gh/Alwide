@@ -7,6 +7,7 @@
 **Rev. 2 (2026-12-07):** DM-02 **reclassified as WORKS-AS-INTENDED** (persistent undo is an advertised feature; see §5 row 21) — originally cataloged as HIGH data loss.
 **Rev. 3 (2026-12-07):** product-level re-review of all 95 IDs (`04_re_review.md`, no code re-audit): verdicts **82 REAL · 1 INTENDED · 1 DESIGN-CHOICE · 6 DORMANT · 5 TOOLING**. No defects removed; no item reclassified out of REAL except those tagged. Verdict tags added inline to the 12 reclassified entries; **the 5 severity upgrades from review §5 are now APPLIED** (TM-02→CRITICAL, CO-05→HIGH, CO-07→MEDIUM, TM-11→MEDIUM, TS-09→MEDIUM; TS-03 keeps MEDIUM, promoted in fix order) — counts and §3 sections updated accordingly.
 **Rev. 4 (2026-12-08):** CO-03 **reclassified as WORKS-AS-INTENDED** per user ruling — debug-build asserts (here `assert(io_file->status == EXIST)` on a failed save) are **intentional fail-fast tripwires, not defects**. Excluded from fix-pipeline scope; REAL candidate pool 82→**81**. General ruling recorded in `PIPELINE_PLAN.md`: never re-file debug-only assert aborts as bugs; where a real defect coexists with an assert (LSP-01, LSP-12), the fix scope is the release-path safety / parsing correctness — a fix must never be framed as "remove the assert".
+**Rev. 5 (2026-12-09):** LSP-09 **reclassified as WORKS-AS-INTENDED** per user ruling — the editor **trusts its LSP servers** ("we mainly trust the lsp-servers"); workspace confinement of apply-edit/goto targets is not a defect. The batch-A fix (`a2caca2`) was **reverted** by `c501c18` on `fix/lsp-stack` (all sibling fixes preserved byte-exact; confinement e2e removed; suite 39→38). REAL candidate pool 81→**80**. Entry stays in the catalog as a record.
 
 ---
 
@@ -256,7 +257,13 @@ One entry per defect, ordered by severity, then module (data-management → LSP 
 - **Impact:** LSP silently dead after one crash; zombie accumulation; small payload leaks.
 - **Fix:** on `is_dead`, notify + attempt respawn (`LSP_resetServerStruct` + `loadNewLSPServer`); clear response contexts in `markServerDead`; `waitpid` on death (or SIGCHLD reaper).
 
-#### LSP-09 — No workspace confinement: malicious server can open + modify ANY absolute file · MEDIUM (security) · 📖STATIC-PROVEN
+#### ~~LSP-09~~ — No workspace confinement: malicious server can open + modify ANY absolute file · ~~MEDIUM (security)~~ · **RECLASSIFIED: WORKS-AS-INTENDED (Rev. 5)**
+
+> **Reclassification note (Rev. 5, user ruling 2026-12-09):** the editor intentionally trusts
+> its LSP servers; apply-edit/goto targeting any absolute path is intended behavior, not a
+> defect. The batch-A confinement fix (`a2caca2`) was reverted by `c501c18` on `fix/lsp-stack`
+> (fix + regression test removed; LSP-13 and all sibling fixes preserved byte-exact). Entry
+> kept in the catalog as a record.
 - **Location:** `src/advanced/lsp/lsp-features/lsp_tools.c:179-203` (`applyWorkspaceEditToFiles` unopened-target branch: `openNewFile` at `:187` on ANY absolute regular file, edits applied `:197`); `lsp_goto.c:12-35` (`jumpToLocation`); URI decoding `tools.c:462-510` (rejects NUL/non-`file://`, but permits `..` and any absolute path; `realpath` follows symlinks).
 - **What & why:** the only validations are `file_name[0] == '/'` and `S_ISREG`. A compromised server (servers are downloaded per `languages-features.json` — supply chain) can send `workspace/applyEdit` targeting `~/.ssh/id_rsa` or `~/.bashrc`: the file opens without focus theft and is modified **in memory**; a later Ctrl+S persists it. Goto likewise opens anything.
 - **Trigger:** malicious/compromised LSP server response.
@@ -607,6 +614,7 @@ Investigated and **not** bugs — recorded so future analysts don't re-chase the
 | 19 | `mergeDeleteActions` stale `byte_end` | 02 (A.1) | **RETRACTED.** `canMergeDeletes` requires `current` to be the rightmost action, so `current->byte_end` is already the correct merged right edge; `byte_end` isn't even persisted for DELETE actions. (Genuine nits at the site folded into DM-13.) |
 | 20 | `insertCharInLine` ignoring slide-right return; `bulkDelete` cursor-line UAF; `undo`/`redo` prev/next derefs; nav-history buffer pointers; `loadFile` byte_count overflow; dead EOF checks; unused `Cursor test`; `ACTION_NONE` uninit `ch`; state-file format robustness | 02 (A.2–A.11) | **Cleared.** Slide only moves chars at/after the insertion point; cursor segment never freed; root always `ACTION_NONE` guards derefs; nav history stores flat locations; load capped at 256 MB; no-ops are harmless; uninit `ch` never consumed; format-level corruption handled cleanly (residual risk is descriptor *values* → DM-05). `getUTF16Length` is declared-but-undefined with no callers (link error if ever called). |
 | 21 | **DM-02** — "undo history auto-restores after restart; Ctrl+Z on fresh open deletes saved content" (was cataloged HIGH ⚡) | User review, Rev. 2 | **RECLASSIFIED: WORKS-AS-INTENDED.** Persistent undo is advertised (README) and deliberately engineered: mtime integrity gate (`state_control.c:375`), `saved_state_id` synced to restored frame (`file_management.c:125`), cross-session undo flips `isFileEdited` → quit popup warns, state file only written after successful save (`editor_input.c:726`, `quit_popup.c:56`), redo (Ctrl+Y) recovers. The repro's "disk loss" required a forced Ctrl+S after Ctrl+Z — i.e. undo-then-save, standard editor semantics (cf. Vim undofile). Design note only: surprising vs session-scoped-undo editors; second-granularity mtime guard. Real related issues remain DM-12/DM-05. |
+| 22 | **LSP-09** — "No workspace confinement: malicious server can open + modify ANY absolute file" (was cataloged MEDIUM security) | User review, Rev. 5 | **RECLASSIFIED: WORKS-AS-INTENDED.** User ruling: the editor mainly trusts its LSP servers (they are user-configured via `languages-features.json` — a user-trust element, not a hostile boundary); apply-edit/goto to absolute paths is intended behavior. The batch-A confinement fix (`a2caca2`: realpath + boundary-respecting prefix + symlink-escape refusal + deny/notify) was reverted by `c501c18` on `fix/lsp-stack`; its regression test removed with it; LSP-13's comparator and all other sibling fixes preserved byte-exact (suite 39→38/38). Entry kept as a record. |
 
 ---
 
@@ -653,7 +661,7 @@ Effort legend: **S** = < 1 day (localized, few lines) · **M** = ≈ 1 day (loca
 | DM-06 | Route clipboard readers through the validating `readChar_U8FromUntrustedArray`; delete unused variants. | S |
 | DM-07 | Reject `> 0x10FFFF` and surrogates in `unicode_to_utf8`; ceiling `manualUtf8Decode`; reject surrogate/overlong leads. | S |
 | LSP-11 | `snprintf(dst, sizeof(dst), "%s", src)` for all signature label/doc copies. | S |
-| LSP-09 | Confine apply-edit/goto targets to the workspace root (realpath prefix check); confirm before touching outside files; refuse symlink escapes. | M |
+| ~~LSP-09~~ | ~~Confine apply-edit/goto targets to the workspace root (realpath prefix check); confirm before touching outside files; refuse symlink escapes.~~ **REVERTED — Rev. 5: WORKS-AS-INTENDED (the editor trusts its LSP servers)** | — |
 | CO-12 | Clamp `tabulation.size` at parse (`max(1, min(size, 16))`); reject NaN/non-integer. | S |
 | CO-20 | Gate `logInput`/LSP packet dumps behind an explicit verbose flag; cap log size. | S |
 | TM-01 | (see (a)) — server-controlled popup content crossing into unbounded writes. | M |

@@ -1,6 +1,11 @@
 # SUMMARY — Batch A `fix/lsp-stack` (19 LSP bugs)
 
 - **Branch:** `fix/lsp-stack` · **BASE:** `dfd4d2d` (dev) · **Final tip:** `4a35d28`
+- **⚠️ Rev. 5 update (2026-12-09, user review):** **LSP-09 reclassified WORKS-AS-INTENDED**
+  ("we mainly trust the lsp-servers") — its fix `a2caca2` was **reverted** by `c501c18`
+  (clean revert, zero conflicts, LSP-13 + all siblings preserved byte-exact, confinement
+  e2e removed). Branch tip is now **`c501c18`** (20 commits), suite **38/38**. Effective
+  record: **18 fixes + 1 reclassified**.
 - **Result: 19/19 DONE** · 0 BLOCKED · suite **15/15 → 39/39** (24 new committed regression
   tests; every fix ships one) · cumulative diff: **36 files, +8,672 / −184** (19 commits,
   one per bug) · all commits debug+ASAN-clean, all with BASE discrimination evidence.
@@ -27,7 +32,7 @@
 | 9 | LSP-06 | MED 📖 | `858e90d` | logMessage recursion → loop; minimal init-time request answers | 24/24 |
 | 10 | LSP-07 | MED 📖 | `ae94fbc` | didChange coalesced per URI; queue cap 64 refuse-new; checked allocs | 25/25 |
 | 11 | LSP-08 | MED 📖 | `34d7215` | death recovery: reap + free contexts + notify + respawn cap 3/lang | 27/27 |
-| 12 | LSP-09 | MED 📖(sec) | `a2caca2` | workspace confinement: realpath + boundary prefix, symlink refusal, fail-closed | 28/28 |
+| 12 | LSP-09 | MED 📖(sec) | ~~`a2caca2`~~ **REVERTED (Rev. 5)** | workspace confinement — **WORKS-AS-INTENDED** per user ruling (the editor trusts its LSP servers); reverted by `c501c18`, test removed | (38/38 after revert) |
 | 13 | LSP-13 | LOW 📖 | `ae4f070` | strict-weak-ordering comparator + stable end-position key | 29/29 |
 | 14 | LSP-15 | LOW 📖 | `484ed9c` | free payloads on error/orphan/unknown dispatcher paths | 30/30 |
 | 15 | LSP-16 | LOW 📖 | `42c6a95` | canonical id-string matching (JSON-RPC string ids); `(unsigned long)NaN` UB killed | 31/31 |
