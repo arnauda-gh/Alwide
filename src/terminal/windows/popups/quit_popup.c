@@ -232,3 +232,8 @@ void gui_openClosePopup(EditorContext* ctx, int file_index) {
 bool gui_isClosePopupActive(EditorContext* ctx) {
   return ctx->close_popup_active;
 }
+
+void gui_resetClosePopupState(EditorContext* ctx) {
+  ctx->close_popup_active = false;
+  ctx->close_popup_file_index = -1;
+}

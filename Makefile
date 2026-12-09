@@ -128,6 +128,7 @@ SRC_MODULES= \
 	src/core/editor_state.c \
 	src/core/editor_render.c \
 	src/core/editor_lsp.c \
+	src/core/input_actions.c \
 	src/core/editor_input.c \
 	src/core/editor_destroy.c \
 	src/environnement/setup.c
