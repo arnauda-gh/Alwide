@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "../../../advanced/lsp/lsp_handler.h"
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/constants.h"
 #include "../../../environnement/global_variables.h"
@@ -72,6 +73,11 @@ static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
       }
       else {
         int index_to_close = i;
+        // LSP-14: the file was deleted on disk and its buffer is closed for
+        // good — notify the server (didClose) before the LSP datas are freed.
+        // file_count > 1 here (the ==1 branch above only marks DONT_EXIST),
+        // so closeFile will actually destroy the container.
+        LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
         closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
         if (ctx->current_file_index >= ctx->file_count) {
           ctx->current_file_index = ctx->file_count - 1;

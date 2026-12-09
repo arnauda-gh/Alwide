@@ -2551,6 +2551,9 @@ bool LSP_dispatchOnReceive(LSP_Server* lsp, void (*dispatcher)(cJSON* packet, LS
 
 //// -------- Send Functions --------
 
+// LSP-14: defined in lsp_emitter.c (`int global_version = 2;`) — the single
+// wire-version counter shared by didOpen and didChange.
+extern int global_version;
 
 void LSP_notifyLspFileDidOpen(LSP_Server* lsp, char* file_name, char* file_content) {
   if (lsp == NULL) {
@@ -2558,7 +2561,11 @@ void LSP_notifyLspFileDidOpen(LSP_Server* lsp, char* file_name, char* file_conte
   }
   cJSON* request_content = cJSON_CreateObject();
 
-  cJSON* text_document = LSP_getJSONTextDocumentItem(file_name, lsp->language, 1, file_content);
+  // LSP-14: take the version from the shared monotonic counter instead of a
+  // hardcoded 1: a document reopened after didClose never regresses below a
+  // version the server already saw for that URI (the counter is bumped on
+  // every didChange, so reopen versions keep increasing across the session).
+  cJSON* text_document = LSP_getJSONTextDocumentItem(file_name, lsp->language, global_version++, file_content);
   cJSON_AddItemToObject(request_content, "textDocument", text_document);
 
 

@@ -68,6 +68,13 @@ void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feat
 
 void destroyLspDatas(LSP_Data* lsp_datas);
 
+// LSP-14: send textDocument/didClose for a buffer that is being closed, so
+// the server forgets the document (no server-side leak, no late diagnostics,
+// no version regression on reopen). Callers: every closeFile call site.
+// No-ops safely for non-LSP/untitled buffers (LSP-18: they never had a
+// didOpen) and for dead/capped servers (LSP-08: no respawn is triggered).
+void LSP_notifyLspFileDidCloseForBuffer(LSP_Data* lsp_datas, const char* path_abs);
+
 void LSP_destroyComputedData(LSP_ComputedData* lsp_payload);
 
 

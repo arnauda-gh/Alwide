@@ -14,6 +14,7 @@
 #include "../advanced/lsp/lsp-features/lsp_formatting.h"
 #include "../advanced/lsp/lsp-features/lsp_signature_help.h"
 #include "../advanced/lsp/lsp_dispatcher.h"
+#include "../advanced/lsp/lsp_handler.h"
 #include "../data-management/state_control.h"
 #include "../data-management/utf_8_extractor.h"
 #include "../environnement/global_variables.h"
@@ -701,6 +702,15 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
     case K_SPECIAL(K_MOD_CTRL, 'q'):
       return EVENT_QUIT;
     case K_SPECIAL(K_MOD_CTRL, 'w'):
+      // LSP-14: tell the buffer's LSP server the document is going away
+      // (textDocument/didClose) BEFORE closeFile destroys the buffer.
+      // closeFile always keeps one buffer — mirror that guard so the last
+      // buffer never sends a close it will never honor.
+      // BATCH-B/DM-01 seam: a save prompt inserted here must gate BOTH this
+      // notification and the closeFile call below (cancel => neither runs).
+      if (ctx->file_count > 1) {
+        LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);
+      }
       closeFile(&ctx->files, &ctx->file_count, &ctx->current_file_index, &ctx->refresh_local_vars);
       gui_updateOFW(&ctx->gui_context);
       gui_updateEDW(&ctx->gui_context);

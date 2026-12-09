@@ -53,6 +53,42 @@ void destroyLspDatas(LSP_Data* lsp_datas) {
   free(lsp_datas->computed);
 }
 
+// LSP-14: closing a buffer must notify its LSP server (textDocument/didClose)
+// so the document is forgotten server-side — otherwise closed documents stay
+// open forever (server-side leak), their diagnostics keep arriving for buffers
+// that no longer exist, and reopening re-sends didOpen against a document the
+// server still holds (version regressions). Called from every closeFile call
+// site: Ctrl+W (editor_input.c) and the explorer delete sync
+// (few_action_popup.c). The language popup sends its own didClose when the
+// buffer switches language (language_popup.c) — the two paths never overlap:
+// after a language change the buffer's lsp_datas point at the NEW server, so
+// a later close notifies exactly that server, once (no double didClose).
+void LSP_notifyLspFileDidCloseForBuffer(LSP_Data* lsp_datas, const char* path_abs) {
+  if (lsp_datas == NULL || !lsp_datas->is_enable || path_abs == NULL || path_abs[0] == '\0') {
+    // LSP-18: untitled buffers (FILE_STATUS NONE) never engaged LSP — no
+    // didOpen was ever sent for them, so there is nothing to close.
+    // is_enable == false also covers --no-lsp sessions and languages without
+    // a configured server: nothing was ever opened on any server.
+    return;
+  }
+
+  // Direct, NON-recovering lookup. LSP-08's getLSPServerForLanguage lazily
+  // respawns dead servers — closing a buffer must NOT resurrect a server just
+  // to send it a close notification (a dead server already forgot the
+  // document; a capped one stays quiet). Walk the list and skip missing/dead
+  // cells: the send then no-ops safely.
+  LSPServerLinkedList_Cell* cell = lsp_servers.head;
+  while (cell != NULL && strcmp(cell->lsp_server.language, lsp_datas->lang_id) != 0) {
+    cell = cell->next;
+  }
+  if (cell == NULL || cell->lsp_server.is_dead) {
+    return;
+  }
+
+  LSP_notifyLspFileDidClose(&cell->lsp_server, (char*)path_abs);
+  fprintf(stderr, "LSP-14: textDocument/didClose sent for '%s' (language '%s').\n", path_abs, lsp_datas->lang_id);
+}
+
 void LSP_destroyComputedData(LSP_ComputedData* lsp_payload) {
   if (!lsp_payload) {
     return;
