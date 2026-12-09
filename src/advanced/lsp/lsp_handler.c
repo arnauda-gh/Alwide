@@ -23,6 +23,20 @@ void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feat
   lsp_data->edit_count = 0;
   lsp_data->formatting_guard = ULLONG_MAX;
 
+  // LSP-18: untitled buffers (FILE_STATUS NONE — setupFile gives them the
+  // literal path "untitled") have no real filesystem path. A URI derived from
+  // it (getLocalURI -> "file://untitled") fails decodeFileURI's leading-'/'
+  // requirement, so anything the server echoes back for it (diagnostics, ...)
+  // cannot be matched to a buffer and is silently dropped at the notification
+  // dispatcher. Decline LSP engagement for such buffers entirely: no server
+  // lookup/spawn, no didOpen, no requests, no computed payload. is_enable
+  // stays false, so every LSP feature no-ops for the buffer (the language
+  // popup notifies the user when it assigns an LSP language to one).
+  if (io_file.status == NONE) {
+    lsp_data->is_enable = false;
+    return;
+  }
+
   LSP_Server* lsp_server = getLSPServerForLanguage(&lsp_servers, lsp_data->lang_id);
 
   lsp_data->is_enable = lsp_server != NULL;
