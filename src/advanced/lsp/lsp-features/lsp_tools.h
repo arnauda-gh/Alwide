@@ -21,7 +21,16 @@ void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, i
                          PayloadStateChange *payload_state_change, LF_Tabulation* tab);
 
 /**
+ * LSP-09: true iff a server-originated absolute file target may be
+ * opened/modified: realpath(target) (symlinks followed) must lie inside the
+ * realpath'd workspace root (EditorContext pwd) with a boundary-respecting
+ * prefix check. Nonexistent targets are confined via their parent directory.
+ */
+bool LSP_isServerTargetInWorkspace(struct EditorContext* ctx, const char* target_path);
+
+/**
  * Applies a WorkspaceEdit across all targeted documents:
+ * - Targets outside the workspace root are refused + notified (LSP-09).
  * - Active file: applied in memory without notification.
  * - Other open files: applied in memory (unsaved) with notification.
  * - Unopened regular files: opened in memory without switching focus, modified (unsaved), with notification.
