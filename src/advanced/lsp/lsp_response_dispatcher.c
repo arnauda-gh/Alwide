@@ -1,6 +1,7 @@
 #include "lsp_response_dispatcher.h"
 
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../../utils/logger.h"
 
@@ -33,6 +34,9 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
 
   int index = getIndexFileContainerForName(data, context.file_name);
   if (index == -1) {
+    // LSP-15: the popped context owns its payload (hover LSP_Position*,
+    // goto GotoContext*); free it before dropping the response.
+    free(context.payload);
     notifyUser(NULL, LOG_DEBUG, "LSP Response: Couldn't find the file for the current response.");
     return;
   }
@@ -48,6 +52,10 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     fprintf(stderr, "LSP : ERROR RECEIVED from %s !\n    => Method issue : %s.\n    => Error message : %s\n",
             lsp->language, context.method,
             cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(packet, "error"), "message")));
+    // LSP-15: server error response — nothing below consumes the popped
+    // context's payload (hover LSP_Position*, goto GotoContext*); free it
+    // before the early return.
+    free(context.payload);
     return;
   }
 
@@ -96,6 +104,10 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     receiveGotoData(packet, lsp, file, data, &file->lsp_datas.computed->gotos, context.method, context.payload);
   }
   else {
+    // LSP-15: no dispatch happens on an unknown method, so nothing consumes
+    // the popped context's payload; free it (free(NULL) is safe for the
+    // payload-less methods that can land here).
+    free(context.payload);
     notifyUser(NULL, LOG_DEBUG, "LSP Response: Method NOT SUPPORTED '%s'.", context.method);
   }
 }
