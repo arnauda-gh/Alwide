@@ -230,16 +230,55 @@ LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
   return &cell->lsp_server;
 }
 
+// LSP-17: single source of truth for the workspace path sent to LSP servers
+// (rootUri/workspaceFolders). Returns NULL when there are no workspace
+// settings and $PWD is unset (service/PTY launchers: `env -u PWD al file.c`)
+// — every consumer must NULL-check before use: pre-fix sendInit handed the
+// NULL straight to LSP_initializeServer -> buildInitPacket -> getLocalURI,
+// where realpath(NULL) fails and the fallback strncpy dereferenced it
+// (init-thread segfault at the first LSP launch).
+static char* getLSPWorkspacePath(void) {
+  return workspace_settings.is_used ? workspace_settings.dir_path : getenv("PWD");
+}
+
 void* sendInit(void* args) {
   LSP_Server* container = args;
-  LSP_initializeServer(container, "al", "0.5",
-                       workspace_settings.is_used ? workspace_settings.dir_path : getenv("PWD"));
+  // LSP-17 defense in depth: loadNewLSPServer below refuses to spawn a server
+  // without a workspace path, so this is unreachable in practice; if it ever
+  // fires anyway (e.g. the environment changed in between), abort the
+  // handshake instead of passing NULL into LSP_initializeServer. The spawned
+  // server (if any) is reaped at editor shutdown by LSP_closeLSPServer.
+  char* workspace_path = getLSPWorkspacePath();
+  if (workspace_path == NULL) {
+    return 0;
+  }
+  LSP_initializeServer(container, "al", "0.5", workspace_path);
   return 0;
 }
 
 bool loadNewLSPServer(LSP_Server* container, char* language) {
   LF_LanguageFeature* feature = LF_getFeatureById(language);
   if (!feature || strlen(feature->lsp.exe) == 0) {
+    return false;
+  }
+
+  // LSP-17: no workspace path (no workspace settings, $PWD unset): SKIP the
+  // launch entirely instead of spawning a server the init thread cannot
+  // initialize (pre-fix: NULL reached getLocalURI -> strncpy(NULL) segfault).
+  // Policy — skip, NOT a "/" fallback: LSP-09 confines server-originated
+  // targets to the workspace root, so a "/" root would confine to the whole
+  // filesystem (security regression). The editor stays fully usable; LSP
+  // features for this session no-op via LSP_isServerReady. getLSPServerForLanguage
+  // is called lazily per LSP feature, so the notification is latched once per
+  // session (main/UI thread only — same contract as recoverDeadLSPServer).
+  if (getLSPWorkspacePath() == NULL) {
+    static bool workspace_path_missing_notified = false;
+    if (!workspace_path_missing_notified) {
+      workspace_path_missing_notified = true;
+      notifyUser(NULL, LOG_ERROR,
+                 "LSP-17: no workspace path ($PWD unset, no workspace settings) — LSP servers are "
+                 "not launched for this session. LSP features stay disabled.");
+    }
     return false;
   }
 
