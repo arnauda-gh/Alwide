@@ -56,6 +56,7 @@ void initDefaultContext(int file_count, EditorContext* ctx) {
   ctx->quit_popup_active = false;
   ctx->force_quit = false;
   gui_resetClosePopupState(ctx);
+  ctx->save_as_popup_active = false;
   initNavigationHistory(&ctx->nav_history);
 }
 

@@ -2,9 +2,10 @@
 failures and never silently discard edited untitled buffers.
 
 Covers all three directions:
-  - edited untitled buffer: "Save and quit" is REFUSED with a notification; the
-    buffer stays open and edited (no save-as flow exists, so quitting would
-    discard work against the user's explicit save choice).
+  - edited untitled buffer: "Save and quit" opens the save-as filename popup
+    (user-approved feature, 2026-12-09 — superseding TM-05's dead-end
+    refusal); cancelling it aborts the quit with a notification and keeps the
+    buffer open and edited (the work can never be silently discarded).
   - unsaveable on-disk file (read-only directory + 0444 file): a failed save
     ABORTS the quit; the editor stays alive, disk untouched, failure notified.
   - happy path: all saves succeed -> clean quit (regression guard).
@@ -30,6 +31,8 @@ QUIT_POPUP_MARKER = "Save and quit"
 # TM-05 notification markers (greppable, unique to the quit-popup paths).
 TM05_UNTITLED_MARKER = "quit aborted"
 TM05_SAVE_FAILED_MARKER = "Failed to save file"
+# Save-as popup title (user-approved feature that replaced the dead end).
+SAVE_AS_MARKER = "Save As"
 
 
 def process_alive(s) -> bool:
@@ -46,7 +49,7 @@ def process_alive(s) -> bool:
 
 
 class TestQuitPopupSave(unittest.TestCase):
-    def test_untitled_save_and_quit_refused(self):
+    def test_untitled_save_and_quit_offers_save_as(self):
         with AlwideSession(clipboard_mode="fallback") as s:
             s.start(args=[])  # untitled buffer
             s.type_text("PRECIOUS_UNTITLED_WORK")
@@ -58,11 +61,22 @@ class TestQuitPopupSave(unittest.TestCase):
             mark = len(s.pty_output)
             s.send(Keys.CTRL_S, delay=0.4)  # "Save and quit"
             self.assertTrue(process_alive(s),
-                            "TM-05: 'Save and quit' with an edited untitled buffer must REFUSE the quit "
-                            "instead of silently discarding the work")
+                            "TM-05: 'Save and quit' with an edited untitled buffer must never silently "
+                            "discard the work")
+            visible = strip_ansi(bytes(s.pty_output)[mark:])
+            self.assertIn(SAVE_AS_MARKER, visible,
+                          "the approved save-as flow must offer a way to name the untitled buffer")
+
+            # Esc cancels the save-as: the quit aborts with the TM-05
+            # notification and the work stays in the buffer.
+            mark = len(s.pty_output)
+            s.send(Keys.ESC, delay=0.3)
+            self.assertTrue(process_alive(s), "cancelling the save-as must keep the editor alive")
             visible = strip_ansi(bytes(s.pty_output)[mark:])
             self.assertIn(TM05_UNTITLED_MARKER, visible,
-                          "the refusal must notify the user why the quit was aborted")
+                          "the aborted quit must notify the user why it stopped")
+            self.assertEqual(os.listdir(s.work_dir), [],
+                             "a cancelled save-as must never write anything to disk")
 
             # The popup reopens on the next Ctrl+Q (buffer still edited), and the
             # work is intact: quit without saving and inspect the dump state.
@@ -76,9 +90,9 @@ class TestQuitPopupSave(unittest.TestCase):
             self.assertEqual(state["files"][0]["status"], "NONE", "buffer must still be untitled")
             self.assertTrue(state["files"][0]["edited"], "unsaved work must still be marked edited")
             self.assertIn("PRECIOUS_UNTITLED_WORK", state["files"][0]["content"],
-                          "the untitled work must survive the refused quit")
+                          "the untitled work must survive the aborted quit")
             self.assertEqual(os.listdir(s.work_dir), [],
-                             "a refused quit must never write anything to disk")
+                             "an aborted quit must never write anything to disk")
 
     def test_unsaveable_file_save_and_quit_aborted(self):
         with AlwideSession(clipboard_mode="fallback") as s:

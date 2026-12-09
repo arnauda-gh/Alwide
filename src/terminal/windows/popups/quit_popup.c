@@ -11,6 +11,7 @@
 #include "../../key_management.h"
 #include "../../term_handler.h"
 #include "../tpw.h"
+#include "save_as_popup.h"
 
 static void paint_quit_popup(gui_TPW* popup, void* payload) {
   WINDOW* w = popup->tpw;
@@ -37,6 +38,42 @@ static void paint_quit_popup(gui_TPW* popup, void* payload) {
   wattroff(w, A_BOLD | COLOR_PAIR(ERROR_COLOR_PAIR));
 }
 
+// Save-as continuation for the quit popup (user-approved save-as flow, which
+// supersedes the TM-05 dead-end refusal). On success the quit proceeds exactly
+// like the quit popup's own "Save and quit": any other edited untitled buffer
+// gets its own save-as first (chain), then every remaining edited on-disk
+// buffer is saved, then the editor quits. On cancel the quit aborts with the
+// TM-05 notification and every buffer stays intact.
+static void quit_save_as_done(EditorContext* ctx, int file_index, bool saved) {
+  if (!saved) {
+    notifyUser(ctx, LOG_WARNING, "Save-as cancelled; quit aborted. The untitled work stays in the buffer.");
+    return;
+  }
+
+  for (int i = 0; i < ctx->file_count; i++) {
+    FileContainer* fc = &ctx->files[i];
+    if (isFileEdited(fc) && fc->io_file.status == NONE) {
+      gui_openSaveAsPopup(ctx, i, quit_save_as_done);
+      return;
+    }
+  }
+
+  for (int i = 0; i < ctx->file_count; i++) {
+    FileContainer* fc = &ctx->files[i];
+    if (isFileEdited(fc) && fc->io_file.status != NONE) {
+      if (!saveFileContainer(fc)) {
+        notifyUser(ctx, LOG_ERROR, "Failed to save file!");
+        return; // Quit aborted (TM-05): editor stays alive, buffers intact.
+      }
+      setlastFilePosition(fc->io_file.path_abs, cursor_row(fc->cursor), cursor_col(fc->cursor), fc->screen_x,
+                          fc->screen_y);
+      saveCurrentStateControl(*fc->history_root, fc->history_frame, fc->io_file.path_abs);
+    }
+  }
+  ctx->force_quit = true;
+  gui_updateGUI(&ctx->gui_context);
+}
+
 static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* payload) {
   EditorContext* ctx = (EditorContext*)payload;
 
@@ -48,15 +85,15 @@ static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
 
   // Ctrl+S: Save and quit
   if (key == K_SPECIAL(K_MOD_CTRL, 's')) {
-    // TM-05: refuse the quit while an edited untitled buffer exists. There is no
-    // save-as flow yet, so its work can never reach disk: quitting here would
-    // silently discard it against the user's explicit save choice. Same ruling
-    // as the close popup's untitled handling (warn + cancel, buffer kept).
+    // Save-as flow: an edited untitled buffer is named first via the save-as
+    // popup; the quit continues from quit_save_as_done once it is saved (TM-05:
+    // never silently discard an untitled buffer's work against the user's
+    // explicit save choice).
     for (int i = 0; i < ctx->file_count; i++) {
       FileContainer* fc = &ctx->files[i];
       if (isFileEdited(fc) && fc->io_file.status == NONE) {
         gui_closeTPW(&ctx->gui_context, popup);
-        notifyUser(ctx, LOG_WARNING, "Cannot save an untitled buffer; quit aborted. Its unsaved work stays in the buffer.");
+        gui_openSaveAsPopup(ctx, i, quit_save_as_done);
         return true;
       }
     }
@@ -162,6 +199,22 @@ static void close_buffer_popup_finish(gui_TPW* popup, EditorContext* ctx) {
   gui_updateEDW(&ctx->gui_context);
 }
 
+// Save-as continuation for the close popup: close the buffer once it has been
+// saved under a real name (mirrors close_buffer_popup_finish's post-save
+// close). On cancel the buffer stays open with its unsaved work.
+static void close_save_as_done(EditorContext* ctx, int file_index, bool saved) {
+  if (!saved) {
+    notifyUser(ctx, LOG_WARNING, "Close aborted: the untitled buffer stays open with its unsaved work.");
+    return;
+  }
+  if (file_index != ctx->current_file_index) {
+    return; // Defensive: target moved; never destroy the wrong buffer.
+  }
+  closeFile(&ctx->files, &ctx->file_count, &ctx->current_file_index, &ctx->refresh_local_vars);
+  gui_updateOFW(&ctx->gui_context);
+  gui_updateEDW(&ctx->gui_context);
+}
+
 static bool input_close_popup(gui_TPW* popup, int key, MEVENT* m_event, void* payload) {
   EditorContext* ctx = (EditorContext*)payload;
 
@@ -171,10 +224,15 @@ static bool input_close_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pa
 
   // Ctrl+S: save the file, then close the buffer.
   if (key == K_SPECIAL(K_MOD_CTRL, 's')) {
-    if (!valid_index || fc->io_file.status == NONE) {
-      // Untitled buffers have no save-as flow yet: nothing to save to.
+    if (!valid_index) {
       gui_closeTPW(&ctx->gui_context, popup);
-      notifyUser(ctx, LOG_WARNING, "Cannot save an untitled buffer; discard it to close.");
+      return true;
+    }
+    if (fc->io_file.status == NONE) {
+      // Save-as flow (DM-01 dead end removed): name the untitled buffer first;
+      // the close continues from close_save_as_done once it is saved.
+      gui_closeTPW(&ctx->gui_context, popup);
+      gui_openSaveAsPopup(ctx, index, close_save_as_done);
       return true;
     }
     if (!saveFileContainer(fc)) {
