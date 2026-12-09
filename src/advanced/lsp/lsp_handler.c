@@ -3,11 +3,13 @@
 #include <assert.h>
 #include <limits.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../../config/language_feature.h"
 #include "../../environnement/global_variables.h"
+#include "../../utils/logger.h"
 #include "../../utils/tools.h"
 
 void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feature) {
@@ -117,6 +119,8 @@ void destroyLSPServerList(LSPServerLinkedList* list) {
 LSP_Server* allocateNewLSPServerToLSPServerList(LSPServerLinkedList* list) {
   LSPServerLinkedList_Cell* tmp = list->head;
   list->head = malloc(sizeof(LSPServerLinkedList_Cell));
+  list->head->respawn_attempts = 0;   // LSP-08
+  list->head->death_notified = false; // LSP-08
   LSP_resetServerStruct(&list->head->lsp_server);
   list->head->next = tmp;
   return &list->head->lsp_server;
@@ -127,6 +131,64 @@ void addLSPServerCellToLSPServerList(LSPServerLinkedList* list, LSPServerLinkedL
   LSPServerLinkedList_Cell* tmp = list->head;
   list->head = cell;
   cell->next = tmp;
+}
+
+// LSP-08: maximum respawn attempts per language per session. A server that
+// crashes repeatedly (rust-analyzer OOM-killed on a huge workspace, a config
+// crash-loop, ...) must NOT be respawned forever: after this many attempts the
+// language stays dead for the session and the user is notified once ("giving
+// up") instead of the editor spawning in a loop.
+// No backoff timer is needed: recovery is lazy — it only runs when an LSP
+// feature asks for the server (getLSPServerForLanguage), and every attempt
+// already costs a full fork/exec + initialize handshake, so a crash-looping
+// server is naturally rate-limited by LSP usage.
+#define LSP_MAX_SERVER_RESPAWNS 3
+
+// LSP-08: recovery for a dead server cell (called from getLSPServerForLanguage
+// on the main/UI thread only — markServerDead may set is_dead from the init
+// thread, but the respawn itself always runs here). Notifies the user, then
+// fully tears the dead server down (LSP_closeLSPServer kills + reaps the child
+// if it is merely wedged rather than crashed — the LSP-02 deadline path — joins
+// the init thread, frees pending packets, response contexts and pipes) and
+// spawns a fresh process for the same language (loadNewLSPServer). The cell is
+// reused, so the LSP_Server* handed out by getLSPServerForLanguage stays valid
+// across the respawn; callers that hold it keep working.
+static void recoverDeadLSPServer(LSPServerLinkedList_Cell* cell) {
+  LSP_Server* server = &cell->lsp_server;
+
+  // LSP-08: snapshot the language BEFORE teardown: LSP_openLSPServer memsets
+  // the struct (LSP_resetServerStruct) before re-copying `language` into it,
+  // so passing &server->language back in would alias a zeroed buffer.
+  char language[LANGUAGE_ID_LENGTH];
+  snprintf(language, sizeof(language), "%s", server->language);
+
+  if (cell->death_notified) {
+    // Cap already hit and reported: stay dead, stay quiet (no notify spam on
+    // every later LSP call). Features for this language no-op via
+    // LSP_isServerReady, exactly as before the fix — but now with a reason the
+    // user was told about.
+    return;
+  }
+
+  if (cell->respawn_attempts >= LSP_MAX_SERVER_RESPAWNS) {
+    cell->death_notified = true;
+    notifyUser(NULL, LOG_ERROR,
+               "LSP-08: LSP server for language '%s' crashed again — respawn cap of %d attempt(s) per "
+               "session reached. LSP features stay disabled for this language.",
+               language, LSP_MAX_SERVER_RESPAWNS);
+    return;
+  }
+
+  cell->respawn_attempts++;
+  notifyUser(NULL, LOG_WARNING, "LSP-08: LSP server for language '%s' died — respawning (attempt %d of %d).",
+             language, cell->respawn_attempts, LSP_MAX_SERVER_RESPAWNS);
+
+  LSP_closeLSPServer(server);
+  if (!loadNewLSPServer(server, language)) {
+    // LSP_openLSPServer already reported why (e.g. exe not found) and left the
+    // struct reset (pid -1, no lock): LSP features for this language no-op.
+    notifyUser(NULL, LOG_ERROR, "LSP-08: could not respawn the LSP server for language '%s'.", language);
+  }
 }
 
 LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
@@ -142,6 +204,8 @@ LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
   if (cell == NULL) {
     // If the cell is null, it will try to open the lsp_server associated.
     cell = malloc(sizeof(LSPServerLinkedList_Cell));
+    cell->respawn_attempts = 0;   // LSP-08
+    cell->death_notified = false; // LSP-08
     bool load_result = loadNewLSPServer(&cell->lsp_server, language);
 
     // Open failed.
@@ -152,6 +216,15 @@ LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
 
     // Open success. Adding the lsp_server to the current list.
     addLSPServerCellToLSPServerList(&lsp_servers, cell);
+  }
+  else if (cell->lsp_server.is_dead) {
+    // LSP-08: a dead cell is no longer terminal for the session — notify the
+    // user and attempt a capped respawn (see recoverDeadLSPServer). is_dead is
+    // a single-word flag written under pending_lock by markServerDead; the
+    // relaxed read here is deliberate (worst case: recovery kicks in one event
+    // loop tick later). This also covers servers marked dead by the LSP-02
+    // read deadline: they get killed + replaced by a fresh process.
+    recoverDeadLSPServer(cell);
   }
 
   return &cell->lsp_server;

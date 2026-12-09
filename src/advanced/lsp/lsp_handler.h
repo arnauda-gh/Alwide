@@ -43,6 +43,16 @@ typedef struct {
 struct _LSPServerLinkedList_Cell {
   LSP_Server lsp_server;
   struct _LSPServerLinkedList_Cell* next;
+  // LSP-08: server-death recovery bookkeeping, kept on the CELL (not on
+  // LSP_Server) because LSP_resetServerStruct memsets the server struct on
+  // every (re)spawn — a counter stored there would be wiped and the respawn
+  // cap would never engage.
+  // Number of respawn attempts already spent for this language this session.
+  int respawn_attempts;
+  // True once the respawn cap has been hit and the user has been notified
+  // ("giving up"): keeps the dead cell quiet (no notify spam on every later
+  // LSP call) while LSP features for the language stay disabled.
+  bool death_notified;
 };
 
 typedef struct _LSPServerLinkedList_Cell LSPServerLinkedList_Cell;

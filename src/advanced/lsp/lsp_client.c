@@ -193,15 +193,44 @@ static void freePendingPackets(LSP_Server* server) {
   server->pending_packets = NULL;
 }
 
+// LSP-08: full server-death handling, called from every path that detects a
+// dead or unresponsive server (pipe EOF/error, LSP-02 read deadline, failed
+// write, rejected initialize). Beyond the legacy flag/queue cleanup it now:
+//   1. frees every pending response context — hover/goto/completion payloads
+//      ride on those contexts and would otherwise leak for the rest of the
+//      session, since a dead server never answers them anymore,
+//   2. logs a greppable "LSP-08" death marker (stderr → alwide.log in debug
+//      builds),
+//   3. reaps the child (waitpid WNOHANG) so a crashed server never lingers as
+//      a zombie. A child that is still alive (the LSP-02 deadline path marks a
+//      wedged-but-running server dead) is left to the respawn path, which
+//      kills + reaps it via LSP_closeLSPServer. On a successful reap the pid
+//      is cleared so a later LSP_closeLSPServer can never signal a recycled
+//      pid.
 static void markServerDead(LSP_Server* server) {
   if (!server->lock_initialized) {
     return;
   }
+  pid_t dead_pid;
   pthread_mutex_lock(&server->pending_lock);
   server->is_dead = true;
   server->is_init_done = false;
   freePendingPackets(server);
+  LSP_clearResponseContext(server);
+  dead_pid = server->pid;
   pthread_mutex_unlock(&server->pending_lock);
+
+  fprintf(stderr, "LSP-08: LSP server for language '%s' (pid %d) marked dead.\n", server->language, (int)dead_pid);
+
+  if (dead_pid > 0) {
+    int status;
+    if (waitpid(dead_pid, &status, WNOHANG) == dead_pid) {
+      pthread_mutex_lock(&server->pending_lock);
+      server->pid = -1;
+      pthread_mutex_unlock(&server->pending_lock);
+      fprintf(stderr, "LSP-08: reaped dead LSP server pid %d.\n", (int)dead_pid);
+    }
+  }
 }
 
 void LSP_closeLSPServer(LSP_Server* server) {
@@ -978,55 +1007,83 @@ void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, c
     return;
   }
   LSP_ResponseContext* new_context = malloc(sizeof(LSP_ResponseContext));
-  new_context->next = server->response_contexts;
+  new_context->next = NULL;
   new_context->id = id;
   new_context->method = method;
   snprintf(new_context->file_name, PATH_MAX, "%s", file_name);
   new_context->payload = payload;
 
+  // LSP-08: pending_lock serializes list mutations against markServerDead,
+  // which now clears the whole list (possibly from the init thread).
+  if (server->lock_initialized) {
+    pthread_mutex_lock(&server->pending_lock);
+  }
+  new_context->next = server->response_contexts;
   server->response_contexts = new_context;
+  if (server->lock_initialized) {
+    pthread_mutex_unlock(&server->pending_lock);
+  }
 }
 
 
 bool LSP_popResponseContext(LSP_Server* server, LSP_PacketID id, LSP_ResponseContext* context) {
-  if (server->response_contexts == NULL) {
-    return false;
+  // LSP-08: see LSP_addResponseContext (list may be cleared by markServerDead).
+  if (server->lock_initialized) {
+    pthread_mutex_lock(&server->pending_lock);
   }
-  if (server->response_contexts->id == id) {
+  bool found = false;
+  if (server->response_contexts == NULL) {
+    found = false;
+  }
+  else if (server->response_contexts->id == id) {
     *context = *server->response_contexts;
     LSP_ResponseContext* tmp = server->response_contexts;
     server->response_contexts = server->response_contexts->next;
     free(tmp);
-    return true;
+    found = true;
   }
-
-  LSP_ResponseContext* current = server->response_contexts;
-  while (current->next != NULL) {
-    if (current->next->id == id) {
-      *context = *current->next;
-      LSP_ResponseContext* tmp = current->next;
-      current->next = tmp->next;
-      free(tmp);
-      return true;
+  else {
+    LSP_ResponseContext* current = server->response_contexts;
+    while (current->next != NULL) {
+      if (current->next->id == id) {
+        *context = *current->next;
+        LSP_ResponseContext* tmp = current->next;
+        current->next = tmp->next;
+        free(tmp);
+        found = true;
+        break;
+      }
+      current = current->next;
     }
-    current = current->next;
   }
-
-  return false;
+  if (server->lock_initialized) {
+    pthread_mutex_unlock(&server->pending_lock);
+  }
+  return found;
 }
 
 bool LSP_hasPendingRequest(LSP_Server* server, char* method) {
   if (!LSP_isServerReady(server)) {
     return false;
   }
+  // LSP-08: lock for the list walk (isServerReady above already took and
+  // released the lock — do not nest).
+  if (server->lock_initialized) {
+    pthread_mutex_lock(&server->pending_lock);
+  }
+  bool pending = false;
   LSP_ResponseContext* current = server->response_contexts;
   while (current != NULL) {
     if (strcmp(current->method, method) == 0) {
-      return true;
+      pending = true;
+      break;
     }
     current = current->next;
   }
-  return false;
+  if (server->lock_initialized) {
+    pthread_mutex_unlock(&server->pending_lock);
+  }
+  return pending;
 }
 
 // LSP-04: file-aware variant of LSP_hasPendingRequest (no isServerReady gate:
@@ -1035,14 +1092,23 @@ bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const 
   if (server == NULL || method == NULL || file_name == NULL) {
     return false;
   }
+  // LSP-08: lock for the list walk (see LSP_addResponseContext).
+  if (server->lock_initialized) {
+    pthread_mutex_lock(&server->pending_lock);
+  }
+  bool pending = false;
   LSP_ResponseContext* current = server->response_contexts;
   while (current != NULL) {
     if (strcmp(current->method, method) == 0 && strcmp(current->file_name, file_name) == 0) {
-      return true;
+      pending = true;
+      break;
     }
     current = current->next;
   }
-  return false;
+  if (server->lock_initialized) {
+    pthread_mutex_unlock(&server->pending_lock);
+  }
+  return pending;
 }
 
 // LSP-04: unregister matching pending contexts so a late server response for
@@ -1052,6 +1118,10 @@ bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const 
 int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name) {
   if (server == NULL || method == NULL) {
     return 0;
+  }
+  // LSP-08: lock for the list mutations (see LSP_addResponseContext).
+  if (server->lock_initialized) {
+    pthread_mutex_lock(&server->pending_lock);
   }
   int dropped = 0;
   LSP_ResponseContext** link = &server->response_contexts;
@@ -1069,9 +1139,17 @@ int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char*
       link = &current->next;
     }
   }
+  if (server->lock_initialized) {
+    pthread_mutex_unlock(&server->pending_lock);
+  }
   return dropped;
 }
 
+// LSP-08: caller contract — either hold pending_lock (markServerDead does, the
+// lock may otherwise be taken concurrently by the init thread) or be in a
+// single-threaded context (LSP_closeLSPServer calls this only after joining
+// the init thread). The function itself must NOT take the lock (non-recursive
+// mutex; markServerDead calls it while holding it).
 void LSP_clearResponseContext(LSP_Server* server) {
   LSP_ResponseContext* current = server->response_contexts;
   while (current != NULL) {
@@ -1254,10 +1332,9 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
   cJSON_Delete(init_params);
 
   if (tmp_id == 0) {
-    pthread_mutex_lock(&lsp->pending_lock);
-    lsp->is_dead = true;
-    freePendingPackets(lsp);
-    pthread_mutex_unlock(&lsp->pending_lock);
+    // LSP-08: route through markServerDead so a failed handshake gets the full
+    // death handling (response-context cleanup + child reap) as well.
+    markServerDead(lsp);
     return;
   }
 
@@ -1267,10 +1344,9 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
     content = LSP_readPacketAsJSON(lsp, true);
     if (content == NULL) {
       fprintf(stderr, "LSP server closed connection during initialization.\n");
-      pthread_mutex_lock(&lsp->pending_lock);
-      lsp->is_dead = true;
-      freePendingPackets(lsp);
-      pthread_mutex_unlock(&lsp->pending_lock);
+      // LSP-08: full death handling (response contexts + child reap), same as
+      // every other death-detection path.
+      markServerDead(lsp);
       return;
     }
     LSP_PACKET_TYPE type = LSP_getPacketType(content);
@@ -1335,13 +1411,20 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
   // Drain pending packets in batches outside pending_lock so write() never blocks holding pending_lock.
   while (true) {
     pthread_mutex_lock(&lsp->pending_lock);
-    if (lsp->is_closing || !ok) {
-      if (!ok) {
-        lsp->is_dead = true;
-      }
+    bool closing = lsp->is_closing;
+    pthread_mutex_unlock(&lsp->pending_lock);
+    if (closing) {
+      // Server is being closed on purpose: keep the old quiet cleanup.
+      pthread_mutex_lock(&lsp->pending_lock);
       lsp->is_init_done = false;
       freePendingPackets(lsp);
       pthread_mutex_unlock(&lsp->pending_lock);
+      break;
+    }
+    if (!ok) {
+      // LSP-08: a write failure during the post-init flush is a server death —
+      // full death handling (response contexts + child reap).
+      markServerDead(lsp);
       break;
     }
 
