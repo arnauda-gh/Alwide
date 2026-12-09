@@ -300,14 +300,39 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
 int compareTextEdit(const void* e1_p, const void* e2_p) {
   LSP_TextEdit* e1 = (LSP_TextEdit*)e1_p;
   LSP_TextEdit* e2 = (LSP_TextEdit*)e2_p;
+  // LSP-13: qsort requires a strict weak ordering — return 0 ONLY for fully
+  // equal edits. The old comparator returned 1 for equal start positions
+  // (cmp(a,b) == cmp(b,a) == 1): undefined behavior for qsort, and
+  // applyTextEditsArray applies bottom-to-top relying on this order, so two
+  // same-position edits (servers emit these in refactors) could apply in
+  // either order -> corrupted result. Bottom-to-top: larger position first;
+  // equal start positions fall through to a stable secondary key (end
+  // position), so the sort order is deterministic for any input permutation.
   if (e1->range.pos1.row < e2->range.pos1.row) {
     return 1;
   }
   if (e1->range.pos1.row > e2->range.pos1.row) {
     return -1;
   }
-
-  return e1->range.pos1.column <= e2->range.pos1.column ? 1 : -1;
+  if (e1->range.pos1.column < e2->range.pos1.column) {
+    return 1;
+  }
+  if (e1->range.pos1.column > e2->range.pos1.column) {
+    return -1;
+  }
+  if (e1->range.pos2.row < e2->range.pos2.row) {
+    return 1;
+  }
+  if (e1->range.pos2.row > e2->range.pos2.row) {
+    return -1;
+  }
+  if (e1->range.pos2.column < e2->range.pos2.column) {
+    return 1;
+  }
+  if (e1->range.pos2.column > e2->range.pos2.column) {
+    return -1;
+  }
+  return 0;
 }
 
 int compareLSPPos(LSP_Position p1, LSP_Position p2) {
