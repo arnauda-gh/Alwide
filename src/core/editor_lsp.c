@@ -9,6 +9,7 @@
 #include "../advanced/lsp/lsp_client.h"
 #include "../environnement/global_variables.h"
 #include "../terminal/key_management.h"
+#include "../utils/logger.h"
 #include "../utils/tools.h"
 
 ModuleContext buildModuleContext(EditorContext* ctx) {
@@ -50,13 +51,39 @@ static bool hasPendingFormatting() {
 
 void waitForLspResponse(EditorContext* ctx, int timeout_ms) {
   time_val start = timeInMilliseconds();
+  bool timed_out = true;
   while (diff2Time(timeInMilliseconds(), start) < timeout_ms) {
     int key = ERR;
     handleLspServers(ctx, &key);
     if (!hasPendingFormatting()) {
+      timed_out = false;
       break;
     }
     usleep(5000); // 5ms
+  }
+
+  // LSP-04: the wait timed out with a formatting response still in flight —
+  // the caller (Ctrl+S) is about to save the buffer as-is. Unregister the
+  // pending formatting request context(s) for the active file so the late
+  // response hits the orphan-drop path (LSP-01) instead of being applied over
+  // whatever the buffer holds by then (typed edits would be silently lost,
+  // and the saved state would diverge from the buffer). No $/cancelRequest is
+  // sent: the server may still answer, and the answer is dropped as an orphan.
+  if (timed_out) {
+    FileContainer* fc = &ctx->files[ctx->current_file_index];
+    int dropped = 0;
+    LSPServerLinkedList_Cell* cell = lsp_servers.head;
+    while (cell != NULL) {
+      dropped += LSP_dropResponseContexts(&cell->lsp_server, "textDocument/formatting", fc->io_file.path_abs);
+      dropped += LSP_dropResponseContexts(&cell->lsp_server, "textDocument/onTypeFormatting", fc->io_file.path_abs);
+      cell = cell->next;
+    }
+    if (dropped > 0) {
+      notifyUser(NULL, LOG_DEBUG,
+                 "LSP Response: dropped %d pending formatting request context(s) for '%s' "
+                 "after the %d ms wait timed out.",
+                 dropped, fc->io_file.path_abs, timeout_ms);
+    }
   }
 }
 

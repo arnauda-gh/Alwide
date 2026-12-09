@@ -937,6 +937,49 @@ bool LSP_hasPendingRequest(LSP_Server* server, char* method) {
   return false;
 }
 
+// LSP-04: file-aware variant of LSP_hasPendingRequest (no isServerReady gate:
+// de-duplication must stay conservative even while a server is transitioning).
+bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const char* file_name) {
+  if (server == NULL || method == NULL || file_name == NULL) {
+    return false;
+  }
+  LSP_ResponseContext* current = server->response_contexts;
+  while (current != NULL) {
+    if (strcmp(current->method, method) == 0 && strcmp(current->file_name, file_name) == 0) {
+      return true;
+    }
+    current = current->next;
+  }
+  return false;
+}
+
+// LSP-04: unregister matching pending contexts so a late server response for
+// them is dropped as an orphan (LSP-01) instead of being applied to a buffer
+// that changed since the request was sent. Frees each context's payload too
+// (NULL for formatting contexts; free(NULL) is safe).
+int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name) {
+  if (server == NULL || method == NULL) {
+    return 0;
+  }
+  int dropped = 0;
+  LSP_ResponseContext** link = &server->response_contexts;
+  while (*link != NULL) {
+    LSP_ResponseContext* current = *link;
+    bool matches = strcmp(current->method, method) == 0 &&
+                   (file_name == NULL || strcmp(current->file_name, file_name) == 0);
+    if (matches) {
+      *link = current->next;
+      free(current->payload);
+      free(current);
+      dropped++;
+    }
+    else {
+      link = &current->next;
+    }
+  }
+  return dropped;
+}
+
 void LSP_clearResponseContext(LSP_Server* server) {
   LSP_ResponseContext* current = server->response_contexts;
   while (current != NULL) {

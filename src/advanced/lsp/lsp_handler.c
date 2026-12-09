@@ -1,6 +1,7 @@
 #include "lsp_handler.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,12 @@ void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feat
   snprintf(lsp_data->lang_id, sizeof(lsp_data->lang_id), "%s", feature->id);
   lsp_data->computed = NULL;
   snprintf(lsp_data->path_abs, sizeof(lsp_data->path_abs), "%s", io_file.path_abs);
+
+  // LSP-04: initialize the formatting staleness guard. The sentinel means "no
+  // formatting request recorded for this buffer generation": a response
+  // arriving without a matching recording is discarded as stale.
+  lsp_data->edit_count = 0;
+  lsp_data->formatting_guard = ULLONG_MAX;
 
   LSP_Server* lsp_server = getLSPServerForLanguage(&lsp_servers, lsp_data->lang_id);
 

@@ -112,6 +112,17 @@ LSP_PACKET_TYPE LSP_getPacketType(cJSON* content);
 void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, char* file_name, void* payload);
 bool LSP_popResponseContext(LSP_Server* server, LSP_PacketID id, LSP_ResponseContext* context);
 bool LSP_hasPendingRequest(LSP_Server* server, char* method);
+// LSP-04: like LSP_hasPendingRequest but also matches the request's target
+// file (exact strcmp on the stored file_name). Pure list scan: no
+// LSP_isServerReady gate, so a lingering context (server just died) still
+// counts as pending and keeps de-duplication conservative.
+bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const char* file_name);
+// LSP-04: unregister (unlink + free) every pending response context matching
+// `method` (exact) and `file_name` (NULL matches any file). The server may
+// still answer the dropped request: the late response then hits the
+// orphan-drop path in responseDispatcher (LSP-01) instead of being applied to
+// a buffer that moved on since. Returns the number of contexts dropped.
+int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name);
 void LSP_clearResponseContext(LSP_Server* server);
 
 //////// ----------------- Created Functions ---------------

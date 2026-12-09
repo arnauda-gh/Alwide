@@ -27,6 +27,17 @@ typedef struct {
   bool is_enable;
   LSP_ComputedData* computed;
   char path_abs[PATH_MAX];
+  // LSP-04: staleness guard for formatting responses. `edit_count` is bumped on
+  // every buffer edit of this file (onStateChangeLSP, the single chokepoint
+  // every mutation funnels through). `formatting_guard` snapshots `edit_count`
+  // when a formatting request is sent for this file (askFormatting /
+  // askOnTypeFormatting — de-duplicated to one in-flight request per file). A
+  // formatting response whose snapshot no longer matches the counter is stale
+  // (the buffer changed after the request was sent) and is discarded instead
+  // of being applied over newer text. Initialized to ULLONG_MAX (sentinel:
+  // "no request recorded for this buffer generation").
+  unsigned long long edit_count;
+  unsigned long long formatting_guard;
 } LSP_Data;
 
 struct _LSPServerLinkedList_Cell {
