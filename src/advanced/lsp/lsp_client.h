@@ -275,6 +275,13 @@ void LSP_destroyCodeAction(LSP_CodeAction* code_action);
 // "id" item, echoed verbatim (numeric or string) so the server matches it.
 void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result);
 
+// LSP-19: build the canonical answer to a server-originated REQUEST packet
+// (method+id): result:null acks for window/showMessageRequest and
+// client/(un)registerCapability, -32601 MethodNotFound for anything else;
+// the id item is echoed verbatim. workspace/applyEdit is NOT handled here.
+// Returns a NEW cJSON object the caller owns, or NULL on OOM.
+cJSON* LSP_buildServerRequestAnswer(cJSON* packet);
+
 void LSP_requestExecuteCommand(LSP_Server* lsp, char* file_name, LSP_Command* command);
 
 typedef struct {

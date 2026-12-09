@@ -1422,29 +1422,23 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
     if (type == LSP_RESPONSE && lspPacketIdMatches(content, (LSP_PacketID)tmp_id)) {
       break;
     }
-    // LSP-06: answer server-originated requests with the smallest legal
-    // JSON-RPC response instead of deleting them unanswered. LSP_sendPacket()
-    // cannot be used here: it would queue the response until is_init_done,
-    // which is precisely the protocol stall that kills the server/session.
-    // Method-specific handling (-32601, showMessageRequest, registerCapability)
-    // is intentionally left to LSP-19.
+    // LSP-19: proper per-method answers for server-originated requests —
+    // upgrades LSP-06's blanket result:null stop-gap: null acks for
+    // window/showMessageRequest and client/(un)registerCapability, -32601
+    // MethodNotFound for everything else (id echoed verbatim, LSP-16).
+    // Still sent DIRECTLY via _LSP_sendPacketInternal: LSP_sendPacket()
+    // would queue the answer until is_init_done — precisely the stall LSP-06
+    // removed and a chatty server could die waiting on.
     if (type == LSP_REQUEST) {
-      // LSP-16: echo the request's id ITEM verbatim — a server may originate
-      // the request with a STRING id of its own; converting it to a number
-      // (pre-fix) made our answer unmatchable for that server.
-      cJSON* request_id_obj = cJSON_GetObjectItem(content, "id");
-      cJSON* response = cJSON_CreateObject();
-      cJSON_AddStringToObject(response, "jsonrpc", "2.0");
-      if (request_id_obj != NULL) {
-        cJSON_AddItemToObject(response, "id", cJSON_Duplicate(request_id_obj, true));
+      cJSON* answer = LSP_buildServerRequestAnswer(content);
+      if (answer != NULL) {
+        char* response_text = cJSON_PrintUnformatted(answer);
+        if (response_text != NULL) {
+          _LSP_sendPacketInternal(lsp, NULL, response_text, LSP_RESPONSE, 0);
+          free(response_text);
+        }
+        cJSON_Delete(answer);
       }
-      cJSON_AddNullToObject(response, "result");
-      char* response_text = cJSON_PrintUnformatted(response);
-      if (response_text != NULL) {
-        _LSP_sendPacketInternal(lsp, NULL, response_text, LSP_RESPONSE, 0);
-        free(response_text);
-      }
-      cJSON_Delete(response);
     }
     // Notifications and any already-answered request are consumed here.
     cJSON_Delete(content);
@@ -1936,6 +1930,54 @@ void LSP_destroyCodeActionList(LSP_CodeActionList* list) {
     list->items = NULL;
   }
   list->size = 0;
+}
+
+// LSP-19: build the canonical answer to a server-originated REQUEST (the
+// packet must carry method+id; workspace/applyEdit is NOT handled here — the
+// dispatcher answers it with the module context). Returns a NEW cJSON
+// response object the caller owns (print / send / delete):
+//   - "id": the request's id item echoed verbatim (LSP-16 contract — string
+//     and numeric ids both survive the echo, so the server can match its own
+//     request);
+//   - window/showMessageRequest -> "result": null: the sanctioned minimal ack
+//     (the editor has no modal choice-prompt infrastructure; answering with an
+//     error instead would stall servers that await a pick);
+//   - client/registerCapability / client/unregisterCapability -> "result":
+//     null: ack-and-ignore — the editor implements no dynamic capability
+//     registration, so there is no bookkeeping to do;
+//   - anything else -> "error": {"code": -32601, "message": "MethodNotFound"}
+//     per JSON-RPC 2.0. Pre-fix unknown requests got "result": null, which
+//     tells a well-behaved server the call SUCCEEDED.
+// Returns NULL only on OOM.
+cJSON* LSP_buildServerRequestAnswer(cJSON* packet) {
+  char* method = LSP_getPacketMethod(packet);
+  cJSON* id_item = cJSON_GetObjectItem(packet, "id");
+
+  cJSON* response = cJSON_CreateObject();
+  if (response == NULL) {
+    return NULL;
+  }
+  cJSON_AddStringToObject(response, "jsonrpc", "2.0");
+  if (id_item != NULL) {
+    cJSON_AddItemToObject(response, "id", cJSON_Duplicate(id_item, true));
+  }
+
+  if (strcmp(method, "window/showMessageRequest") == 0 ||
+      strcmp(method, "client/registerCapability") == 0 ||
+      strcmp(method, "client/unregisterCapability") == 0) {
+    cJSON_AddNullToObject(response, "result");
+  }
+  else {
+    cJSON* error = cJSON_CreateObject();
+    if (error == NULL) {
+      cJSON_Delete(response);
+      return NULL;
+    }
+    cJSON_AddNumberToObject(error, "code", -32601);
+    cJSON_AddStringToObject(error, "message", "MethodNotFound");
+    cJSON_AddItemToObject(response, "error", error);
+  }
+  return response;
 }
 
 // LSP-16: `id_item` is the REQUEST's "id" item, echoed verbatim (type
