@@ -671,37 +671,42 @@ char* LSP_readPacket(LSP_Server* server) {
 }
 
 cJSON* LSP_readPacketAsJSON(LSP_Server* server, bool block) {
-  if (block == false) {
-    struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
-    int pr = poll(&pfd, 1, 0);
-    if (pr != 1) {
+  // LSP-06: window/logMessage packets are drained iteratively. The previous
+  // self-call kept one stack frame per queued log message, so a chatty (or
+  // malicious) server could overflow the stack with a long burst.
+  while (true) {
+    if (block == false) {
+      struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
+      int pr = poll(&pfd, 1, 0);
+      if (pr != 1) {
+        return NULL;
+      }
+      if ((pfd.revents & (POLLERR | POLLNVAL)) || ((pfd.revents & POLLHUP) && !(pfd.revents & POLLIN))) {
+        markServerDead(server);
+        return NULL;
+      }
+    }
+    char* content_str = LSP_readPacket(server);
+    if (content_str == NULL) {
       return NULL;
     }
-    if ((pfd.revents & (POLLERR | POLLNVAL)) || ((pfd.revents & POLLHUP) && !(pfd.revents & POLLIN))) {
-      markServerDead(server);
-      return NULL;
-    }
-  }
-  char* content_str = LSP_readPacket(server);
-  if (content_str == NULL) {
-    return NULL;
-  }
-  cJSON* at_return = cJSON_Parse(content_str);
-  if (at_return == NULL) {
-    free(content_str);
-    return NULL;
-  }
-  if (LSP_getPacketType(at_return) != LSP_RESPONSE) {
-    if (strcmp("window/logMessage", LSP_getPacketMethod(at_return)) == 0) {
-      cJSON* message_obj = cJSON_GetObjectItem(LSP_getNotificationParams(at_return), "message");
-      fprintf(stderr, "Server log : %s\n", cJSON_GetStringValue(message_obj));
-      cJSON_Delete(at_return);
+    cJSON* at_return = cJSON_Parse(content_str);
+    if (at_return == NULL) {
       free(content_str);
-      return LSP_readPacketAsJSON(server, block);
+      return NULL;
     }
+    if (LSP_getPacketType(at_return) != LSP_RESPONSE) {
+      if (strcmp("window/logMessage", LSP_getPacketMethod(at_return)) == 0) {
+        cJSON* message_obj = cJSON_GetObjectItem(LSP_getNotificationParams(at_return), "message");
+        fprintf(stderr, "Server log : %s\n", cJSON_GetStringValue(message_obj));
+        cJSON_Delete(at_return);
+        free(content_str);
+        continue;
+      }
+    }
+    free(content_str);
+    return at_return;
   }
-  free(content_str);
-  return at_return;
 }
 
 static int _LSP_sendPacketInternal(LSP_Server* server, char* method, char* params, LSP_PACKET_TYPE type,
@@ -1185,7 +1190,26 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
     if (type == LSP_RESPONSE && LSP_getPacketID(content) == (LSP_PacketID)tmp_id) {
       break;
     }
-    // Skip notifications or other requests during init
+    // LSP-06: answer server-originated requests with the smallest legal
+    // JSON-RPC response instead of deleting them unanswered. LSP_sendPacket()
+    // cannot be used here: it would queue the response until is_init_done,
+    // which is precisely the protocol stall that kills the server/session.
+    // Method-specific handling (-32601, showMessageRequest, registerCapability)
+    // is intentionally left to LSP-19.
+    if (type == LSP_REQUEST) {
+      LSP_PacketID request_id = LSP_getPacketID(content);
+      cJSON* response = cJSON_CreateObject();
+      cJSON_AddStringToObject(response, "jsonrpc", "2.0");
+      cJSON_AddNumberToObject(response, "id", request_id);
+      cJSON_AddNullToObject(response, "result");
+      char* response_text = cJSON_PrintUnformatted(response);
+      if (response_text != NULL) {
+        _LSP_sendPacketInternal(lsp, NULL, response_text, LSP_RESPONSE, 0);
+        free(response_text);
+      }
+      cJSON_Delete(response);
+    }
+    // Notifications and any already-answered request are consumed here.
     cJSON_Delete(content);
   }
 
