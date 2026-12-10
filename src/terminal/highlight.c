@@ -431,12 +431,28 @@ void initColorsForTheme(HighlightThemeList theme_list, int* color_index, int* co
     }
   }
   else {
-    (void)theme_list;
+    // TS-07: on a <256-color terminal no theme pair is ever registered here,
+    // and getThemeFromFile never writes color_n/color_hover_n either (its
+    // fscanf loop only fills r/g/b/attr). Leaving them uninitialized means
+    // every downstream wattr_set references stack garbage and fails, so
+    // tokens render with zero theme colors and even their glyph attributes
+    // are dropped. Initialize both to DEFAULT_COLOR_PAIR — pair 1 is
+    // registered by term_handler on BOTH color paths — so highlighting falls
+    // back to the default pair instead.
+    for (int i = 0; i < theme_list.size; i++) {
+      theme_list.groups[i].color_n = DEFAULT_COLOR_PAIR;
+      theme_list.groups[i].color_hover_n = DEFAULT_COLOR_PAIR;
+    }
     (void)color_index;
     (void)color_pair;
   }
 #else
-  (void)theme_list;
+  // TS-07: same default-pair fallback for builds without extended ncurses
+  // color support (theme pairs can only be registered via init_extended_*).
+  for (int i = 0; i < theme_list.size; i++) {
+    theme_list.groups[i].color_n = DEFAULT_COLOR_PAIR;
+    theme_list.groups[i].color_hover_n = DEFAULT_COLOR_PAIR;
+  }
   (void)color_index;
   (void)color_pair;
 #endif
