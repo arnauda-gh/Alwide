@@ -37,6 +37,44 @@ Sequential agents, one at a time; orchestrator does NO parallel work with a runn
   `fix/save-flow` `513d4c0`); nothing pushed. Remaining queue: batches C/D/E/F
   (CO-11a atomic settings writes still pending for F, now targeting the new path).
 
+## Rev. 6 — batch-D re-verification + scope rulings (2026-12-10)
+
+User-directed adversarial re-verification of every disputed batch-D claim BEFORE scoping the
+batch (report: `ANALYSIS-batchD-reverification.md`; scripts/transcripts: `/tmp/opencode/batchd/`
++ copied to `analysis/repro/batchd/` scratch). Harness correction: tab switch = Ctrl+Shift+UP
+(`\x1b[1;6A`), not Right — an early TS-01 "no crash" was this artifact.
+
+| Item | Verdict |
+|---|---|
+| TS-01 | **CONFIRMED** (HIGH) — truncation (72→4 theme SGRs) + EOF-overrun `readNu8CharAtPosition` assert abort; root-cause fix removes the trigger (assert untouched, Rev. 4) |
+| TS-03 | **REFUTED** — catalog misread: editor columns are 1-based; `moveRight(begin)` compensates; live render correct (`def`/`foo`/default-after-token) |
+| TS-05 | **REFUTED** — `has_changes` invalidation self-heals; 7/7 wrong-delta probes byte-identical to ground truth; PTY end-to-end clean |
+| TS-06 | **PARTIAL** — no crash in 4/4 runs (garbage length deterministically 0 → silent empty query, no notify); SEGV latent; notify path exists for parse errors (proven by TS-22) |
+| TS-07 | **CONFIRMED, symptom corrected** — zero theme colors on <256-color terminals (not bleed) |
+| TS-08 | **CONFIRMED** — 9th language at the 255 boundary, 10th uncolored; `oc`-guard half static-only |
+| TS-09 | **CONFIRMED** — exit(0) + "Attribute x is not supported." + unsaved work in other buffers lost |
+| TS-21 | **CONFIRMED** — patterns 27+30 rejected at runtime; hbs stderr spam per match per frame |
+| TS-22 | **NEW (LOW, ⚡)** — `highlights-go.scm` fails `ts_query_new` (`@function.builtin` capture unregistered → TSQueryErrorCapture @136) → go highlighting dead + warning |
+
+REAL pool 80→**79**. Catalog Rev. 6 applied (`02_bugs.md`: strikethrough TS-03/TS-05 with
+reclassification notes, revised TS-06/TS-07, new TS-22, roadmap rows).
+
+**User rulings (batch-D scope, 2026-12-10):**
+- TS-03/TS-05: reclassify (Rev. 6), no code change.
+- TS-01: reset `included_ranges` after injection (keep the shared-parser cache).
+- TS-06: NULL guard + `length=0` init + **user notification** on missing/unusable query.
+- TS-22: new catalog item, fixed in batch D.
+- TS-07: default-pair init (<256-color terminals in scope).
+- TS-08: RGB-dedupe across languages + bounds-check/COLORS graceful degrade + `can_change_color()` guard.
+- TS-09: warn + skip bad attribute (editor stays alive).
+- TS-21: implement valueless `#set!` (boolean property); DROP the dead `#offset!`/tagged-template patterns from bundled queries.
+- LOWs: **all 12 in scope, WITH a critical-review gate** — each agent must critically assess whether the "issue" is real/pertinent; agents MAY refuse a fix and must report it at batch end (user has not personally reviewed the LOWs).
+- Base: `fix/tree-sitter` off `deep-bug-analysis`.
+
+**Batch-D queue (`fix/tree-sitter`, one commit per item):** TS-06 → TS-02 → TS-01 → TS-21 →
+TS-22 → TS-07 → TS-08 → TS-09 → LOWs (critical gate, ID order: TS-04, TS-10, TS-11, TS-12,
+TS-13, TS-14, TS-15, TS-16, TS-17, TS-18, TS-19, TS-20) — max 20 commits.
+
 ## Batch B — `fix/save-flow` — COMPLETE 🎉 (history)
 
 - **Branch:** `fix/save-flow` · created 2026-12-09 from dev `645fbcf` (batch-A docs commit;

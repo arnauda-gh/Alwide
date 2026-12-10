@@ -24,11 +24,21 @@ relocation `ae29e83` rode along on dev. Review-phase records:
 `analysis/fixlog/{REVIEW-refactor-input-actions,REVIEW-save-as-flow,CO-11b-
 untitled-persistence,LSP-09-REVERT,REVIEW-editor-actions-refactor,REVIEW-workspace-settings-
 location}.md`. Summaries: `SUMMARY-{lsp-stack,save-flow}.md`.
-Fix branches remain local-only for review; nothing pushed; next batch per user direction
+Fix branches remain local-only for review; next batch per user direction
 (plan §4.4 D5: C/D/E/F; CO-11a atomic writes pending for F, targeting the new settings
 path). Live state: `analysis/fixlog/FIXLOG.md`; design: `PIPELINE_PLAN.md` v3.
 Rev. 4: CO-03 WORKS-AS-INTENDED (asserts = intentional fail-fast). Rev. 5: LSP-09
-WORKS-AS-INTENDED (the editor trusts its LSP servers). Batches C–F queued.
+WORKS-AS-INTENDED (the editor trusts its LSP servers).
+**Rev. 6 (2026-12-10):** adversarial re-verification of the batch-D candidates — TS-03/TS-05
+**REFUTED** (catalog misreads: 1-based columns; self-healing tree invalidation), TS-06
+**PARTIAL** (silent empty query — no crash here, SEGV latent), TS-07 CONFIRMED (zero colors,
+not bleed), TS-01/TS-08/TS-09/TS-21 CONFIRMED; **new TS-22** (go query asset dead). REAL pool
+80→79. User rulings fix the batch-D scope (FIXLOG "Rev. 6" section): 8 non-LOW fixes + all 12
+LOWs under a **critical-review gate** (agents may refuse non-pertinent items, reported at
+batch end). **Batch D (`fix/tree-sitter`) launches from `deep-bug-analysis`.** Workspace
+notes: active checkout is now `/home/arno/dev/Alwide`; `deep-bug-analysis` is pushed to
+origin; `dev` was reset by user decision to pristine `5015f4c` (all pipeline work lives on
+`deep-bug-analysis`). Batches C/E/F still queued after D.
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
 WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
 whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant

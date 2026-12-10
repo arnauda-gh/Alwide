@@ -8,6 +8,7 @@
 **Rev. 3 (2026-12-07):** product-level re-review of all 95 IDs (`04_re_review.md`, no code re-audit): verdicts **82 REAL · 1 INTENDED · 1 DESIGN-CHOICE · 6 DORMANT · 5 TOOLING**. No defects removed; no item reclassified out of REAL except those tagged. Verdict tags added inline to the 12 reclassified entries; **the 5 severity upgrades from review §5 are now APPLIED** (TM-02→CRITICAL, CO-05→HIGH, CO-07→MEDIUM, TM-11→MEDIUM, TS-09→MEDIUM; TS-03 keeps MEDIUM, promoted in fix order) — counts and §3 sections updated accordingly.
 **Rev. 4 (2026-12-08):** CO-03 **reclassified as WORKS-AS-INTENDED** per user ruling — debug-build asserts (here `assert(io_file->status == EXIST)` on a failed save) are **intentional fail-fast tripwires, not defects**. Excluded from fix-pipeline scope; REAL candidate pool 82→**81**. General ruling recorded in `PIPELINE_PLAN.md`: never re-file debug-only assert aborts as bugs; where a real defect coexists with an assert (LSP-01, LSP-12), the fix scope is the release-path safety / parsing correctness — a fix must never be framed as "remove the assert".
 **Rev. 5 (2026-12-09):** LSP-09 **reclassified as WORKS-AS-INTENDED** per user ruling — the editor **trusts its LSP servers** ("we mainly trust the lsp-servers"); workspace confinement of apply-edit/goto targets is not a defect. The batch-A fix (`a2caca2`) was **reverted** by `c501c18` on `fix/lsp-stack` (all sibling fixes preserved byte-exact; confinement e2e removed; suite 39→38). REAL candidate pool 81→**80**. Entry stays in the catalog as a record.
+**Rev. 6 (2026-12-10):** adversarial re-verification of the batch-D candidates (user-directed; `fixlog/ANALYSIS-batchD-reverification.md`) — **TS-03 and TS-05 REFUTED as catalog misreads**: TS-03's "off-by-one" assumed 0-based columns, but the editor is **1-based** (col 0 = virtual), so `moveRight(begin)` + the raw end yield exactly the correct inclusive range (live-verified: `def`/`foo` render correctly, char-after-token stays default); TS-05's drift never manifests — `has_changes` invalidation forces re-lex and the tree **self-heals** (7/7 wrong-delta probes byte-identical to ground truth, sensitive control included; PTY end-to-end clean). Both reclassified out of the fix pool; entries stay as records. **TS-06 revised**: no crash in 4/4 runs — the uninitialized length is deterministically 0 → a **silent empty query** (highlighting silently lost, no notify); the claimed SEGV is latent (other builds). **TS-07 symptom corrected**: <256-color terminals get **zero** theme colors (all pairs unregistered → uniform default), not attribute bleed. **TS-22 added (new, LOW, ⚡)**: bundled `highlights-go.scm` fails `ts_query_new` (unregistered `@function.builtin` capture) → Go highlighting dead + warning. REAL pool 80→**79** (−TS-03, −TS-05, +TS-22). Batch-D scope rulings recorded in `fixlog/FIXLOG.md`.
 
 ---
 
@@ -51,6 +52,7 @@ All findings from the five reports are retained — no LOW was dropped. (Rev. 2:
 
 *Rev. 3 applied: TM-02 HIGH→CRITICAL · CO-05 MEDIUM→HIGH · CO-07, TM-11, TS-09 →MEDIUM (entries relocated in §3; proof classes unchanged).*
 *Rev. 4 applied: CO-03 → WORKS-AS-INTENDED (debug-build assert = intentional fail-fast, user ruling 2026-12-08); entry stays in the counts as cataloged; fix-candidate pool 82→81 REAL.*
+*Rev. 6 applied: TS-03/TS-05 REFUTED (catalog misreads — entries stay in the counts as cataloged); TS-22 added (LOW, ⚡); TS-06 revised (silent empty query; SEGV latent); TS-07 symptom corrected (zero colors, not bleed); fix-candidate pool 80→79 REAL.*
 
 ⚡ set: DM-01, DM-04, DM-06, DM-07, TS-02, LSP-01, LSP-03, LSP-05, CO-02, CO-05, TM-02 (=C-01), CO-07, TM-13. ❓ set: TS-13, CO-13, CO-16. (Verification report 07 phrases its result as "15/15 targeted candidates proven"; that count includes the paired C-01/TM-02 id and did not separately exercise TS-01, whose shared-parser mechanism is subsumed by the TS-02 proof. DM-02 was dynamically exercised but **reclassified as intended behavior** in Rev. 2 — see §5 row 21.)
 
@@ -295,7 +297,16 @@ One entry per defect, ordered by severity, then module (data-management → LSP 
 - **Impact:** wrong UI (missing detail text); debug-build abort on malformed items.
 - **Fix:** `cJSON_GetObjectItem(json, "detail")` at `:1618`; replace the label assert with default/skip; use `sizeof(item->description)`.
 
-#### TS-03 — Highlight off-by-one: first char of every token unhighlighted, char after token styled · MEDIUM · 📖STATIC-PROVEN · **Rev. 3: keep MEDIUM, promoted in fix order — leads §6(c)** (deterministic on every token; contradicts README highlighting promise)
+#### ~~TS-03~~ — Highlight off-by-one: first char of every token unhighlighted, char after token styled · ~~MEDIUM~~ · **RECLASSIFIED: REFUTED — catalog misread (Rev. 6)**
+
+> **Reclassification note (Rev. 6, 2026-12-10, adversarial re-verification):** the catalog
+> entry misread the index representation — the editor's columns are **1-based** (column 0 is
+> virtual), so `moveRight(begin)` + the raw `byteCursorToCursor(end)` yield exactly the correct
+> inclusive range. Live verification: `def` → fg26×3, `foo` → fg20×3, char-after-token renders
+> DEFAULT — no shift anywhere. No code defect; no fix applied. Evidence:
+> `fixlog/ANALYSIS-batchD-reverification.md` (t03 transcript). The original analysis below is
+> kept as a record of the misread.
+
 - **Location:** `src/advanced/tree-sitter/tree_sitter_highlighter.c:45-51` (`moveRight(begin)` at `:48`; exclusive end kept inclusive at `:49`); inclusive semantics `src/terminal/highlight.c:41-42` (`tphd_isCursorIn`) and `:231` (insert loop); same pattern in `src/advanced/lsp/lsp_highlighter.c:20-22/:36-38` (diagnostics + hover).
 - **What & why:** a token spanning char columns `[S, E-1]` (tree-sitter end exclusive) produces the descriptor `[S+1, E]` inclusive; the renderer looks up descriptors per character with no compensation (`edw.c:157-169`). On `foo bar`: `f` default, `oo` colored, the space after colored, `b` default, `ar` colored. Deterministic on every token, every frame; also shifts LSP diagnostic underlines and hover ranges by one char.
 - **Trigger:** any file with syntax highlighting enabled.
@@ -303,7 +314,18 @@ One entry per defect, ordered by severity, then module (data-management → LSP 
 - **Impact:** visually broken highlighting everywhere.
 - **Fix:** `begin = byteCursorToCursor(start_point)` (drop `moveRight`) and `end = moveLeft(...end_point)`, or convert descriptors to half-open consistently.
 
-#### TS-05 — Edit descriptors use CHAR columns where tree-sitter expects BYTE columns → tree drift on non-ASCII · MEDIUM · 📖STATIC-PROVEN
+#### ~~TS-05~~ — Edit descriptors use CHAR columns where tree-sitter expects BYTE columns → tree drift on non-ASCII · ~~MEDIUM~~ · **RECLASSIFIED: REFUTED — no observed drift (Rev. 6)**
+
+> **Reclassification note (Rev. 6, 2026-12-10, adversarial re-verification):** the claimed
+> char/byte drift never manifests: `has_changes` invalidation (vendored `subtree.c:723`)
+> forces re-lexing and the tree **self-heals**. C probe: 7/7 wrong-delta scenarios → trees
+> byte-identical to ground truth (S0 control drifts → probe is sensitive). PTY end-to-end:
+> typed cells on non-ASCII lines keep correct color across repeated edits. User report from
+> the implementation phase ("it was working") corroborated. No fix; a defensive char→byte
+> conversion is NOT applied (no observed impact — dead code otherwise). Evidence:
+> `fixlog/ANALYSIS-batchD-reverification.md` (t05/t05_pty transcripts, t05_drift.c). The
+> original analysis below is kept as a record.
+
 - **Location:** `src/data-management/state_control.c:606-681` (`actionToChangeDescriptor`: char columns at `:616/:624`, `countStringFrame` char counting at `:642/:645`), applied at `src/advanced/tree-sitter/tree_manager.c:209-232` (`onStateChangeTS` → `ts_tree_edit`). Byte-column consumer: vendored `lexer.c:210` (`extent.column += lookahead_size`).
 - **What & why:** `TSPoint.column` is byte-based, but the edit points are built from char columns (`cursor_to_desc` absolute_column = element count; `countStringFrame` counts chars). On any line with non-ASCII chars before the edit point, the tree's point extents drift: (1) highlight misalignment on edited non-ASCII lines; (2) incremental reparse decides reuse on drifted extents; (3) predicate navigation toward a drifted byte column lands **mid-character** → DM-04 overflow precondition. The buffer itself stays authoritative (byte fields correct), so no direct corruption from the edit. `DELETE_ONE` is safe (single-byte chars only). **Cross-ref:** this is feeder #1 for DM-04's desync (linked, distinct defect).
 - **Trigger:** type anywhere on a line containing multi-byte characters (e.g. after `# café — note`); drift grows with multi-byte chars left of each edit.
@@ -312,6 +334,15 @@ One entry per defect, ordered by severity, then module (data-management → LSP 
 - **Fix:** convert char→byte column when building `TSInputEdit` points (walk the line accumulating `utf8_size`), in both branches.
 
 #### TS-06 — Missing query file → `ts_query_new(NULL, garbage)` NULL-deref crash · MEDIUM · 📖STATIC-PROVEN
+
+> **Re-verification (Rev. 6, 2026-12-10): PARTIAL** — mechanism confirmed (uninitialized
+> `length` + no NULL guard before `ts_query_new`), but **no crash in 4/4 runs**: the garbage
+> is deterministically 0 → a **silent empty query** (highlighting silently lost, no notify).
+> The instant-SEGV claim is latent (other builds/stack states). The notify path
+> (`tree_manager.c` graceful-failure branch) fires for query PARSE errors — proven live by
+> the TS-22 go-asset failure — but NOT for a missing file. **User-approved scope:** NULL
+> guard + `length = 0` init + user notification on missing/unusable query.
+
 - **Location:** `src/advanced/tree-sitter/tree_manager.c:60-67` (`loadQueries`: uninitialized `long length` at `:62`, `source = loadFullFile(path, &length)` at `:63`, passed straight to `ts_query_new` at `:64`); `src/utils/tools.c:211-238` (`loadFullFile` returns NULL **without setting `*length`** on every failure path); vendored `query.c:2979-3014` (validates only the language, then parses the source).
 - **What & why:** if `assets/queries/highlights-<lang>.scm` is missing/unreadable while the theme loads fine, `ts_query_new` dereferences NULL with a garbage length → segfault. The graceful-failure path (`tree_manager.c:179-185`) is never reached because the crash happens inside `ts_query_new`.
 - **Trigger:** user edited/removed a query asset, or config `default_path` points at a tree with `theme/` but no `queries/`; open any file of that language (or trigger an injection into it).
@@ -320,6 +351,12 @@ One entry per defect, ordered by severity, then module (data-management → LSP 
 - **Fix:** `if (source == NULL) return NULL;` before `ts_query_new`; init `length = 0`.
 
 #### TS-07 — `color_n`/`color_hover_n` stack garbage on <256-color terminals → style leak · MEDIUM · 📖STATIC-PROVEN
+
+> **Re-verification (Rev. 6, 2026-12-10): CONFIRMED, symptom corrected** — on TERM=linux the
+> result is **ZERO theme colors** (uniform default), not attribute bleed: every theme pair is
+> unregistered on the <256 path, so every `wattr_set` fails and ncurses keeps the default.
+> Impact stands; **user-approved fix:** initialize `color_n`/`color_hover_n` to the default pair.
+
 - **Location:** `src/advanced/theme.c:9-32` (`getThemeFromFile` never sets them; `fscanf` fills colors+attr only); `src/terminal/highlight.c:416-443` (`initColorsForTheme` assigns only under `COLORS >= 256`); consumed `tree_sitter_highlighter.c:32` → `edw.c:177` (`wattr_set`).
 - **What & why:** on terminals reporting `COLORS < 256` (or builds without `AL_HAS_EXTENDED_NCURSES_COLORS`), the pair numbers stay stack garbage; `wattr_set` fails and ncurses keeps the last-set pair → every highlighted token renders with the **previous** character's attributes (colors bleed).
 - **Trigger:** `TERM=linux` or any <256-color terminal; open any source file.
@@ -522,6 +559,8 @@ Compact entries, grouped by module. All locations at HEAD `5015f4c`; triggers gi
 
 **TS-20 · LOW · 📖 — No injection recursion depth cap; `uint16_t` priority overflows at depth ≥ 66.** `src/advanced/tree-sitter/tree_sitter_highlighter.c:14-15` (mutual recursion), `:55-93` → `:88-89` (depth+1), `:95-120` → `:116-118`; priority `:110` wraps at depth ≥66 (66 000 > 65 535) → attribute layering errors. Bundled chains bounded (≤2–3); crafted/self-referential content or cyclic user queries recurse arbitrarily deep → stack overflow. *Fix:* cap depth (e.g. ≤8); clamp priority.
 
+**TS-22 · LOW · ⚡DYNAMIC-PROVEN — Bundled `highlights-go.scm` fails `ts_query_new` → Go highlighting dead.** `assets/queries/highlights-go.scm:8` uses the `@function.builtin` capture in a `#match?` predicate, but the capture is never registered in the query's capture list → `symbol_table_id_for_name` returns -1 → `TSQueryErrorCapture` at offset 136 → the whole go query fails to load; go files render unhighlighted + a warning (the `tree_manager.c` graceful-failure notify path fires — proven live). *Discovered by:* batch-D re-verification (`fixlog/ANALYSIS-batchD-reverification.md`, tgo transcript, tgo_query.c probe). *Fix:* register/rename the capture so the query compiles (user-approved: new item, fixed in batch D).
+
 #### Low — terminal / UI (TM)
 
 **TM-10 · LOW · 📖 · DORMANT (Rev. 3: dead branch, zero user impact) — Dead `#else` branch does not compile (arch lead #2 CONFIRMED); `move_physical_cursor` dead; SIMULATED_CURSOR unconditional.** `src/terminal/windows/edw.c:314-320`: the `#else` references `cursor`/`screen_x`/`screen_y`/`tab_size`, which are undeclared in `gui_repaintEDW`'s scope — anyone undefining `SIMULATED_CURSOR` (`src/environnement/constants.h:7`, defined unconditionally) gets a build error; `move_physical_cursor` (`edw.c:256-269`) is consequently dead. The simulated cursor costs a `wchgat` per visible char per repaint (`edw.c:251`) — correct but wasteful. *Fix:* fix the `#else` to use `fc->cursor`/`fc->screen_*`/`LF_tab_size(fc->feature)`, or delete it.
@@ -634,7 +673,7 @@ Effort legend: **S** = < 1 day (localized, few lines) · **M** = ≈ 1 day (loca
 | TM-05 | Check `saveFileContainer`'s return in the quit popup; prompt save-as for untitled edited buffers. | S |
 | LSP-01 | `LSP_PACKET_UNKNOWN` sentinel instead of `assert(false)`; zero-init `context`; return on pop failure. | S |
 | LSP-10 | NULL-check `newText` (use `""` or skip the edit); validate `range` presence. | S |
-| TS-06 | `if (source == NULL) return NULL;` before `ts_query_new`; init `length = 0`. | S |
+| TS-06 | `if (source == NULL) return NULL;` before `ts_query_new`; init `length = 0`; **+ user notification on missing/unusable query (Rev. 6 scope)**. | S |
 | DM-04 | Bound the inner loop (`buff_length + utf8_size > length` → stop/clamp), or callers allocate `length + 4`. | S |
 | DM-10 | Destroy lines *before* zeroing `element_number`; zero `lines_byte_count[]`. | S |
 | CO-01 | Clamp `nav_back/forward` size to `MAX_NAV_HISTORY` + NULL-check the heap array. | S |
@@ -672,7 +711,7 @@ Effort legend: **S** = < 1 day (localized, few lines) · **M** = ≈ 1 day (loca
 | IDs | Fix | Effort |
 |-----|-----|--------|
 | TS-01 | `ts_parser_set_included_ranges(parser, NULL, 0)` after each injected parse (or dedicated parser instance). | S |
-| TS-03 | Drop `moveRight(begin)`; use `moveLeft(end)` (or half-open descriptors) in both highlighters. | S |
+| ~~TS-03~~ | ~~Drop `moveRight(begin)`~~ — **REFUTED (Rev. 6)**: 1-based columns, rendered range already correct. No fix. | — |
 | TS-07 | Initialize `color_n`/`color_hover_n` to `DEFAULT_COLOR_PAIR` in `getThemeFromFile`. | S |
 | TS-09 | Warn + skip unknown theme attribute chars instead of `exit(0)`; report truncated attrs. *(MEDIUM since Rev. 3 — moved up from hygiene.)* | S |
 | TM-03 | Re-queue the key before `continue` (`ctx.peek_c = key;`) in the refresh_local_vars branch. | S |
