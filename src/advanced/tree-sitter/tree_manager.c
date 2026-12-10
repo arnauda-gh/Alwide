@@ -59,8 +59,17 @@ ParserContainer* getParserForLanguage(ParserList* list, char* language) {
 
 TSQuery* loadQueries(const ParserContainer* container, char path[PATH_MAX], uint32_t* error_offset,
                      TSQueryError* error_type) {
-  long length;
+  // TS-06: loadFullFile leaves *length untouched on every failure path
+  // (missing/unreadable file), so init it; and guard NULL source before
+  // ts_query_new — with garbage length != 0 it derefs NULL (latent SEGV),
+  // with 0 it silently yields an empty query (highlighting lost, no notify).
+  // Returning NULL routes the missing-file case through the caller's
+  // graceful-failure branch (notifyUser: same user-visible path as parse errors).
+  long length = 0;
   char* source = loadFullFile(path, &length);
+  if (source == NULL) {
+    return NULL;
+  }
   TSQuery* queries = ts_query_new(container->lang, source, length, error_offset, error_type);
   free(source);
   return queries;
@@ -173,8 +182,10 @@ bool loadNewParser(ParserContainer* container, char* language) {
   // Queries
   snprintf(path, sizeof(path), "%s/queries/highlights-%s.scm", load_path, container->lang_id);
 
-  uint32_t error_offset;
-  TSQueryError error_type;
+  // TS-06: init so the graceful branch below (printQueryLoadError) never reads
+  // uninitialized locals when loadQueries bails out on a missing/unreadable file.
+  uint32_t error_offset = 0;
+  TSQueryError error_type = TSQueryErrorNone;
   container->queries = loadQueries(container, path, &error_offset, &error_type);
   if (container->queries == NULL) {
     ts_language_delete(container->lang);
