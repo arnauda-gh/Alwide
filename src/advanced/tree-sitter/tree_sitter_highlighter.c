@@ -80,6 +80,17 @@ void executeInjectionHighlightQuery(Cursor cursor, WindowHighlightDescriptor* hi
 
   TSTree* injected_tree = ts_parser_parse(injected_parser->parser, NULL, input);
 
+  // TS-01: included_ranges is a PERSISTENT property of the shared cached
+  // parser -- without this reset the next file of the injected language would
+  // parse inside THIS injection's byte window (truncated tree, lost
+  // highlights; if the stale window lies past the new file's end, the input
+  // reader walks past EOF -> debug assert abort). Reset to the whole buffer
+  // immediately after the injected parse. Placed here -- before the nested
+  // executeHighlightQuery below, which can load a parser and realloc
+  // parsers.list (dangling injected_parser) -- and safe for the queries:
+  // they run over the already-built tree, not the parser's ranges.
+  ts_parser_set_included_ranges(injected_parser->parser, NULL, 0);
+
   TSQueryCursor* injected_qcursor = ts_query_cursor_new();
   ts_query_cursor_set_point_range(injected_qcursor, injected_range.start_point, injected_range.end_point);
 
