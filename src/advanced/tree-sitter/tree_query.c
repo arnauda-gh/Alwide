@@ -169,6 +169,16 @@ bool executeCurrentPredicate(ProcessPredicatePayload* payload) {
       return false;
     }
     predicates_consumeString(payload->stream, payload->query, &capture_name);
+    // TS-21: valueless `#set! property` (tree-sitter convention: a bare-symbol
+    // predicate acts as a truthy boolean flag). The vendored query parser
+    // encodes bare symbols as String steps, so the layout is
+    // [set!, property, Done] -- the old second value check below rejected the
+    // whole match here (value step is Done, not String). Store the property as
+    // a boolean instead: no parser-mutating calls, pure predicate-result data.
+    if (predicates_peekType(payload->stream) == TSQueryPredicateStepTypeDone) {
+      cJSON_AddItemToObject(payload->predicate_result, capture_name.content, cJSON_CreateTrue());
+      return true;
+    }
     if (predicates_peekType(payload->stream) != TSQueryPredicateStepTypeString) {
       return false;
     }
