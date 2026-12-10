@@ -3,7 +3,7 @@
 #include <limits.h>
 #include <stdlib.h>
 
-#include "../../../core/input_actions.h"
+#include "../../../core/editor_actions.h"
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/constants.h"
 #include "../../../environnement/global_variables.h"
@@ -16,7 +16,7 @@
 // Filename-input popup for the save-as flow (user-approved feature). Strong
 // focus, text entry via the shared TextBuffer widget (same pattern as the
 // explorer input popup / search popup). The high-level save mechanics live in
-// input_actions.c (inputActionSaveAsCommit); this module only owns the entry
+// editor_actions.c (act_SaveAsCommit); this module only owns the entry
 // UI and the cancel/confirm key contract.
 
 typedef struct {
@@ -76,7 +76,7 @@ static bool input_save_as_popup(gui_TPW* popup, int key, MEVENT* m_event, void* 
       return true; // Popup stays open so the user can type a name.
     }
 
-    bool saved = inputActionSaveAsCommit(ctx, state->file_index, name);
+    bool saved = act_SaveAsCommit(ctx, state->file_index, name);
     free(name);
     if (!saved) {
       // The commit notified the failure; keep the popup open for a retry

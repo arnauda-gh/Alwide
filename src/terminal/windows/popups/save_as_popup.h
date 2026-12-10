@@ -6,8 +6,8 @@
 // Save-as completion callback (user-approved save-as flow for untitled buffers,
 // 2026-12-09; supersedes the TM-02/TM-05/DM-01 dead-end deferrals).
 // Invoked exactly once when the popup resolves:
-//   saved=true  — the buffer was saved under the typed name (input_actions'
-//                 inputActionSaveAsCommit succeeded; io_file.status is EXIST).
+//   saved=true  — the buffer was saved under the typed name (editor_actions'
+//                 act_SaveAsCommit succeeded; io_file.status is EXIST).
 //   saved=false — the user cancelled (Esc/Ctrl+Q); the buffer is untouched.
 // It is NOT invoked while the user keeps retrying (the popup stays open on
 // empty names or failed saves), so a continuation may run later. file_index is
