@@ -15,11 +15,18 @@ CO-07/TM-11/TS-09→MED; TS-03 kept MED but leads fix order). All deliverables c
 fixes + LSP-09 RECLASSIFIED WORKS-AS-INTENDED (Rev. 5), reverted by `c501c18`; tip
 `c501c18`, suite 15→38/38) · Batch B COMPLETE + review feedback applied (`fix/save-flow`:
 3/3 incl. BOTH CRITICALs + R1 wrapper refactor `762c144` + R2 save-as feature `e87cfe9` +
-R3 untitled-persistence fix `3497345`; tip `3497345`, suite 15→34/34). Review-phase
-records: `analysis/fixlog/{REVIEW-refactor-input-actions,REVIEW-save-as-flow,CO-11b-
-untitled-persistence,LSP-09-REVERT}.md`. Summaries: `SUMMARY-{lsp-stack,save-flow}.md`.
-Both branches local-only, user review pending; next batch per user direction (plan §4.4
-D5: C/D/E/F). Live state: `analysis/fixlog/FIXLOG.md`; design: `PIPELINE_PLAN.md` v3.
+R3 untitled-persistence fix `3497345`; tip `513d4c0` after R5 `editor_actions` refactor,
+suite 34/34) · **BOTH MERGED INTO DEV (user, 2026-12-10):** B `0992e1d` (zero conflicts;
+semantic merge verified R6↔R3), test-side adaptations `0f251b8`, A `50a4368` (one conflict:
+LSP-14 didClose re-homed into `act_CloseBuffer` + `close_buffer_popup_finish` per the B→A
+handoff; cancel→no-didClose probe added); dev tip `50a4368`, suite **61/61**. R6 settings
+relocation `ae29e83` rode along on dev. Review-phase records:
+`analysis/fixlog/{REVIEW-refactor-input-actions,REVIEW-save-as-flow,CO-11b-
+untitled-persistence,LSP-09-REVERT,REVIEW-editor-actions-refactor,REVIEW-workspace-settings-
+location}.md`. Summaries: `SUMMARY-{lsp-stack,save-flow}.md`.
+Fix branches remain local-only for review; nothing pushed; next batch per user direction
+(plan §4.4 D5: C/D/E/F; CO-11a atomic writes pending for F, targeting the new settings
+path). Live state: `analysis/fixlog/FIXLOG.md`; design: `PIPELINE_PLAN.md` v3.
 Rev. 4: CO-03 WORKS-AS-INTENDED (asserts = intentional fail-fast). Rev. 5: LSP-09
 WORKS-AS-INTENDED (the editor trusts its LSP servers). Batches C–F queued.
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the

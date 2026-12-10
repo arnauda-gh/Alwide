@@ -16,6 +16,27 @@ Sequential agents, one at a time; orchestrator does NO parallel work with a runn
 | R5 | **`editor_actions` refactor** (user, 2026-12-10): rename `input_actions`→`editor_actions`; extract ALL multi-line switch-case actions from `editor_input.c`; public API `act_NameOfTheAction()` | `fix/save-flow` | **DONE** `513d4c0` | 41 `act_*` functions; editor_input.c 828→497 (dispatch-only switches); 36 case bodies + paste/resize/save extracted; CO-03 assert moved byte-identical to `editor_actions.c:223` (Rev. 4 honored); 0 rename leftovers; suite 34/34 |
 | R6 | **Workspace settings relocation** (user, 2026-12-10): `.workspace_settings` → `getAlwideStateDir(..., "workspace_settings")`, alongside `state_control`, dot removed | `dev` | **DONE** `ae29e83` | new path `$XDG_STATE_HOME/alwide/workspace_settings/<hash>` (or `~/.local/state`); legacy read-only fallback (never deletes); macro renamed (no dot); first agent crashed w/ zero residue, relaunched; suite 15→**19/19**; CO-11a flagged for batch F w/ new path |
 
+## Merges into dev — COMPLETE 🎉 (user direction, 2026-12-10)
+
+- **Batch B first** (`0992e1d`, plan §4 order B→A): zero textual conflicts; semantic
+  merge verified — R6 relocation + R3 NONE-skip coexist in `workspace_settings.c`.
+  Post-merge test-side fixes (`0f251b8`): R3 persistence tests globbed the legacy
+  settings path (repointed to the state dir); R6 fresh-session dump comparison
+  predated the CO-11b NONE-skip (now filters `status != NONE`); gate (iv) crafts its
+  old-version file at the LEGACY location and removes the new entry so the fallback
+  is exercised. Test-side only. Suite 35→38/38.
+- **Batch A** (`50a4368`): one conflict — `editor_input.c` Ctrl+W (LSP-14 inline body
+  vs R5 dispatch-only). Resolved per the documented B→A handoff: didClose moved into
+  `act_CloseBuffer` (direct close) AND `close_buffer_popup_finish` (DM-01 save/discard
+  commit), each with the `file_count > 1` guard; `close_save_as_done` deliberately
+  unhooks (untitled buffers never engaged LSP — LSP-18/LSP-14 no-op guard). Unused
+  `lsp_handler.h` include removed from `editor_input.c` (logic moved out).
+  `test_lsp_did_close` adapted to the DM-01 seam: cancel → no didClose (new probe),
+  Ctrl+S confirm → exactly one didClose. Suite **61/61** on dev `50a4368`.
+- Both fix branches remain locally reviewable (`fix/lsp-stack` `c501c18`,
+  `fix/save-flow` `513d4c0`); nothing pushed. Remaining queue: batches C/D/E/F
+  (CO-11a atomic settings writes still pending for F, now targeting the new path).
+
 ## Batch B — `fix/save-flow` — COMPLETE 🎉 (history)
 
 - **Branch:** `fix/save-flow` · created 2026-12-09 from dev `645fbcf` (batch-A docs commit;
