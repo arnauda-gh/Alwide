@@ -5,6 +5,7 @@
 #include <time.h>
 
 #include "../environnement/global_variables.h"
+#include "../terminal/windows/popups/quit_popup.h"
 
 CliOptions parseCliArgs(int argc, char** argv) {
   CliOptions opts = {
@@ -54,6 +55,8 @@ void initDefaultContext(int file_count, EditorContext* ctx) {
   ctx->peek_c = -1;
   ctx->quit_popup_active = false;
   ctx->force_quit = false;
+  gui_resetClosePopupState(ctx);
+  ctx->save_as_popup_active = false;
   initNavigationHistory(&ctx->nav_history);
 }
 

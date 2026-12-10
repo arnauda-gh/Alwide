@@ -97,6 +97,7 @@ SRC_MODULES= \
 	src/terminal/windows/tpw.c \
 	src/terminal/windows/popups/search_popup.c \
 	src/terminal/windows/popups/quit_popup.c \
+	src/terminal/windows/popups/save_as_popup.c \
 	src/terminal/windows/popups/notification_popup.c \
 	src/terminal/windows/popups/few_action_popup.c \
 	src/terminal/windows/widgets/text_box.c \
@@ -128,6 +129,7 @@ SRC_MODULES= \
 	src/core/editor_state.c \
 	src/core/editor_render.c \
 	src/core/editor_lsp.c \
+	src/core/editor_actions.c \
 	src/core/editor_input.c \
 	src/core/editor_destroy.c \
 	src/environnement/setup.c

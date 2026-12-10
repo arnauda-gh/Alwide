@@ -19,15 +19,32 @@
 void getWorkspaceSettingsForCurrentDir(WorkspaceSettings* settings, FileContainer* files, int file_count,
                                        int current_file, bool showing_opened_file_window,
                                        bool showing_file_explorer_window, int file_explorer_size) {
-  settings->file_count = file_count;
-  settings->current_opened_file = current_file;
+  // CO-11b: untitled buffers (status NONE) must NEVER be persisted. Their
+  // sentinel path "untitled" (io_manager.c setupFile) would be restored on the
+  // next session as a phantom file buffer, and a later Ctrl+S on it would
+  // create a real file named "untitled" in the project directory. Only real
+  // buffers (EXIST/DONT_EXIST) are saved; on restore a fresh untitled buffer
+  // comes from the normal startup path (file_management.c setupOpenedFiles).
   settings->files = malloc(file_count * sizeof(char*));
+  int kept_count = 0;
+  int kept_current = 0;
   for (int i = 0; i < file_count; i++) {
+    if (files[i].io_file.status == NONE) {
+      continue;
+    }
     int size = strlen(files[i].io_file.path_abs) + 1;
-    settings->files[i] = malloc(size * sizeof(char));
-    memcpy(settings->files[i], files[i].io_file.path_abs, size);
-    settings->files[i][size - 1] = '\0';
+    settings->files[kept_count] = malloc(size * sizeof(char));
+    memcpy(settings->files[kept_count], files[i].io_file.path_abs, size);
+    settings->files[kept_count][size - 1] = '\0';
+    if (i == current_file) {
+      kept_current = kept_count;
+    }
+    kept_count++;
   }
+  settings->file_count = kept_count;
+  // If the active buffer was skipped (untitled) fall back to the first kept
+  // buffer; JSONToWorkspaceSettings clamps out-of-range indices on restore.
+  settings->current_opened_file = (kept_count > 0) ? kept_current : 0;
   settings->file_explorer_size = file_explorer_size;
   settings->showing_file_explorer_window = showing_file_explorer_window;
   settings->showing_opened_file_window = showing_opened_file_window;
@@ -247,6 +264,14 @@ void JSONToWorkspaceSettings(WorkspaceSettings* settings, cJSON* json) {
       if (value == NULL) {
         continue;
       }
+      // CO-11b upgrade-path defense: state files written by older versions may
+      // contain the untitled-buffer sentinel "untitled" (io_manager.c). Real
+      // buffers always persist as absolute paths, so a bare "untitled" entry
+      // can only be a phantom — skip it instead of restoring it as a fake
+      // file buffer (setupFile would resolve it to a nonexistent ./untitled).
+      if (strcmp(value, "untitled") == 0) {
+        continue;
+      }
       size_t size = strlen(value) + 1;
       settings->files[actual_count] = malloc(size);
       if (settings->files[actual_count] != NULL) {
@@ -276,32 +301,45 @@ void JSONToWorkspaceSettings(WorkspaceSettings* settings, cJSON* json) {
 
   cJSON* nav_back_array = cJSON_GetObjectItem(json, "nav_back");
   if (cJSON_IsArray(nav_back_array)) {
-    settings->nav_back_size = cJSON_GetArraySize(nav_back_array);
-    if (settings->nav_back_size > 0) {
-      settings->nav_back_items = malloc(settings->nav_back_size * sizeof(NavigationLocation));
-      for (int i = 0; i < settings->nav_back_size; i++) {
+    int nav_back_capacity = cJSON_GetArraySize(nav_back_array);
+    if (nav_back_capacity > 0) {
+      settings->nav_back_items = malloc(nav_back_capacity * sizeof(NavigationLocation));
+      int kept = 0;
+      for (int i = 0; i < nav_back_capacity; i++) {
         cJSON* item = cJSON_GetArrayItem(nav_back_array, i);
         cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
+        const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
         cJSON* row = cJSON_GetObjectItem(item, "row");
         cJSON* column = cJSON_GetObjectItem(item, "column");
         cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
         cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
-
-        if (cJSON_IsString(file_path)) {
-          strncpy(settings->nav_back_items[i].file_path, cJSON_GetStringValue(file_path),
-                  sizeof(settings->nav_back_items[i].file_path) - 1);
-          settings->nav_back_items[i].file_path[sizeof(settings->nav_back_items[i].file_path) - 1] = '\0';
+        // CO-11b: a nav entry pointing at the untitled sentinel would
+        // resurrect the phantom buffer on a navigation jump — skip it.
+        if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
+          continue;
+        }
+        if (path_str != NULL) {
+          strncpy(settings->nav_back_items[kept].file_path, path_str,
+                  sizeof(settings->nav_back_items[kept].file_path) - 1);
+          settings->nav_back_items[kept].file_path[sizeof(settings->nav_back_items[kept].file_path) - 1] = '\0';
         }
         else {
-          settings->nav_back_items[i].file_path[0] = '\0';
+          settings->nav_back_items[kept].file_path[0] = '\0';
         }
-        settings->nav_back_items[i].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
-        settings->nav_back_items[i].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
-        settings->nav_back_items[i].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
-        settings->nav_back_items[i].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+        settings->nav_back_items[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
+        settings->nav_back_items[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
+        settings->nav_back_items[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
+        settings->nav_back_items[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+        kept++;
+      }
+      settings->nav_back_size = kept;
+      if (kept == 0) {
+        free(settings->nav_back_items);
+        settings->nav_back_items = NULL;
       }
     }
     else {
+      settings->nav_back_size = 0;
       settings->nav_back_items = NULL;
     }
   }
@@ -312,32 +350,45 @@ void JSONToWorkspaceSettings(WorkspaceSettings* settings, cJSON* json) {
 
   cJSON* nav_forward_array = cJSON_GetObjectItem(json, "nav_forward");
   if (cJSON_IsArray(nav_forward_array)) {
-    settings->nav_forward_size = cJSON_GetArraySize(nav_forward_array);
-    if (settings->nav_forward_size > 0) {
-      settings->nav_forward_items = malloc(settings->nav_forward_size * sizeof(NavigationLocation));
-      for (int i = 0; i < settings->nav_forward_size; i++) {
+    int nav_forward_capacity = cJSON_GetArraySize(nav_forward_array);
+    if (nav_forward_capacity > 0) {
+      settings->nav_forward_items = malloc(nav_forward_capacity * sizeof(NavigationLocation));
+      int kept = 0;
+      for (int i = 0; i < nav_forward_capacity; i++) {
         cJSON* item = cJSON_GetArrayItem(nav_forward_array, i);
         cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
+        const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
         cJSON* row = cJSON_GetObjectItem(item, "row");
         cJSON* column = cJSON_GetObjectItem(item, "column");
         cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
         cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
-
-        if (cJSON_IsString(file_path)) {
-          strncpy(settings->nav_forward_items[i].file_path, cJSON_GetStringValue(file_path),
-                  sizeof(settings->nav_forward_items[i].file_path) - 1);
-          settings->nav_forward_items[i].file_path[sizeof(settings->nav_forward_items[i].file_path) - 1] = '\0';
+        // CO-11b: a nav entry pointing at the untitled sentinel would
+        // resurrect the phantom buffer on a navigation jump — skip it.
+        if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
+          continue;
+        }
+        if (path_str != NULL) {
+          strncpy(settings->nav_forward_items[kept].file_path, path_str,
+                  sizeof(settings->nav_forward_items[kept].file_path) - 1);
+          settings->nav_forward_items[kept].file_path[sizeof(settings->nav_forward_items[kept].file_path) - 1] = '\0';
         }
         else {
-          settings->nav_forward_items[i].file_path[0] = '\0';
+          settings->nav_forward_items[kept].file_path[0] = '\0';
         }
-        settings->nav_forward_items[i].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
-        settings->nav_forward_items[i].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
-        settings->nav_forward_items[i].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
-        settings->nav_forward_items[i].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+        settings->nav_forward_items[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
+        settings->nav_forward_items[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
+        settings->nav_forward_items[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
+        settings->nav_forward_items[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+        kept++;
+      }
+      settings->nav_forward_size = kept;
+      if (kept == 0) {
+        free(settings->nav_forward_items);
+        settings->nav_forward_items = NULL;
       }
     }
     else {
+      settings->nav_forward_size = 0;
       settings->nav_forward_items = NULL;
     }
   }
