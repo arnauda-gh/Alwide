@@ -15,7 +15,11 @@
 
 void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
-  LSP_PacketID id = LSP_getPacketID(packet);
+  // LSP-16: keep the request's id ITEM — the response must echo it verbatim
+  // (a server may originate the request with a STRING id; pre-fix the blind
+  // numeric conversion rewrote it into garbage and the server could never
+  // match our answer).
+  cJSON* id_item = cJSON_GetObjectItem(packet, "id");
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
   if (strcmp(method, "workspace/applyEdit") == 0) {
@@ -29,14 +33,27 @@ void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     // Respond to server: { applied: true/false }
     cJSON* result = cJSON_CreateObject();
     cJSON_AddBoolToObject(result, "applied", applied);
-    LSP_sendResponse(lsp, id, result);
+    LSP_sendResponse(lsp, id_item, result);
 
     gui_updateGUI(data->view_port.gui);
   }
   else {
-    fprintf(stderr, "Server request NOT SUPPORTED: %s\n", method);
-    // Minimum response for unknown requests
-    LSP_sendResponse(lsp, id, NULL);
+    // LSP-19: proper answers for every other server-originated request —
+    // result:null acks for window/showMessageRequest and
+    // client/(un)registerCapability, -32601 MethodNotFound for everything the
+    // editor does not implement. Pre-fix this branch answered ALL unknown
+    // requests with result:null (a success the editor never performed) and
+    // merely logged "NOT SUPPORTED" for the ack methods.
+    fprintf(stderr, "LSP-19: server request '%s' -> answering per-method\n", method);
+    cJSON* answer = LSP_buildServerRequestAnswer(packet);
+    if (answer != NULL) {
+      char* answer_text = cJSON_PrintUnformatted(answer);
+      if (answer_text != NULL) {
+        LSP_sendPacket(lsp, NULL, answer_text, LSP_RESPONSE);
+        free(answer_text);
+      }
+      cJSON_Delete(answer);
+    }
   }
 }
 

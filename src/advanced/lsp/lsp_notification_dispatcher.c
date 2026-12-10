@@ -25,6 +25,16 @@ void notificationDispatcher(cJSON* packet, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
+  // LSP-19: $/progress is a NOTIFICATION per the LSP spec — it carries no id,
+  // so there is nothing to answer (answering it would be a protocol
+  // violation). The editor does not consume progress reports: drop it before
+  // the file lookup below (its params carry no textDocument uri, so the
+  // lookup could never resolve it anyway — pre-fix it fell through to a
+  // misleading "NOT SUPPORTED"/no-file debug log).
+  if (strcmp(method, "$/progress") == 0) {
+    return;
+  }
+
   // fetch computed data
   int index = getIndexFileContainerForUri(data, params);
   if (index == -1) {

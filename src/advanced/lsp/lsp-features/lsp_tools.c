@@ -13,6 +13,13 @@
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
                    PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
+  // LSP-10: malformed server edits (payload without a usable "newText") carry
+  // new_text == NULL. Skip them entirely: inserting "" would silently delete
+  // the range, and there is no valid text to insert anyway.
+  if (text_edit->new_text == NULL) {
+    return;
+  }
+
   // As a text edit can represent a "replacement" we have to handle this deleting old text and inserting new text after.
   // Delete part
   *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos1);
@@ -35,6 +42,12 @@ void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, i
   LSP_Position tracker = LSP_pos_from_cursor(lsp, *cursor);
 
   for (int i = 0; i < edits_size; i++) {
+    // LSP-10: skip malformed edits (new_text == NULL) before any tracker
+    // arithmetic — they are not applied, so the cursor must not shift for them.
+    if (edits[i].new_text == NULL) {
+      continue;
+    }
+
     LSP_Position edit_start = edits[i].range.pos1;
     LSP_Position edit_end = edits[i].range.pos2;
     LSP_Position new_text_end = calculateEndPos(lsp, edit_start, edits[i].new_text);
@@ -227,14 +240,39 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
 int compareTextEdit(const void* e1_p, const void* e2_p) {
   LSP_TextEdit* e1 = (LSP_TextEdit*)e1_p;
   LSP_TextEdit* e2 = (LSP_TextEdit*)e2_p;
+  // LSP-13: qsort requires a strict weak ordering — return 0 ONLY for fully
+  // equal edits. The old comparator returned 1 for equal start positions
+  // (cmp(a,b) == cmp(b,a) == 1): undefined behavior for qsort, and
+  // applyTextEditsArray applies bottom-to-top relying on this order, so two
+  // same-position edits (servers emit these in refactors) could apply in
+  // either order -> corrupted result. Bottom-to-top: larger position first;
+  // equal start positions fall through to a stable secondary key (end
+  // position), so the sort order is deterministic for any input permutation.
   if (e1->range.pos1.row < e2->range.pos1.row) {
     return 1;
   }
   if (e1->range.pos1.row > e2->range.pos1.row) {
     return -1;
   }
-
-  return e1->range.pos1.column <= e2->range.pos1.column ? 1 : -1;
+  if (e1->range.pos1.column < e2->range.pos1.column) {
+    return 1;
+  }
+  if (e1->range.pos1.column > e2->range.pos1.column) {
+    return -1;
+  }
+  if (e1->range.pos2.row < e2->range.pos2.row) {
+    return 1;
+  }
+  if (e1->range.pos2.row > e2->range.pos2.row) {
+    return -1;
+  }
+  if (e1->range.pos2.column < e2->range.pos2.column) {
+    return 1;
+  }
+  if (e1->range.pos2.column > e2->range.pos2.column) {
+    return -1;
+  }
+  return 0;
 }
 
 int compareLSPPos(LSP_Position p1, LSP_Position p2) {

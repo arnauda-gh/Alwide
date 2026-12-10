@@ -433,7 +433,7 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
     case K_SPECIAL(K_MOD_CTRL, 'q'):
       return EVENT_QUIT;
     case K_SPECIAL(K_MOD_CTRL, 'w'):
-      // DM-01 gate + close path live in editor_actions.c.
+      // DM-01 gate + LSP-14 didClose + close path live in editor_actions.c.
       act_CloseBuffer(ctx);
       break;
     case K_SPECIAL(K_MOD_CTRL, 's'):

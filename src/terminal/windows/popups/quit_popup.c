@@ -5,6 +5,7 @@
 #include "../../../data-management/file_management.h"
 #include "../../../data-management/file_structure.h"
 #include "../../../data-management/state_control.h"
+#include "../../../advanced/lsp/lsp_handler.h"
 #include "../../../environnement/constants.h"
 #include "../../../io-management/viewport_history.h"
 #include "../../../utils/logger.h"
@@ -193,6 +194,13 @@ static void close_buffer_popup_finish(gui_TPW* popup, EditorContext* ctx) {
   gui_closeTPW(&ctx->gui_context, popup);
   if (ctx->close_popup_file_index != ctx->current_file_index) {
     return; // Defensive: target moved; never destroy the wrong buffer.
+  }
+  // LSP-14 (batch B→A merge handoff): the popup path mirrors the Ctrl+W hook —
+  // didClose BEFORE closeFile destroys the buffer. Cancel never reaches here,
+  // so a cancelled prompt sends no close (the seam DM-01 required).
+  if (ctx->file_count > 1) {
+    FileContainer* fc = &ctx->files[ctx->current_file_index];
+    LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);
   }
   closeFile(&ctx->files, &ctx->file_count, &ctx->current_file_index, &ctx->refresh_local_vars);
   gui_updateOFW(&ctx->gui_context);

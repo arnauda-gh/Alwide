@@ -181,6 +181,16 @@ void resolvePath(char* dest, size_t dest_size, const char* src) {
 
 void getLocalURI(char* realive_abs_path, char* uri) {
   char abs_path[PATH_MAX];
+  // LSP-17: NULL input (no workspace settings, $PWD unset) — realpath(NULL)
+  // fails and the fallback below would strncpy the NULL pointer (init-thread
+  // segfault via buildInitPacket's rootUri). Produce an empty URI instead.
+  // The only caller that can pass NULL (sendInit's workspace path) is gated
+  // upstream — loadNewLSPServer/sendInit skip the launch entirely — so this
+  // guard is defense in depth, not a behavior change.
+  if (realive_abs_path == NULL) {
+    uri[0] = '\0';
+    return;
+  }
   if (realpath(realive_abs_path, abs_path) == NULL) {
     strncpy(abs_path, realive_abs_path, PATH_MAX - 1);
     abs_path[PATH_MAX - 1] = '\0';

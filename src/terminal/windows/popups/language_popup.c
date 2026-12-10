@@ -10,6 +10,7 @@
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/constants.h"
 #include "../../../environnement/global_variables.h"
+#include "../../../utils/logger.h"
 #include "../../click_handler.h"
 #include "../../key_management.h"
 #include "../../term_handler.h"
@@ -81,6 +82,15 @@ static void apply_language_change(EditorContext* ctx, int index) {
   // Initialize highlighting/LSP with new feature
   setFileHighlightDatas(&fc->highlight_data, fc->feature);
   setLspDatas(&fc->lsp_datas, fc->io_file, fc->feature);
+
+  // LSP-18: untitled buffers have no real file path — setLspDatas declines to
+  // engage LSP for them (no didOpen, no requests, nothing to drop later).
+  // Tell the user once, right here on this explicit action, when the feature
+  // they just picked would otherwise have started an LSP server.
+  if (fc->io_file.status == NONE && LF_lsp_exe(new_feature)[0] != '\0') {
+    notifyUser(NULL, LOG_INFO,
+               "LSP-18: untitled buffer has no file path - LSP is not engaged for it (no requests sent).");
+  }
 
   // Notify new LSP server that file is opened
   if (fc->lsp_datas.is_enable) {

@@ -14,6 +14,7 @@
 #include "../advanced/lsp/lsp-features/lsp_formatting.h"
 #include "../advanced/lsp/lsp-features/lsp_signature_help.h"
 #include "../advanced/lsp/lsp_dispatcher.h"
+#include "../advanced/lsp/lsp_handler.h"
 #include "../data-management/file_management.h"
 #include "../data-management/state_control.h"
 #include "../data-management/utf_8_extractor.h"
@@ -134,6 +135,16 @@ void act_CloseBuffer(EditorContext* ctx) {
   if (ctx->file_count > 1 && isFileEdited(&ctx->files[ctx->current_file_index])) {
     gui_openClosePopup(ctx, ctx->current_file_index);
     return;
+  }
+  // LSP-14: tell the buffer's LSP server the document is going away
+  // (textDocument/didClose) BEFORE closeFile destroys the buffer.
+  // closeFile always keeps one buffer — mirror that guard so the last
+  // buffer never sends a close it will never honor. The DM-01 popup path
+  // sends its own didClose from close_buffer_popup_finish, so the
+  // cancel => neither-runs seam holds (batch B→A merge handoff).
+  if (ctx->file_count > 1) {
+    FileContainer* fc = &ctx->files[ctx->current_file_index];
+    LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);
   }
   closeFile(&ctx->files, &ctx->file_count, &ctx->current_file_index, &ctx->refresh_local_vars);
   gui_updateOFW(&ctx->gui_context);

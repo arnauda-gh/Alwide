@@ -24,6 +24,15 @@ static int getLSPCharLen(LSP_PositionEncoding encoding, Char_U8 u8) {
 }
 
 void onStateChangeLSP(Action action, LSP_Data* data, Cursor* cursor) {
+  // LSP-04: bump the per-file buffer edit counter FIRST, before any early
+  // return below. Every buffer mutation (typing, deletion, paste, undo/redo,
+  // auto-pairs, comment toggle, LSP-applied edits) funnels through
+  // saveAction/undo/redo -> globalOnStateChange -> here, so this counter is
+  // the single source of truth for "has this buffer changed since a
+  // formatting request was sent?". Formatting staleness guards compare it
+  // against the snapshot taken at request time.
+  data->edit_count++;
+
   if (!data->is_enable) {
     return;
   }
