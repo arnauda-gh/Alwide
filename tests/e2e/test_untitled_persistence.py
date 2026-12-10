@@ -2,7 +2,8 @@
 
 Defect: quitting the editor with an untitled buffer (io status NONE, sentinel
 path "untitled" from io_manager.c setupFile) persisted that sentinel into the
-workspace settings (~/.config/alwide/.workspace_settings/<hash>). The next
+workspace settings (pre-relocation: ~/.config/alwide/.workspace_settings/<hash>;
+since R6: <state>/alwide/workspace_settings/<hash>). The next
 session restored it as a phantom file buffer (setupFile resolves "untitled"
 against the CWD -> DONT_EXIST ./untitled), and a later Ctrl+S created a real
 file named "untitled" in the project directory.
@@ -29,12 +30,25 @@ import unittest
 
 from tests.e2e.harness import AlwideSession, Keys
 
-SETTINGS_DIR = os.path.join(".config", "alwide", ".workspace_settings")
+LEGACY_SETTINGS_DIR = os.path.join(".config", "alwide", ".workspace_settings")
+
+
+def fnv1a64_path_hash(path: str) -> str:
+    """Mirror hashFileName() in src/utils/tools.c (64-bit FNV-1a over the absolute path)."""
+    h = 14695981039346656037
+    for b in os.fsencode(path):
+        h ^= b
+        h = (h * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return str(h)
 
 
 def settings_files(s) -> list:
-    """Workspace settings files written for this session's HOME (one per dir)."""
-    d = os.path.join(s.home_dir, *SETTINGS_DIR.split(os.sep))
+    """Workspace settings files written for this session's HOME (one per dir).
+
+    Post-R6-relocation the write side stores under the alwide state dir
+    (<state_home>/alwide/workspace_settings), alongside state_control.
+    """
+    d = os.path.join(s.state_home, "alwide", "workspace_settings")
     if not os.path.isdir(d):
         return []
     return [os.path.join(d, name) for name in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, name))]
@@ -110,15 +124,17 @@ class TestUntitledPersistence(unittest.TestCase):
             self.assertIsNone(untitled_on_disk(s))
 
     def test_upgrade_path_crafted_untitled_entry_is_skipped(self):
-        """Gate (iv): an OLD-version state file containing 'untitled' upgrades cleanly."""
+        """Gate (iv): an OLD-version state file (legacy location) containing 'untitled' upgrades cleanly."""
         with AlwideSession(clipboard_mode="fallback") as s:
             s.start(args=[s.work_dir])
             s.quit()
 
             # Hand-craft exactly what the pre-fix build persists for a lone
-            # untitled buffer (path_abs sentinel "untitled", no absolute path).
-            crafted = settings_files(s)
-            self.assertEqual(len(crafted), 1)
+            # untitled buffer (path_abs sentinel "untitled", no absolute path),
+            # planted at the LEGACY location — where pre-relocation builds wrote.
+            hname = fnv1a64_path_hash(os.path.realpath(s.work_dir))
+            legacy_dir = os.path.join(s.home_dir, *LEGACY_SETTINGS_DIR.split(os.sep))
+            os.makedirs(legacy_dir, exist_ok=True)
             old_state = {
                 "file_count": 1,
                 "current_opened_file": 0,
@@ -129,8 +145,14 @@ class TestUntitledPersistence(unittest.TestCase):
                 "nav_back": [],
                 "nav_forward": [],
             }
-            with open(crafted[0], "w", encoding="utf-8") as f:
+            with open(os.path.join(legacy_dir, hname), "w", encoding="utf-8") as f:
                 json.dump(old_state, f)
+
+            # Session 1's quit wrote a clean entry to the new location; remove it
+            # so the legacy fallback is actually consulted on relaunch.
+            new_entry = os.path.join(s.state_home, "alwide", "workspace_settings", hname)
+            if os.path.exists(new_entry):
+                os.remove(new_entry)
 
             s.pty_output.clear()
             s.start(args=[s.work_dir])
@@ -143,8 +165,12 @@ class TestUntitledPersistence(unittest.TestCase):
             self.assertEqual(state["files"][0]["status"], "NONE")
             self.assertEqual(state["files"][0]["path"], "untitled")
 
-            # The re-write on exit stays clean (no sentinel re-persisted).
+            # The re-write on exit lands at the NEW location and stays clean
+            # (no sentinel re-persisted); the legacy file is never deleted.
+            self.assertTrue(os.path.isfile(new_entry),
+                            "legacy fallback must re-save to the new location on exit")
             self.assertNotIn("untitled", read_settings(s).get("files", []))
+            self.assertTrue(os.path.isfile(os.path.join(legacy_dir, hname)))
 
 
 if __name__ == "__main__":

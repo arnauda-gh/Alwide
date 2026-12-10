@@ -52,8 +52,10 @@ class TestWorkspaceSettingsLocation(unittest.TestCase):
             self.assertEqual(name, fnv1a64_path_hash(os.path.realpath(s.work_dir)))
             # Saved session mirrors the editor state at quit (a fresh dir launch auto-opens an
             # untitled buffer, so compare against the dump instead of hardcoding).
-            self.assertEqual(data["file_count"], state["file_count"])
-            self.assertEqual(data["files"], [fi["path"] for fi in state["files"]])
+            # CO-11b: buffers with status NONE (untitled) are never persisted.
+            expected = [fi["path"] for fi in state["files"] if fi["status"] != "NONE"]
+            self.assertEqual(data["file_count"], len(expected))
+            self.assertEqual(data["files"], expected)
 
             # The legacy location must not be created anymore.
             self.assertFalse(os.path.exists(self.legacy_settings_dir(s)))
