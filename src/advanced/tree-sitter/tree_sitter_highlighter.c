@@ -11,7 +11,7 @@
 #include "tree_query.h"
 
 
-void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, RegexMap* regex_map, HighlightThemeList theme_list,
+void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id, HighlightThemeList theme_list,
                            Cursor cursor, WindowHighlightDescriptor* highlight_descriptor, int injection_depth);
 
 
@@ -85,19 +85,36 @@ void executeInjectionHighlightQuery(Cursor cursor, WindowHighlightDescriptor* hi
 
   ts_query_cursor_exec(injected_qcursor, injected_parser->queries, ts_tree_root_node(injected_tree));
 
-  executeHighlightQuery(injected_parser->queries, injected_qcursor, &injected_parser->regex_map,
+  // TS-02: pass the language id (stable: owned by the caller's
+  // InjectionDescriptor), NOT &injected_parser->regex_map -- a pointer into
+  // the realloc-able parsers.list array dangles if a deeper injection loads
+  // another parser mid-loop.
+  executeHighlightQuery(injected_parser->queries, injected_qcursor, injection->lang_id,
                         injected_parser->theme_list, cursor, highlight_descriptor, injection_depth + 1);
 
   ts_query_cursor_delete(injected_qcursor);
   ts_tree_delete(injected_tree);
 }
 
-void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, RegexMap* regex_map, HighlightThemeList theme_list,
+void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id, HighlightThemeList theme_list,
                            Cursor cursor, WindowHighlightDescriptor* highlight_descriptor, int injection_depth) {
   Cursor tmp = cursor;
 
   TSQueryMatch query_match;
   InjectionDescriptor injection;
+
+  // TS-02: ParserContainers live in a realloc-able array (parsers.list); an
+  // injection match below can load a new parser (getParserForLanguage ->
+  // addParserToParserList -> realloc), which frees the old array and dangles
+  // any pointer into it -- notably &parser->regex_map handed to the predicate
+  // evaluator (#match?/#eq? -> UAF read+write). So never hold a list-internal
+  // pointer across a call that can load a parser: key on lang_id (owned by
+  // TS_Data / the InjectionDescriptor, never by the list) and re-fetch the
+  // container after every such call.
+  ParserContainer* parser = getParserForLanguage(&parsers, lang_id);
+  assert(parser != NULL);
+  RegexMap* regex_map = &parser->regex_map;
+
   while (TSQueryCursorNextMatchWithPredicates(&tmp, query, qcursor, &query_match, regex_map, &injection)) {
 
     // highlight matches
@@ -115,6 +132,12 @@ void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, RegexMap* reg
     // highlight injection
     if (injection_isActive(&injection)) {
       executeInjectionHighlightQuery(cursor, highlight_descriptor, &injection, injection_depth);
+
+      // TS-02: this call may have loaded a parser -> realloc(parsers.list) ->
+      // regex_map may dangle; re-fetch before the next predicate evaluation.
+      parser = getParserForLanguage(&parsers, lang_id);
+      assert(parser != NULL);
+      regex_map = &parser->regex_map;
     }
   }
 }
@@ -150,8 +173,12 @@ void TS_highlightCurrentFile(TS_Data* highlight_data, WINDOW* ftw, int screen_x,
   ts_query_cursor_exec(qcursor, parser->queries, ts_tree_root_node(highlight_data->tree));
 
   // execute the query search.
-  executeHighlightQuery(parser->queries, qcursor, &parser->regex_map, parser->theme_list, cursor, highlight_descriptor,
-                        0);
+  // TS-02: pass highlight_data->lang_id (stable, owned by TS_Data) so the
+  // loop can re-fetch the container instead of holding &parser->regex_map
+  // (a pointer into the realloc-able parsers.list array) across an
+  // injection-triggered parser load.
+  executeHighlightQuery(parser->queries, qcursor, highlight_data->lang_id, parser->theme_list, cursor,
+                        highlight_descriptor, 0);
 
   ts_query_cursor_delete(qcursor);
   t = clock() - t;
