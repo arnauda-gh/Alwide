@@ -8,7 +8,9 @@
 #include "../terminal/term_handler.h"
 
 
-#define FOLDER_DIR_SETTINGS_NAME ".workspace_settings"
+// Subdir (under the alwide state dir, see getAlwideStateDir) holding the per-project
+// settings files. Legacy location was "$HOME/.config/alwide/.workspace_settings" (read-only fallback).
+#define FOLDER_DIR_SETTINGS_NAME "workspace_settings"
 
 typedef struct WorkspaceSettings {
   // Is used

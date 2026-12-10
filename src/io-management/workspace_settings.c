@@ -11,6 +11,10 @@
 #include "../terminal/windows/few.h"
 #include "../utils/tools.h"
 
+// Legacy pre-relocation folder ("$HOME/.config/alwide/.workspace_settings"), kept as a
+// read-only migration fallback so existing user sessions are not dropped.
+#define LEGACY_FOLDER_DIR_SETTINGS_NAME ".workspace_settings"
+
 
 void getWorkspaceSettingsForCurrentDir(WorkspaceSettings* settings, FileContainer* files, int file_count,
                                        int current_file, bool showing_opened_file_window,
@@ -49,15 +53,9 @@ void destroyWorkspaceSettings(WorkspaceSettings* settings) {
 }
 
 void touchDirSettingsFolder() {
-  const char* home = getenv("HOME");
-  if (!home || home[0] == '\0') {
-    return;
-  }
   char dir_path[PATH_MAX];
-  int n = snprintf(dir_path, sizeof(dir_path), "%s/%s/%s", home, CONFIG_FOLDER, FOLDER_DIR_SETTINGS_NAME);
-  if (n > 0 && (size_t)n < sizeof(dir_path)) {
-    mkdir_p(dir_path, 0700);
-  }
+  // getAlwideStateDir resolves the state dir and creates the subdir privately (0700).
+  (void)getAlwideStateDir(dir_path, sizeof(dir_path), FOLDER_DIR_SETTINGS_NAME);
 }
 
 void saveWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
@@ -70,13 +68,15 @@ void saveWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
 
   unsigned long long hash_dir_path = hashFileName(abs_dir_path);
 
-  const char* home = getenv("HOME");
-  if (!home) {
+  char settings_dir[PATH_MAX];
+  if (!getAlwideStateDir(settings_dir, sizeof(settings_dir), FOLDER_DIR_SETTINGS_NAME)) {
     return;
   }
 
-  snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%s/%s/%llu", home, CONFIG_FOLDER, FOLDER_DIR_SETTINGS_NAME,
-           hash_dir_path);
+  int n = snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%llu", settings_dir, hash_dir_path);
+  if (n < 0 || (size_t)n >= sizeof(abs_dir_path)) {
+    return;
+  }
 
   FILE* f = fopen(abs_dir_path, "w");
   if (f == NULL) {
@@ -103,15 +103,33 @@ bool loadWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
 
   unsigned long long hash_dir_path = hashFileName(abs_dir_path);
 
-  const char* home = getenv("HOME");
-  if (!home) {
-    return false;
+  bool have_candidate = false;
+  char settings_dir[PATH_MAX];
+  if (getAlwideStateDir(settings_dir, sizeof(settings_dir), FOLDER_DIR_SETTINGS_NAME)) {
+    int n = snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%llu", settings_dir, hash_dir_path);
+    if (n >= 0 && (size_t)n < sizeof(abs_dir_path)) {
+      have_candidate = true;
+    }
   }
 
-  snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%s/%s/%llu", home, CONFIG_FOLDER, FOLDER_DIR_SETTINGS_NAME,
-           hash_dir_path);
+  FILE* f = NULL;
+  if (have_candidate) {
+    f = fopen(abs_dir_path, "r");
+  }
 
-  FILE* f = fopen(abs_dir_path, "r");
+  if (f == NULL) {
+    // Migration fallback: read once from the legacy "$HOME/.config/alwide/.workspace_settings"
+    // location. The next save writes the new location; legacy user data is never deleted.
+    const char* home = getenv("HOME");
+    if (home != NULL && home[0] != '\0') {
+      int n = snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%s%s/%llu", home, CONFIG_FOLDER,
+                       LEGACY_FOLDER_DIR_SETTINGS_NAME, hash_dir_path);
+      if (n > 0 && (size_t)n < sizeof(abs_dir_path)) {
+        f = fopen(abs_dir_path, "r");
+      }
+    }
+  }
+
   if (f == NULL) {
     // init default values.
     settings->file_count = 0;
