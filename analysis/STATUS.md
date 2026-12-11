@@ -48,8 +48,19 @@ TS-09. LOW critical-review gate verdicts (12 items): **10 FIXED** (TS-04/10/11/1
 architectural) · **TS-13 REFUSED** (NULL-tree unreachable via ordinary input; gate
 unsatisfiable). Fixlogs: `REVIEW-TS-{01,02,06,21,22}.md`, `REVIEW-THEME.md`,
 `REVIEW-LOW-{TS,MISC}.md` (untracked by design). Server restarts killed agent sessions 4×
-during the batch — tree state always survived; resumed via sessionID. **Batches C/E/F await
-user direction** (CO-11a atomic settings writes pending for F, targeting the R6 settings path).
+during the batch — tree state always survived; resumed via sessionID. **C/E/F pipeline
+LAUNCHED (user directive 2026-12-11, plan `PIPELINE_PLAN.md` §12):** run batches C→E→F
+sequentially on the local strata server (one KV-cache → sequential synchronous dispatch;
+one clustered agent per file-locality cluster with pre-loaded catalog facts; master session
+= orchestrator only; critical-review gate on ALL items — agents may refuse with rationale;
+each completed batch fast-forward-merged into `deep-bug-analysis`). Clusters: C1–C3
+(buffer-dm: DM-03/04/10/15 · DM-06/07/17 · DM-05/08/09/11/12/13/14/16) · E1–E5
+(terminal-ui) · F1–F6 (core-cli, incl. CO-11a atomic settings writes). Live tracker:
+`fixlog/FIXLOG.md` §"Pipeline C/E/F".
+**Batch C COMPLETE (2026-12-11):** `fix/buffer-dm` — **15 commits** (C1 DM-03/04/10/15 ·
+C2 DM-06/07/17 · C3 DM-05/08/09/11/12/13/14/16), all 15 FIXED (zero refusals), suite
+84→**89/89**, `make test-c` **16/16**, merged into `deep-bug-analysis` (fast-forward).
+**Batch E (`fix/terminal-ui`) launching** (E1 TM-09+TM-01 first).
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
 WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
 whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant
