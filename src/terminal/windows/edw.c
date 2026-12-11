@@ -147,7 +147,16 @@ void printEditor_printFileContent(gui_EDW* context, Cursor cursor, Cursor select
     // If a char of size 2 is at the end of the line replace it by '_' to avoid line overflow.
     if (size >= 2 && screen_x + column_count - 4 < column) {
       ch = readChar_U8FromCharArray("_");
-      // size = 1;
+      // TM-16: the '_' replacement occupies ONE cell — advance the column
+      // counter by the cells actually printed, not by the replaced char's
+      // size. Inert in the current geometry (the loop cap
+      // screen_x + column_count - 3 >= column already forces the exit for any
+      // column >= screen_x + column_count - 2, the '_' prints as 1 cell
+      // regardless of `size`, and the '>' marker lands at the ncurses cursor
+      // position, not at `column`; printEditor_printCursor's wchgat size comes
+      // from charPrintSize, a different variable), but the accounting is now
+      // correct by invariant instead of relying on the cap constant.
+      size = 1;
     }
 
     // determine if the char is selected or not.
