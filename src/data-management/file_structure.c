@@ -1895,8 +1895,17 @@ Cursor insertNewLineInLineC(Cursor cursor) {
 #ifdef LOGS
         fprintf(stderr, "We cannot free.\n");
 #endif
-        initEmptyLineNode(line_id.line);
-        line_id.line->fixed = true;
+        // DM-11: the node whose ch/counts were just moved to newLine is
+        // line_id.line->next. It is `fixed`, so it cannot be freed — reset IT
+        // (not line_id.line, which still owns the pre-cursor content): empty
+        // the stolen node in place and restore the two links
+        // initEmptyLineNode clears (fixed=true, prev=line_id.line) so
+        // checkFileIntegrity holds. Unreachable in production — middle chain
+        // segments are never fixed (fixed == lines[] head slots); see
+        // tests/c/test_dm11_insert_newline_fixed.c (simulated precondition).
+        initEmptyLineNode(line_id.line->next);
+        line_id.line->next->fixed = true;
+        line_id.line->next->prev = line_id.line;
       }
     }
     else {
