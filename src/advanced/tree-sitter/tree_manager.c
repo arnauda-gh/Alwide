@@ -223,6 +223,16 @@ void onStateChangeTS(Action action, TS_Data* data) {
     return;
   }
 
+  // TS-14: ACTION_NONE carries no edit. saveAction filters it, but
+  // doReverseAction can invoke this callback with a degenerate reversed
+  // action (createInsertAction/createDeleteAction return ACTION_NONE for
+  // empty selections / disabled cursors); editing the tree from a no-op
+  // action is wrong — actionToChangeDescriptor only fills the descriptor for
+  // INSERT/DELETE/DELETE_ONE.
+  if (action.action == ACTION_NONE) {
+    return;
+  }
+
   ChangeDescriptor change = actionToChangeDescriptor(action);
   TSInputEdit edit;
 

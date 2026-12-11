@@ -604,7 +604,11 @@ void optimizeHistory(History* root, History** history_frame) {
 
 
 ChangeDescriptor actionToChangeDescriptor(Action action) {
-  ChangeDescriptor edit_local;
+  // TS-14: zero-init — the default (ACTION_NONE) case below only asserts and
+  // returns, so without this the caller would receive an uninitialized struct
+  // (stack garbage) and feed it to ts_tree_edit. Real actions fill every field
+  // anyway; the zeroing is a no-op for them.
+  ChangeDescriptor edit_local = {0};
   ChangeDescriptor* edit = &edit_local;
   switch (action.action) {
     case INSERT:
