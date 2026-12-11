@@ -19,11 +19,21 @@ bool getThemeFromFile(char* file_name, HighlightThemeList* list) {
   int scan_res = 8;
   while (scan_res == 8) {
     HighlightTheme theme;
+    // TS-10: the theme file is user-editable, so the two %s conversions must be
+    // bounded by their destination sizes (group[256], attr[10] per theme.h) —
+    // an over-long token used to overflow this stack struct. A line that does
+    // not match the 8-field pattern used to end the loop silently (the rest of
+    // the theme ignored with no diagnostic); now warn once and stop.
     scan_res =
-      fscanf(f, " @%s ( %hd , %hd , %hd ) ( %hd , %hd , %hd ) \"%s\"", theme.group, &theme.color.r, &theme.color.g,
+      fscanf(f, " @%255s ( %hd , %hd , %hd ) ( %hd , %hd , %hd ) \"%9s\"", theme.group, &theme.color.r, &theme.color.g,
              &theme.color.b, &theme.color_hover.r, &theme.color_hover.g, &theme.color_hover.b, theme.attr);
     if (scan_res == 8) {
       addToHiglightThemeList(list, theme);
+    }
+    else if (scan_res != EOF) {
+      notifyUser(NULL, LOG_WARNING, "Malformed line in theme file %s; the remaining theme groups are ignored.",
+                 file_name);
+      break;
     }
   }
 
