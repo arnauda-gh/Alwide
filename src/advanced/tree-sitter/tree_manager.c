@@ -288,11 +288,27 @@ void destroyRegexMap(RegexMap* regex_map) {
   free(regex_map->items);
 }
 
-void addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id) {
+// TS-11: compile into a temp regex_t FIRST and check the return value. The
+// old code ignored regcomp and left an UNINITIALIZED regex_t in the map slot
+// (realloc does not zero) -- getRegexForRegexId then handed that garbage to
+// regexec = UB. On failure the item is NOT added; the caller (getOrCreateRegex
+// -> match) skips the predicate gracefully after a stderr warning (-> log).
+bool addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id) {
+  regex_t tmp;
+  int rc = regcomp(&tmp, pattern, REG_EXTENDED);
+  if (rc != 0) {
+    char errbuf[256];
+    regerror(rc, &tmp, errbuf, sizeof(errbuf));
+    fprintf(stderr, "Warning: invalid regex in query predicate (pattern '%s', regex id %u): %s -- skipping this predicate.\n",
+            pattern, regex_id, errbuf);
+    return false;
+  }
+
   regex_map->size++;
   regex_map->items = realloc(regex_map->items, sizeof(RegexMapItem) * regex_map->size);
   regex_map->items[regex_map->size - 1].regex_id = regex_id;
-  regcomp(&regex_map->items[regex_map->size - 1].regex, pattern, REG_EXTENDED);
+  regex_map->items[regex_map->size - 1].regex = tmp; // ownership transferred; destroyRegexMap regfrees it
+  return true;
 }
 
 bool getRegexForRegexId(const RegexMap* regex_map, uint32_t regex_id, regex_t* regex) {

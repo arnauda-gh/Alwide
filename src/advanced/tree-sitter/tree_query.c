@@ -87,14 +87,20 @@ bool any_of(ProcessPredicatePayload* payload) {
   return found;
 }
 
-void getOrCreateRegex(ProcessPredicatePayload* payload, String regex_pattern_string, uint32_t regex_id,
+// TS-11: returns false when the pattern failed regcomp (the item is NOT in
+// the map then); callers must skip the predicate instead of regexec'ing
+// garbage. The assert below stays valid: it only runs after a successful add.
+bool getOrCreateRegex(ProcessPredicatePayload* payload, String regex_pattern_string, uint32_t regex_id,
                       regex_t* regex) {
   bool exist = getRegexForRegexId(payload->regex_map, regex_id, regex);
   if (exist == false) {
-    addRegexPatternToRegexMap(payload->regex_map, regex_pattern_string.content, regex_id);
+    if (addRegexPatternToRegexMap(payload->regex_map, regex_pattern_string.content, regex_id) == false) {
+      return false;
+    }
     exist = getRegexForRegexId(payload->regex_map, regex_id, regex);
     assert(exist == true);
   }
+  return true;
 }
 
 bool match(ProcessPredicatePayload* payload, bool any, bool not) {
@@ -106,7 +112,11 @@ bool match(ProcessPredicatePayload* payload, bool any, bool not) {
   predicates_consumeString(payload->stream, payload->query, &regex_pattern_string);
 
   regex_t regex;
-  getOrCreateRegex(payload, regex_pattern_string, regex_id, &regex);
+  // TS-11: invalid pattern -> regcomp failed (warned in addRegexPatternToRegexMap);
+  // skip the predicate gracefully instead of regexec'ing an uninitialized regex_t.
+  if (getOrCreateRegex(payload, regex_pattern_string, regex_id, &regex) == false) {
+    return false;
+  }
 
   for (int i = 0; i < payload->qmatch.capture_count; i++) {
     String match_capture_name = getCaptureString(payload->query, payload->qmatch.captures[i].index);

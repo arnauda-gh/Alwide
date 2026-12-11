@@ -56,7 +56,7 @@
    (shorthand_property_identifier)
    (shorthand_property_identifier_pattern)
    ] @constant
-  (#match? @constant "^[A-Z_][A-Z\\d_]+$"))
+  (#match? @constant "^[A-Z_][A-Z0-9_]+$"))
 
 ((identifier) @variable
   (#match? @variable "^(arguments|module|console|window|document)$"))

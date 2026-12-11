@@ -35,7 +35,7 @@ void initRegexMap(RegexMap* regex_map);
 
 void destroyRegexMap(RegexMap* regex_map);
 
-void addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id);
+bool addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id);
 
 bool getRegexForRegexId(const RegexMap* regex_map, uint32_t regex_id, regex_t* regex);
 
