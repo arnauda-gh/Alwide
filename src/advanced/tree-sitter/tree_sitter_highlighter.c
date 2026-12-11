@@ -1,6 +1,7 @@
 #include "tree_sitter_highlighter.h"
 
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 
@@ -9,6 +10,13 @@
 #include "../../environnement/global_variables.h"
 #include "../../utils/logger.h"
 #include "tree_query.h"
+
+// TS-20: recursion depth cap for injection highlighting. Bundled injection
+// chains are <= 2-3 deep (markdown -> markdown_inline/html, lua -> c, ...),
+// so 8 never bites legitimate content; it bounds self-referential/cyclic
+// user queries (injection content covering the whole buffer, same language),
+// which otherwise recurse until the stack dies.
+#define MAX_INJECTION_DEPTH 8
 
 
 void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id, HighlightThemeList theme_list,
@@ -54,6 +62,13 @@ void saveCaptureToHighlightDescriptor(HighlightThemeList theme_list, Cursor tmp,
 
 void executeInjectionHighlightQuery(Cursor cursor, WindowHighlightDescriptor* highlight_descriptor,
                                     InjectionDescriptor* injection, int injection_depth) {
+  // TS-20: depth cap -- see MAX_INJECTION_DEPTH. A cyclic query recursed
+  // arbitrarily deep here (executeHighlightQuery -> injection -> re-parse the
+  // whole buffer -> same match -> ...) -> stack overflow.
+  if (injection_depth >= MAX_INJECTION_DEPTH) {
+    return;
+  }
+
   // Avoid printing logs for injection parser.
   LogLevel tmp = getNotificationThreshold();
   setNotificationThreshold(LOG_CRITICAL);
@@ -135,7 +150,12 @@ void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id
       uint32_t size = 0;
       const char* result = ts_query_capture_name_for_id(query, query_match.captures[index].index, &size);
 
-      uint16_t priority = query_match.captures[index].index + injection_depth * 1000;
+      // TS-20: compute in uint32_t and clamp -- capture_index + depth*1000
+      // overflows uint16_t at depth >= 66 (66 000 > 65 535) -> attribute
+      // layering errors. The depth cap keeps this theoretical; the clamp makes
+      // the wrap impossible regardless.
+      uint32_t raw_priority = (uint32_t)injection_depth * 1000 + query_match.captures[index].index;
+      uint16_t priority = raw_priority > UINT16_MAX ? UINT16_MAX : (uint16_t)raw_priority;
       // If a capture.
       saveCaptureToHighlightDescriptor(theme_list, tmp, node, result, highlight_descriptor, priority);
     }
