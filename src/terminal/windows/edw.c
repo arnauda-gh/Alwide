@@ -325,7 +325,13 @@ void gui_repaintEDW(gui_EDW* context, FileContainer* fc, WindowHighlightDescript
   printEditor_printCursor(context, fc->cursor, fc->screen_x, fc->screen_y, highlight_descriptor, line_count,
                           column_count, LF_tab_size(fc->feature));
 #else
-  move_physical_cursor(context, cursor, screen_x, screen_y, line_count, column_count, tab_size);
+  // TM-10: the bare cursor/screen_x/screen_y/tab_size identifiers never
+  // existed in this scope — the branch was a dormant compile landmine, only
+  // unreachable because SIMULATED_CURSOR is defined unconditionally in
+  // constants.h. Use the FileContainer's fields (same values the simulated
+  // branch above passes) so undefining SIMULATED_CURSOR builds again.
+  move_physical_cursor(context, fc->cursor, fc->screen_x, fc->screen_y, line_count, column_count,
+                       LF_tab_size(fc->feature));
 #endif
 
   wnoutrefresh(context->lnw);
