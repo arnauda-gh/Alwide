@@ -370,7 +370,10 @@ Cursor insertCharArrayAtCursor(Cursor cursor, char* chs, LF_Tabulation* tab) {
 #ifdef LOGS
     // assert(checkFileIntegrity(root) == true);
 #endif
-    if (iscntrl(c)) {
+    // DM-15: iscntrl's argument must be representable as unsigned char (or
+    // EOF); a signed char is UB for every byte >= 0x80 of a non-ASCII
+    // paste/undo. Same pattern as io_manager.c:136.
+    if (iscntrl((unsigned char)c)) {
       if (c == '\n') {
 #ifdef LOGS
         // printf("Enter\r\n");
