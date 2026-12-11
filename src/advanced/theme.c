@@ -80,8 +80,15 @@ attr_t getAttrForTheme(HighlightTheme theme) {
       case '"':
         break;
       default:
-        fprintf(stderr, "Attribute %c is not supported.\n", theme.attr[i]);
-        exit(0);
+        // TS-09: the theme file is user-editable (loadNewParser's notify tells
+        // users so) — an unknown attribute char must never be fatal. The old
+        // exit(0) killed the editor instantly, looking like a clean exit while
+        // unsaved work in other buffers was lost. Warn naming the bad char and
+        // its group, then skip it: the attribute chars parsed before it stay
+        // applied and the remaining groups still load.
+        notifyUser(NULL, LOG_WARNING, "Unsupported theme attribute '%c' in group '%s'; skipping.",
+                   theme.attr[i], theme.group);
+        break;
     }
   }
 
