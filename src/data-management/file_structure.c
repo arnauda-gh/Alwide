@@ -2472,7 +2472,18 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
         buff_length++;
       }
       else {
-        for (int i = 0; i < utf8_size(cursor.line_id.line->ch[cursor.line_id.relative_column]); i++) {
+        int ch_length = utf8_size(cursor.line_id.line->ch[cursor.line_id.relative_column]);
+        // DM-04: the length bound above is checked PER CHARACTER, but one
+        // character emits up to 4 bytes here: entering this branch with
+        // buff_length == length-1 used to write up to 3 bytes past the
+        // callers' exact-size buffers (tree_query VLAs, tree_manager
+        // malloc(content_length+1)) whenever a node byte range ends
+        // mid-character. Never split a multibyte char: stop the whole read
+        // with the cursor left ON the character that did not fit.
+        if (buff_length + ch_length > length) {
+          goto read_done;
+        }
+        for (int i = 0; i < ch_length; i++) {
           dest[buff_length] = cursor.line_id.line->ch[cursor.line_id.relative_column].t[i];
           buff_length++;
         }
@@ -2482,6 +2493,7 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
       cursor.line_id.absolute_column++;
     }
   }
+read_done:
   *cursor_p = cursor;
   return buff_length;
 }
