@@ -177,7 +177,20 @@ void TS_highlightCurrentFile(TS_Data* highlight_data, WINDOW* ftw, int screen_x,
   begin.row = screen_y - 1;
   begin.column = screen_x - 1;
   TSPoint end;
-  end.row = screen_y + height - 2;
+  // TS-04: point ranges are HALF-OPEN [start, end) -- a capture is skipped
+  // when its start point >= end (vendored query.c:4585-4592). screen_y is the
+  // 1-based top visible line, so the visible rows are [screen_y-1,
+  // screen_y+height-2] in 0-based tree coordinates: the old end.row
+  // (screen_y + height - 2) stopped AT the last visible row instead of one
+  // past it, filtering every capture on that row whose start reached
+  // (end.row, screen_x + width). The range columns are SCREEN (character)
+  // columns while tree-sitter point columns are BYTE offsets, so a
+  // multi-byte-heavy last row pushed tokens past end.column -> unhighlighted.
+  // end.row = screen_y + height - 1 covers through the last visible row; with
+  // half-open rows, every covered node has start.row < end.row, so the
+  // lexicographic point compare short-circuits on the row and end.column
+  // (over-wide, char-based) can no longer filter a visible token.
+  end.row = screen_y + height - 1;
   end.column = screen_x + width;
   ts_query_cursor_set_point_range(qcursor, begin, end);
 
