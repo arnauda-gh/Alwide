@@ -329,7 +329,18 @@ Cursor deleteLineAtCursor(Cursor cursor) {
     cursor = removeLineInFileC(cursor);
   }
   else {
+    // DM-09: single-line branch (absolute_row == 1 && no element after -> the
+    // file has exactly one line, index 0). destroyFullLine empties the line's
+    // segments in place but does NOT touch the FileNode caches, so they go
+    // stale (checkByteCountIntegrity render-assert class + wrong LSP byte
+    // indices). The line itself stays, so its +1 newline slot is kept: subtract
+    // only the content bytes and zero the per-line cache, then re-derive the
+    // absolute byte offsets.
+    FileNode* file = cursor.file_id.file;
     destroyFullLine(cursor.line_id.line);
+    file->byte_count -= file->lines_byte_count[0];
+    file->lines_byte_count[0] = 0;
+    updateAbsoluteByteOffsets(file);
     cursor.line_id = moduloLineIdentifierR(getLineForFileIdentifier(cursor.file_id), 0);
   }
   return cursor;
