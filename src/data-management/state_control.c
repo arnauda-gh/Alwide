@@ -282,6 +282,19 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
     return false;
   }
 
+  // DM-12: stat() BEFORE the state file is opened/truncated. A failure here
+  // (source deleted/unreadable race, or a path that was never saved) used to
+  // persist an UNINITIALIZED st_mtime as the state file's integrity guard —
+  // weakening the persistent-undo restore gate (DM-05 class). Skipping the
+  // save is safe: the load path rejects a state file whose mtime does not
+  // match the source file's, and callers already handle a false return
+  // (notifyUser "Failed to save undo history state.").
+  struct stat attr;
+  if (stat(fileName, &attr) != 0) {
+    fprintf(stderr, "Impossible to save state control, couldn't stat %s.\r\n", fileName);
+    return false;
+  }
+
   int fd = open(fileStateControl, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
   if (fd < 0) {
     fprintf(stderr, "Impossible to save state control, couldn't open file %s.\r\n", fileStateControl);
@@ -295,8 +308,6 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
     return false;
   }
 
-  struct stat attr;
-  stat(fileName, &attr);
   fprintf(f, "%ld\n", (long)attr.st_mtime);
 
   History* current = root.next;
