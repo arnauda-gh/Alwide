@@ -75,6 +75,69 @@ reclassification notes, revised TS-06/TS-07, new TS-22, roadmap rows).
 TS-22 → TS-07 → TS-08 → TS-09 → LOWs (critical gate, ID order: TS-04, TS-10, TS-11, TS-12,
 TS-13, TS-14, TS-15, TS-16, TS-17, TS-18, TS-19, TS-20) — max 20 commits.
 
+**Progress:** TS-06 **DONE** `3733a59` — guard + notify via the existing graceful path (no
+new mechanism); discrimination 2/2 pre-fix FAIL → post-fix PASS; 61→**63/63**;
+`REVIEW-TS-06.md`; rider: `error_offset/error_type` zero-init (needed by the routed branch,
+no behavior change). · TS-02 **DONE** `5c3bb9d` — approach (a): stable `lang_id` + re-fetch
+via `getParserForLanguage` after the injection call (READ+WRITE UAF sites + nested case);
+(b) rejected (would touch every site for the same effect); discrimination: pre-fix ASAN UAF
+PROVEN → post-fix NO-CRASH; committed test pre-fix FAIL → post-fix PASS; 63→**64/64**;
+`REVIEW-TS-02.md` (incl. TS-01 handoff notes). · TS-01 **DONE** `0519bcc` — reset
+`ts_parser_set_included_ranges(parser, NULL, 0)` immediately after the injected parse,
+before the nested highlight call (no realloc-dangle; TS-02 re-fetch untouched); shared-parser
+cache kept per ruling; discrimination: pre-fix both gates FAIL (4 SGRs < 20 threshold; SIGABRT
+-6 EOF-overrun) → post-fix PASS; 64→**66/66**; 0 assert-statement changes (Rev. 4);
+`REVIEW-TS-01.md` (incl. 3 notes for the TS-21 agent). · TS-21 **DONE** `3de9bf6` — valueless
+`#set!` → `cJSON_CreateTrue()` predicate result (tree_query.c:179, Done-step lookahead);
+dropped tagged-template + `#offset!` patterns from highlights-javascript.scm (−22; audit:
+zero leftovers over 21 bundled queries); discrimination: pre-fix gate (i) `#set!` match not
+applied + gate (ii) `Unsupported predicates` spam != [] → post-fix both PASS; 66→**68/68**;
+`REVIEW-TS-21.md` (flags `#lua-match?` highlights-query.scm:57,64,67 = second spam source,
+folded into the next agent's batch). · TS-22 **DONE** (clustered agent, 2 commits): `ae4a2b6` go `@function.builtin`
+capture registered (query loads; t08 re-check: go consumes full 28-block 216-243,
+theme-fg 0→7) + `5f6734c` `#lua-match?`→`#match?` converted (option (a); 3
+directives now @keyword, zero spam; a conversion typo was caught by the gate);
+68→**70/70**; `REVIEW-TS-22.md` (theme-cluster notes: missing function.builtin
+group, capture-priority quirk, slot formula). · TS-07/08/09 theme cluster **DONE** (3 commits; agent survived two server
+restarts — commits/fixlog were already on the tree, orchestrator verified +
+re-ran suite): `399923a` TS-07 default-pair init on <256-color paths (cursor-cell
+gate, ×2 runs) · `d108883` TS-08 RGB dedupe (`theme_rgb_cache`; color_index stops
+growing at 48; mk/md tabs resurrected; TS-02 pin 54→26 update approved+documented)
+· `a0b6ebd` TS-09 warn+skip replaces `exit(0)` on bad theme attr; discrimination
+pre-fix FAIL → post-fix PASS per item; 70→**73/73**; `REVIEW-THEME.md` (5 notes
+for the LOWs agent: TS-09 warn spam per render pass, cache bloat, hover-pair
+bounds SUSPECT, stdlib.h remnant, missing function.builtin group).
+· LOWs cluster (2 sequential agents, critical-review gate — verdict per item,
+refusal with rationale allowed): **L1 DONE** (6 commits, 73→**79/79**;
+orchestrator-verified + suite re-run): `81a7b42` TS-04 viewport row range ·
+`24480b6` TS-11 regcomp guard + POSIX digit classes (glibc `\d`-in-class wrong
+semantics proven live) · `a17640f` TS-19 lang_id NUL-termination (e2e-masked →
+C-probe discriminator `make test_ts19`) · `724f4fd` TS-12 heap predicate buffers
+(12 MB stack overflow reproduced pre-fix) · `3adf080` TS-20 depth cap 8 +
+priority clamp (cyclic-query overflow reproduced) · `06ca9d4` TS-04 test
+decoupling. **TS-13 REFUSED** (NULL-tree unreachable via ordinary input;
+fault-injection gate unsatisfiable — SUSPECT provision invoked; rationale in
+`REVIEW-LOW-TS.md`). · **L2 DONE** (6 commits, 79→**84/84**; orchestrator-verified + suite re-run):
+`1eb21bc` TS-10 theme fscanf bounded (`%255s`/`%9s`) + malformed-line warning ·
+`334501b` TS-14 ACTION_NONE guard + zero-init descriptor (C-probe discriminator;
+ordinary-input reachability documented) · `95e60fd` TS-15 search buffers sized by
+actual Σ sizeChar_U8 (**O(n²) scan + byte-wise case-folding REFUSED** —
+architectural/semantics-changing, rationale in `REVIEW-LOW-MISC.md`) · `8e19c81`
+TS-16 half-open comment-toggle end + unsigned-char isspace · `62e7cb2` TS-17
+auto-pair combined buffer sized to pair fields (sizing chosen over rejection so
+valid configs never refused) · `90373cc` TS-18 geometric descriptor capacity
+(catalog's "seed from history" documented provably redundant). Assert hygiene:
+the only hits are the `descriptors != NULL` asserts consolidated into `whd_grow`
+(fail-fast preserved, Rev. 4 ✓). 3 C-probes (`make test_ts14/15/18`) + 3 e2e.
+
+## Batch D — `fix/tree-sitter` — COMPLETE 🎉
+
+**21 commits** (9 main: TS-06/02/01/21/22 + lua-match follow-up + TS-07/08/09 ·
+L1: 5 LOW fixes + 1 test-decoupling · L2: 6 LOW fixes). LOW verdicts: **11 fixed
+(TS-15 partial), 1 refused (TS-13** — NULL-tree unreachable via ordinary input,
+gate unsatisfiable, SUSPECT provision invoked**)**. Suite **84/84**, ASAN-clean,
+build zero warnings. Batches C/E/F await user direction.
+
 ## Batch B — `fix/save-flow` — COMPLETE 🎉 (history)
 
 - **Branch:** `fix/save-flow` · created 2026-12-09 from dev `645fbcf` (batch-A docs commit;

@@ -39,6 +39,17 @@ batch end). **Batch D (`fix/tree-sitter`) launches from `deep-bug-analysis`.** W
 notes: active checkout is now `/home/arno/dev/Alwide`; `deep-bug-analysis` is pushed to
 origin; `dev` was reset by user decision to pristine `5015f4c` (all pipeline work lives on
 `deep-bug-analysis`). Batches C/E/F still queued after D.
+**Batch D COMPLETE (2026-12-11):** `fix/tree-sitter` (off `deep-bug-analysis`@`2b08729`) —
+**21 commits**, suite 15→**84/84**, ASAN-clean, build zero warnings, Rev. 4 honored (zero
+debug-assert removals; TS-18 consolidated two duplicate asserts into `whd_grow`, fail-fast
+preserved). Main fixes: TS-06/TS-02/TS-01/TS-21/TS-22 (+`#lua-match?` follow-up)/TS-07/TS-08/
+TS-09. LOW critical-review gate verdicts (12 items): **10 FIXED** (TS-04/10/11/12/14/16/17/18/
+19/20) · **TS-15 PARTIAL** (buffer-sizing fixed; O(n²) scan + byte-wise case-folding REFUSED —
+architectural) · **TS-13 REFUSED** (NULL-tree unreachable via ordinary input; gate
+unsatisfiable). Fixlogs: `REVIEW-TS-{01,02,06,21,22}.md`, `REVIEW-THEME.md`,
+`REVIEW-LOW-{TS,MISC}.md` (untracked by design). Server restarts killed agent sessions 4×
+during the batch — tree state always survived; resumed via sessionID. **Batches C/E/F await
+user direction** (CO-11a atomic settings writes pending for F, targeting the R6 settings path).
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
 WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
 whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant
