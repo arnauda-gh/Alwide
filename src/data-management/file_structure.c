@@ -2292,7 +2292,11 @@ unsigned int getIndexForCursor(Cursor cursor) {
 
 Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   Cursor cursor_at_index;
-  int abs_row = 0;
+  // DM-08: rows are 1-based everywhere (getLineForFileIdentifier resolves
+  // lines + relative_row - 1; tryToReachAbsPosition clamps row <= 0 to 1).
+  // Start at 1 and add 1 to the 0-based line offset below, so the returned
+  // cursor respects the convention instead of indexing one slot too low.
+  int abs_row = 1;
   int abs_column = 0;
 
   FileNode* file_node = cursor.file_id.file;
@@ -2302,7 +2306,9 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   }
 
   // Jump file nodes using absolute_byte_offset
-  while (file_node->next != NULL && file_node->next->absolute_byte_offset < index) {
+  // DM-08: '<=' — an index exactly at a node's absolute_byte_offset IS that
+  // node's first byte, so the jump must fire on equality too.
+  while (file_node->next != NULL && file_node->next->absolute_byte_offset <= index) {
     abs_row += file_node->element_number;
     file_node = file_node->next;
   }
@@ -2310,7 +2316,10 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   int current_index = file_node->absolute_byte_offset;
 
   int i = 0;
-  while (current_index + file_node->lines_byte_count[i] + 1 < index) {
+  // DM-08: '<=' — each line owns lines_byte_count[i] + 1 index slots (content
+  // + its newline), matching getIndexForCursor; an index exactly at a line
+  // boundary belongs to the NEXT line, so equality must advance too.
+  while (current_index + file_node->lines_byte_count[i] + 1 <= index) {
     current_index += file_node->lines_byte_count[i] + 1;
     i++;
     assert(i < file_node->element_number);
@@ -2346,7 +2355,7 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
 
   cursor_at_index.file_id.absolute_row = abs_row;
   cursor_at_index.file_id.file = file_node;
-  cursor_at_index.file_id.relative_row = i;
+  cursor_at_index.file_id.relative_row = i + 1; // DM-08: 1-based (see above)
 
   cursor_at_index.line_id.absolute_column = abs_column;
   cursor_at_index.line_id.line = line_node;
