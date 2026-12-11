@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../../environnement/constants.h"
@@ -300,20 +301,33 @@ String getCaptureString(TSQuery* query, uint32_t index) {
   return str;
 }
 
+// TS-12: heap-allocate -- content_length is the CAPTURED NODE's byte span and
+// is unbounded (a multi-MB literal/identifier in view made a multi-MB stack
+// VLA per predicate evaluation -> stack overflow). OOM -> the predicate fails
+// gracefully (same skip semantics as the other guards). Mirrors
+// getNodeContent (tree_manager.c), which already heap-allocates.
 bool isStringEqualToNodeContent(Cursor* tmp, String str, TSNode node) {
   uint32_t content_length = ts_node_end_byte(node) - ts_node_start_byte(node);
-  char content[content_length + 1];
+  char* content = malloc(content_length + 1);
+  if (content == NULL) {
+    return false;
+  }
   content[content_length] = '\0';
 
   TSPoint start_point = ts_node_start_point(node);
   readNBytesAtPosition(tmp, start_point.row, start_point.column, content, content_length);
 
-  return str.length == content_length && strncmp(content, str.content, content_length) == 0;
+  bool equal = str.length == content_length && strncmp(content, str.content, content_length) == 0;
+  free(content);
+  return equal;
 }
 
 bool isRegexMatchingToNodeContent(Cursor* tmp, regex_t regex, TSNode node) {
   uint32_t content_length = ts_node_end_byte(node) - ts_node_start_byte(node);
-  char content[content_length + 1];
+  char* content = malloc(content_length + 1);
+  if (content == NULL) {
+    return false;
+  }
   content[content_length] = '\0';
 
   TSPoint start_point = ts_node_start_point(node);
@@ -321,6 +335,7 @@ bool isRegexMatchingToNodeContent(Cursor* tmp, regex_t regex, TSNode node) {
 
   regmatch_t reg_matchs[1];
   int match_result = regexec(&regex, content, 1, reg_matchs, 0);
+  free(content);
 
   return match_result == 0;
 }
