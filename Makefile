@@ -241,9 +241,12 @@ test_ts15: tests/c/test_ts15_search_buffer.c $(OBJECTS) $(RUST_MODULES)
 test_ts18: tests/c/test_ts18_highlight_capacity.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
+test_dm03: tests/c/test_dm03_paste_undo.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
+
 # Build and run every C-probe discriminator (fail-fast).
-test-c: test_ts14 test_ts15 test_ts18 test_ts19
-	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19
+test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03
+	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03
 
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
@@ -255,7 +258,7 @@ lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
 clean:
-	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 *.o
+	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 test_dm03 *.o
 
 clean_all: clean
 	find . -type d -name "target" -exec rm -rf {} +
@@ -283,4 +286,4 @@ install-config:
 	mkdir -p $(HOME)/.config/alwide
 	cp -rv assets/* $(HOME)/.config/alwide
 
-.PHONY: all release clean clean_all install install-bin install-data install-config test test-c test_ts14 test_ts15 test_ts18 test_ts19
+.PHONY: all release clean clean_all install install-bin install-data install-config test test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03

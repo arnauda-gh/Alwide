@@ -814,15 +814,18 @@ bool tb_handleKey(TextBuffer* tb, int key, PayloadStateChange* state_change) {
 
     case K_SPECIAL(K_MOD_CTRL, 'v'):
       deleteSelectionWithState(&tb->history_frame, &tb->cursor, &tb->select_cursor, state_change);
-      tmp_desc = cursor_to_desc(tb->cursor);
       {
         char paste_buf[4096];
         int len = getClipboardText(paste_buf, sizeof(paste_buf));
         if (len > 0) {
+          // DM-03: insertCharArrayAtCursorWithState already records the INSERT
+          // action (saveAction + globalOnStateChange). A second saveAction here
+          // duplicated it in the history; undo() coalesces same-timestamp
+          // actions (< 300 ms) into ONE Ctrl+Z applying BOTH reversals, which
+          // deleted the pasted range twice and ate original text after the
+          // paste point. One action per paste, like the editor paste path.
           tb->cursor = insertCharArrayAtCursorWithState(&tb->history_frame, tb->cursor, paste_buf, state_change,
                                                         &tb->feature->tabulation);
-          saveAction(&tb->history_frame, createInsertAction(tb->cursor, tmp_desc), NULL, &tb->cursor,
-                     (void*)state_change);
         }
       }
       setDesiredColumn(tb->cursor, &tb->desired_column);
