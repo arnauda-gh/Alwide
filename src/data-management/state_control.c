@@ -100,6 +100,30 @@ void saveAction(History** history_p, Action action,
   }
 }
 
+/*
+ * DM-05: moduloLineIdentifierR TRUSTS its column — an out-of-range column
+ * walks off the line chain (assert(line->next != NULL) aborts debug/ASAN,
+ * release derefs NULL). Restored undo descriptors come from a state file
+ * that authenticates only by filename hash + mtime, so a tampered column
+ * can reach it. Clamp every replayed position into the LIVE line's bounds
+ * first: for a legitimate history this is a no-op (each action's descriptor
+ * is valid on the buffer state its undo operates on — an insert's range
+ * exists in the post-insert buffer, a delete's start column survives the
+ * deletion), while a tampered descriptor misapplies a bounded edit instead
+ * of crashing. Rows are already clamped by tryToReachAbsRow.
+ */
+static LineIdentifier clampedLineIdentifierFor(FileIdentifier file_id, int column) {
+  LineNode* line = getLineForFileIdentifier(file_id);
+  if (column < 0) {
+    column = 0;
+  }
+  int length = sizeLineNode(line);
+  if (column > length) {
+    column = length;
+  }
+  return moduloLineIdentifierR(line, column);
+}
+
 Cursor doReverseAction(Action* action_p, Cursor cursor,
                        void (*onEachStateChange)(Action action, Cursor* cursor, void* payload), void* payload,
                        LF_Tabulation* tabulation) {
@@ -110,7 +134,7 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
   switch (type) {
     case DELETE_ONE:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), action.cur.column);
+      tmp.line_id = clampedLineIdentifierFor(tmp.file_id, action.cur.column);
       if (action.unique_ch == '\n') {
         cursor = insertNewLineInLineC(tmp);
         destroyAction(action);
@@ -129,7 +153,7 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
       return cursor;
     case DELETE:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), action.cur.column);
+      tmp.line_id = clampedLineIdentifierFor(tmp.file_id, action.cur.column);
       cursor = insertCharArrayAtCursor(tmp, action.ch, tabulation);
       destroyAction(action);
       *action_p = createInsertAction(cursor, cursor_to_desc(tmp));
@@ -139,9 +163,9 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
       return cursor;
     case INSERT:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), action.cur.column);
+      tmp.line_id = clampedLineIdentifierFor(tmp.file_id, action.cur.column);
       tmp_end.file_id = tryToReachAbsRow(cursor.file_id, action.cur_end.row);
-      tmp_end.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp_end.file_id), action.cur_end.column);
+      tmp_end.line_id = clampedLineIdentifierFor(tmp_end.file_id, action.cur_end.column);
 
       destroyAction(action);
       *action_p = createDeleteAction(tmp, cursor_to_desc(tmp_end));
@@ -341,6 +365,34 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
   return true;
 }
 
+/*
+ * DM-05: the loader validates payload LENGTHS but not descriptor VALUES.
+ * Row < 1 / column < 0 are unambiguously invalid — every legitimate producer
+ * emits absolute_row >= 1 / absolute_column >= 0 (disabled cursors are
+ * rejected as ACTION_NONE before recording) — so drop the WHOLE history on
+ * them (the corrupt: path). Full bounds validation against the live buffer
+ * at load is deliberately NOT done: earlier actions' positions legitimately
+ * refer to buffer states that later actions shifted (e.g. insert at col 4,
+ * then delete the text, save, reopen — the insert's cur_end col 4 exceeds
+ * the final empty line's length, yet undoing it after the delete-undo is
+ * still valid). Buffer-relative out-of-range values are handled at replay
+ * time by clampedLineIdentifierFor() instead.
+ */
+static bool action_descriptors_sane(const Action* action) {
+  switch (action->action) {
+    case DELETE:
+    case DELETE_ONE:
+      return action->cur.row >= 1 && action->cur.column >= 0;
+    case INSERT:
+      return action->cur.row >= 1 && action->cur.column >= 0 && action->cur_end.row >= 1 &&
+             action->cur_end.column >= 0;
+    case ACTION_NONE:
+      return true;
+    default:
+      return false;
+  }
+}
+
 void loadCurrentStateControl(History* root, History** current_state, IO_FileID io_file) {
   *current_state = root;
   initHistory(root);
@@ -451,6 +503,13 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
         break;
       default:
         goto corrupt;
+    }
+
+    // DM-05: reject unambiguously-invalid descriptors at load; any one of
+    // them drops the whole restored history (corrupt: path).
+    if (!action_descriptors_sane(&action)) {
+      destroyAction(action); // release any payload parsed but not yet linked
+      goto corrupt;
     }
 
     // Do not add a onEachStateChange function, here change must not be flagged ! Loading history.
