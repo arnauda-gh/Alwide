@@ -57,18 +57,26 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
 
   int start_row = start.file_id.absolute_row;
   int end_row = end.file_id.absolute_row;
+  // TS-16: half-open end — a selection ENDING at column 0 of line N selects
+  // nothing on line N, so the toggle must not touch it. The row loops below
+  // used to run to end_row unconditionally, commenting/uncommenting line N
+  // entirely (e.g. selecting (1,0)->(3,0) hit all three lines).
+  int toggle_end_row = end_row;
+  if (end.line_id.absolute_column == 0 && end_row > start_row) {
+    toggle_end_row = end_row - 1;
+  }
   const char* prefix = fc->feature->comments.line;
   int prefix_len = strlen(prefix);
 
   // 1. Determine if we should comment or uncomment
   bool all_commented = true;
-  for (int r = start_row; r <= end_row; r++) {
+  for (int r = start_row; r <= toggle_end_row; r++) {
     Cursor it = tryToReachAbsPosition(original_cursor, r, 0);
     LineNode* line = getLineForFileIdentifier(it.file_id);
 
     bool empty = true;
     for (int i = 0; i < line->element_number; i++) {
-      if (!isspace(line->ch[i].t[0])) {
+      if (!isspace((unsigned char)line->ch[i].t[0])) {
         empty = false;
         break;
       }
@@ -86,7 +94,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
   int select_col = cursor_is_disabled(original_select) ? -1 : original_select.line_id.absolute_column;
 
   // 2. Apply change using high-level functions
-  for (int r = start_row; r <= end_row; r++) {
+  for (int r = start_row; r <= toggle_end_row; r++) {
     Cursor it = tryToReachAbsPosition(original_cursor, r, 0);
     LineNode* line = getLineForFileIdentifier(it.file_id);
 
@@ -125,7 +133,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
       // Don't comment purely empty lines unless it's the only line
       bool empty = true;
       for (int i = 0; i < line->element_number; i++) {
-        if (!isspace(line->ch[i].t[0])) {
+        if (!isspace((unsigned char)line->ch[i].t[0])) {
           empty = false;
           break;
         }
