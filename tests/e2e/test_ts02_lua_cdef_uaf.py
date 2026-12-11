@@ -32,6 +32,11 @@ DISCRIMINATION: pre-fix the editor ASAN-aborts during the first highlight
   works. NOTE: ncurses interleaves escape sequences between cells, so text
   assertions run on an ANSI-stripped copy of the PTY stream; color
   assertions match the SGR run emitted right before each token.
+
+  Post-TS-08 update: the C @keyword slot assertion changed 38;5;54 ->
+  38;5;26 — the TS-08 RGB-dedupe cache makes the injected C parser reuse
+  the Lua parser's theme slots instead of burning a fresh second block
+  (documented inline at the assertion).
 """
 
 import os
@@ -172,18 +177,25 @@ class TestTs02LuaCdefUaf(unittest.TestCase):
 
             # (iv) The highlight pipeline is alive on BOTH sides of the fix:
             #  - `int` is a C keyword inside the cdef string. assets/theme
-            #    maps @keyword (882,349,1000) -> 256-color 54 and @string
-            #    (349,964,552) -> 28, so `int` MUST come out in 54: a broken
-            #    injection would leave it in the enclosing Lua string color
-            #    (28). This pins that the injected C parser's query ran and
-            #    colored the injection content.
+            #    maps @keyword (882,349,1000), so `int` MUST come out in the
+            #    @keyword color: a broken injection would leave it in the
+            #    enclosing Lua string color (28). This pins that the injected
+            #    C parser's query ran and colored the injection content.
+            #    TS-08 slot note: this assertion pinned 38;5;54 before TS-08
+            #    (the C parser loaded SECOND, burning a fresh block: 48+2*3).
+            #    With the TS-08 RGB->color dedupe cache (highlight.c), later
+            #    parser loads REUSE the first parser's numbers, so the injected
+            #    C parser's @keyword renders in the Lua session's slot 26
+            #    (20+2*3, single-parser formula). The injection-vs-string
+            #    discrimination is unchanged (keyword 26 != string 28).
             #  - `FOO_BAR` is captured through the #match? predicate -- the
             #    exact predicate path whose stale regex_map read caused the
             #    UAF -- and still comes out colorized.
             self.assertIsNotNone(
-                re.search(rb"\x1b\[38;5;54m" + CSI_RUN + b"int", out),
+                re.search(rb"\x1b\[38;5;26m" + CSI_RUN + b"int", out),
                 "`int` (C keyword inside the cdef injection) was not rendered "
-                "in the C @keyword color (palette 54) -- injection highlighting "
+                "in the @keyword color (palette 26, reused from the Lua "
+                "parser's slot since TS-08) -- injection highlighting "
                 "broken or missing?",
             )
             self.assertIsNotNone(

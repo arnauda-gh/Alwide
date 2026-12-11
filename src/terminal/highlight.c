@@ -413,32 +413,104 @@ TextPartHighlightDescriptor* whd_tphd_forCursorWithOffsetIndex(WindowHighlightDe
 ////// ---------------- COLOR FUNCTIONS ---------------
 
 
+// TS-08: RGB -> allocated 256-color-number cache. Every language parser
+// loads the SAME theme file (<load_path>/theme), so without this cache each
+// parser load re-initializes the same RGBs at fresh indices (14 groups x 2
+// fg/hover = 28 indices per language; color_index starts at 20, main.c:23).
+// After 8 languages color_index = 244, the 9th block crosses the 255
+// boundary and every subsequently opened language renders with ZERO theme
+// colors (probe-verified: analysis/repro/batchd/t08_exhaustion.py -- mk/md
+// dead at tabs 10/11). With the cache, later loads reuse the first parser's
+// numbers and color_index stops growing.
+#define THEME_RGB_CACHE_SIZE 512
+
+typedef struct {
+  short r, g, b;
+  int color_number;
+} ThemeRgbCacheEntry;
+
+static ThemeRgbCacheEntry theme_rgb_cache[THEME_RGB_CACHE_SIZE];
+static int theme_rgb_cache_size = 0;
+
+// Look up a color number already allocated for this RGB by a PREVIOUS theme
+// load. Only the first `reusable` entries (the ones existing when this load
+// started) are visible, so a single load keeps its sequential slot layout
+// (fg = base+2i, hover = base+2i+1 -- pinned by the TS-21/TS-22 e2e tests).
+static int findThemeColorCached(const Color* color, int reusable) {
+  int limit = reusable < theme_rgb_cache_size ? reusable : theme_rgb_cache_size;
+  for (int i = 0; i < limit; i++) {
+    if (theme_rgb_cache[i].r == color->r && theme_rgb_cache[i].g == color->g && theme_rgb_cache[i].b == color->b) {
+      return theme_rgb_cache[i].color_number;
+    }
+  }
+  return -1;
+}
+
+// Acquire the color number for one theme RGB:
+//  - reuse a previous load's number when this RGB was already initialized
+//    (TS-08 dedupe: the same theme comes back on every parser load);
+//  - otherwise initialize a fresh index when it fits the terminal's color
+//    table (TS-08 bound: never init_color at index >= COLORS) and register
+//    it for later loads;
+//  - otherwise (table full) fall back to DEFAULT_COLOR_PAIR (fixed palette)
+//    for this group instead of initializing out of range.
+static int acquireThemeColor(const Color* color, int reusable, int* color_index) {
+  int cached = findThemeColorCached(color, reusable);
+  if (cached >= 0) {
+    return cached;
+  }
+  if (*color_index >= COLORS) {
+    return DEFAULT_COLOR_PAIR;
+  }
+  int number = (*color_index)++;
+  init_extended_color(number, color->r, color->g, color->b);
+  if (theme_rgb_cache_size < THEME_RGB_CACHE_SIZE) {
+    theme_rgb_cache[theme_rgb_cache_size].r = color->r;
+    theme_rgb_cache[theme_rgb_cache_size].g = color->g;
+    theme_rgb_cache[theme_rgb_cache_size].b = color->b;
+    theme_rgb_cache[theme_rgb_cache_size].color_number = number;
+    theme_rgb_cache_size++;
+  }
+  return number;
+}
+
 void initColorsForTheme(HighlightThemeList theme_list, int* color_index, int* color_pair) {
 #if AL_HAS_EXTENDED_NCURSES_COLORS
-  if (COLORS >= 256) {
-    // Setup color theme.
+  // TS-08: can_change_color() guard (contrast term_handler.c:66-75, which has
+  // the same guard for the UI colors): on a terminal advertising 256 colors
+  // but WITHOUT the `oc` capability, every init_color fails and all theme
+  // pairs would reference undefined colors -> no syntax colors at all. Fall
+  // back to the fixed palette (DEFAULT_COLOR_PAIR for every group; pair 1 is
+  // registered on this path at term_handler.c:77) instead of attempting.
+  if (COLORS >= 256 && can_change_color()) {
+    // Entries from previous loads are reusable; entries this load appends are
+    // not (keeps the sequential single-load color layout: fg = base+2i,
+    // hover = base+2i+1, so the TS-21/TS-22 single-parser pins 26/42/24 hold).
+    int reusable = theme_rgb_cache_size;
+    // Setup color theme. NOTE: color_n/color_hover_n hold PAIR numbers (the
+    // wattr_set argument, edw.c:177); the pair binds to the (possibly reused)
+    // COLOR number returned by acquireThemeColor.
     for (int i = 0; i < theme_list.size; i++) {
-      init_extended_color((*color_index)++, theme_list.groups[i].color.r, theme_list.groups[i].color.g,
-                          theme_list.groups[i].color.b);
-      init_extended_pair(*color_pair, *color_index - 1, BG_COLOR_DEFAULT);
+      int fg_color = acquireThemeColor(&theme_list.groups[i].color, reusable, color_index);
+      init_extended_pair(*color_pair, fg_color, BG_COLOR_DEFAULT);
       theme_list.groups[i].color_n = *color_pair;
 
-      init_extended_color((*color_index)++, theme_list.groups[i].color_hover.r, theme_list.groups[i].color_hover.g,
-                          theme_list.groups[i].color_hover.b);
-      init_extended_pair(*color_pair + 1000, *color_index - 1, BG_COLOR_HOVER);
+      int hover_color = acquireThemeColor(&theme_list.groups[i].color_hover, reusable, color_index);
+      init_extended_pair(*color_pair + 1000, hover_color, BG_COLOR_HOVER);
       theme_list.groups[i].color_hover_n = *color_pair + 1000;
       (*color_pair)++;
     }
   }
   else {
-    // TS-07: on a <256-color terminal no theme pair is ever registered here,
-    // and getThemeFromFile never writes color_n/color_hover_n either (its
-    // fscanf loop only fills r/g/b/attr). Leaving them uninitialized means
-    // every downstream wattr_set references stack garbage and fails, so
-    // tokens render with zero theme colors and even their glyph attributes
-    // are dropped. Initialize both to DEFAULT_COLOR_PAIR — pair 1 is
-    // registered by term_handler on BOTH color paths — so highlighting falls
-    // back to the default pair instead.
+    // TS-07/TS-08 fallback (COLORS < 256, terminal cannot change colors, or
+    // a build without extended color support): no theme pair is ever
+    // registered here, and getThemeFromFile never writes color_n/
+    // color_hover_n either (its fscanf loop only fills r/g/b/attr). Leaving
+    // them uninitialized means every downstream wattr_set references stack
+    // garbage and fails, so tokens render with zero theme colors and even
+    // their glyph attributes are dropped. Initialize both to
+    // DEFAULT_COLOR_PAIR -- pair 1 is registered by term_handler on BOTH
+    // color paths -- so highlighting falls back to the default pair.
     for (int i = 0; i < theme_list.size; i++) {
       theme_list.groups[i].color_n = DEFAULT_COLOR_PAIR;
       theme_list.groups[i].color_hover_n = DEFAULT_COLOR_PAIR;
