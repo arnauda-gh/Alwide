@@ -277,9 +277,12 @@ test_dm10: tests/c/test_dm10_delete_file_part.c $(OBJECTS) $(RUST_MODULES)
 test_dm15: tests/c/test_dm15_iscntrl_cast.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
+test_tm09: tests/c/test_tm09_count_string_frame.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
+
 # Build and run every C-probe discriminator (fail-fast).
-test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17
-	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03 && $(BUILD_DIR)/test_dm04 && $(BUILD_DIR)/test_dm06 && $(BUILD_DIR)/test_dm07 && $(BUILD_DIR)/test_dm08 && $(BUILD_DIR)/test_dm09 && $(BUILD_DIR)/test_dm10 && $(BUILD_DIR)/test_dm11 && $(BUILD_DIR)/test_dm12 && $(BUILD_DIR)/test_dm14 && $(BUILD_DIR)/test_dm15 && $(BUILD_DIR)/test_dm17
+test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09
+	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03 && $(BUILD_DIR)/test_dm04 && $(BUILD_DIR)/test_dm06 && $(BUILD_DIR)/test_dm07 && $(BUILD_DIR)/test_dm08 && $(BUILD_DIR)/test_dm09 && $(BUILD_DIR)/test_dm10 && $(BUILD_DIR)/test_dm11 && $(BUILD_DIR)/test_dm12 && $(BUILD_DIR)/test_dm14 && $(BUILD_DIR)/test_dm15 && $(BUILD_DIR)/test_dm17 && $(BUILD_DIR)/test_tm09
 
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
@@ -291,7 +294,7 @@ lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
 clean:
-	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 *.o
+	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 *.o
 
 clean_all: clean
 	find . -type d -name "target" -exec rm -rf {} +
@@ -319,4 +322,4 @@ install-config:
 	mkdir -p $(HOME)/.config/alwide
 	cp -rv assets/* $(HOME)/.config/alwide
 
-.PHONY: all release clean clean_all install install-bin install-data install-config test test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17
+.PHONY: all release clean clean_all install install-bin install-data install-config test test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09

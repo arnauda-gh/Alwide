@@ -30,15 +30,22 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
       Char_U8 tmp_ch =
         readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
       current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
-      (*current_column)++;
-      if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
+      // TM-09: track display CELLS (charPrintSize), not characters, and reset
+      // the column on SOFT WRAP too — otherwise *current_column holds the total
+      // char count since the last newline instead of the last-row column, and
+      // consumers using it as an X offset (signature-help highlight/suffix in
+      // pow.c) print at a stuck/wrong cursor.
+      const int cells = charPrintSize(tmp_ch, tab_size);
+      if (current_line_length + cells > line_length) {
         if (current_line_length > max_line) {
           max_line = current_line_length;
         }
         current_line_length = 0;
         (*current_row)++;
+        *current_column = 0;
       }
-      current_line_length += charPrintSize(tmp_ch, tab_size);
+      current_line_length += cells;
+      *current_column += cells;
     }
     current_ch_index++;
   }

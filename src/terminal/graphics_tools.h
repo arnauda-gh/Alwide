@@ -8,6 +8,12 @@
 /**
  * Calculates the number of rows and columns a string will occupy on screen.
  * Handles UTF-8 characters and tab expansion.
+ *
+ * TM-09: *current_column is the display-CELL column of the LAST row of the
+ * string (reset on '\n' AND on soft wrap), not a total char count. Cells are
+ * counted via charPrintSize (wide chars = 2, tabs = tab_size), so the value
+ * is directly usable as an ncurses X offset. *screen_max_width is overwritten
+ * with the widest row (in cells) when non-NULL.
  */
 void countStringFrame(char* ch, int length, int* current_row, int* current_column, int* screen_max_width, int tab_size);
 
