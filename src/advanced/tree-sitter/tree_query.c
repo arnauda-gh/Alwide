@@ -231,6 +231,14 @@ bool extractInjectionDataFromCapture(Cursor* cursor, TSQuery* query, TSQueryMatc
   injection_init(injection);
   if (override_lang_id != NULL) {
     strncpy(injection->lang_id, override_lang_id, LANG_ID_LENGTH - 1);
+    // TS-19: strncpy does NOT NUL-terminate when the source is >=
+    // LANG_ID_LENGTH-1 chars, and injection_init only zeroed lang_id[0] --
+    // the unterminated buffer is then consumed as a C string by
+    // getParserForLanguage/loadNewParser (snprintf "%s") and the
+    // getTSLanguageFromString strcmp chain = OOB read. Terminate explicitly:
+    // an over-long language name can never resolve anyway, so truncating to
+    // 99 chars routes it through the unknown-language notify path.
+    injection->lang_id[LANG_ID_LENGTH - 1] = '\0';
   }
 
   for (int i = 0; i < qmatch->capture_count; i++) {
