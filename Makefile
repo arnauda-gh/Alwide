@@ -233,6 +233,10 @@ test_ts19: src/test_ts19_lang_id.c $(OBJECTS) $(RUST_MODULES)
 test_ts14: src/test_ts14_action_none.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
+# TS-15 discriminator (unit-level; see src/test_ts15_search_buffer.c header note).
+test_ts15: src/test_ts15_search_buffer.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
+
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
@@ -243,7 +247,7 @@ lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
 clean:
-	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 *.o
+	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 *.o
 
 clean_all: clean
 	find . -type d -name "target" -exec rm -rf {} +
