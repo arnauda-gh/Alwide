@@ -55,10 +55,25 @@ void openNewFile(char* file_path, FileContainer** files, int* file_count, int* c
 
   // Reallocate files to handle one more file.
   (*file_count)++;
-  *files = realloc(*files, *file_count * sizeof(FileContainer));
+  // DM-13: check the realloc — on failure it leaves the OLD block untouched:
+  // roll back the count and abort the open gracefully instead of doing NULL
+  // arithmetic at the setup call below.
+  FileContainer* new_files = realloc(*files, *file_count * sizeof(FileContainer));
+  if (new_files == NULL) {
+    (*file_count)--;
+    fprintf(stderr, "Impossible to open file, out of memory.\r\n");
+    return;
+  }
+  *files = new_files;
 
   // Setup new file container with clicked file
-  setupFileContainer(file_path, *files + *file_count - 1);
+  if (!setupFileContainer(file_path, *files + *file_count - 1)) {
+    // DM-13: OOM inside container setup — the slot was never fully
+    // initialized; roll back the count and abort the open.
+    (*file_count)--;
+    fprintf(stderr, "Impossible to open file, out of memory.\r\n");
+    return;
+  }
 
   if ((*files)[*file_count - 1].lsp_datas.is_enable) {
     char* dump = dumpSelection(tryToReachAbsPosition((*files)[*file_count - 1].cursor, 1, 0),
@@ -88,7 +103,12 @@ void closeFile(FileContainer** files, int* file_count, int* current_file, bool* 
   (*file_count)--;
 
   // realloc files to avoid excess of mem.
-  *files = realloc(*files, *file_count * sizeof(FileContainer));
+  // DM-13: on OOM keep the old (larger) block — realloc leaves it valid on
+  // failure; capacity > count is harmless.
+  FileContainer* shrunk = realloc(*files, *file_count * sizeof(FileContainer));
+  if (shrunk != NULL) {
+    *files = shrunk;
+  }
   *refresh_local_vars = true;
 }
 
@@ -99,13 +119,21 @@ Cursor createRoot(IO_FileID file, LF_Tabulation* tab) {
   return initNewWrittableFile();
 }
 
-void setupFileContainer(char* path, FileContainer* container) {
+bool setupFileContainer(char* path, FileContainer* container) {
   setupFile(path, &container->io_file);
   container->screen_x = 1;
   container->screen_y = 1;
   container->old_screen_x = -1;
   container->old_screen_y = -1;
   container->history_root = malloc(sizeof(History));
+  if (container->history_root == NULL) {
+    // DM-13: OOM — abort the setup; the container is half-initialized and
+    // must not be used (callers roll back / abort). Without this the NULL
+    // root/frame reached loadCurrentStateControl and the saved_state_id
+    // deref below.
+    fprintf(stderr, "Impossible to set up file container, out of memory.\r\n");
+    return false;
+  }
   container->history_frame = container->history_root;
 
   container->feature = LF_getFeatureForFile(container->io_file.path_abs);
@@ -123,6 +151,7 @@ void setupFileContainer(char* path, FileContainer* container) {
   container->old_cur = container->cursor; // set the old_cursor after
   loadCurrentStateControl(container->history_root, &container->history_frame, container->io_file);
   container->saved_state_id = container->history_frame->state_id;
+  return true;
 }
 
 
@@ -160,14 +189,24 @@ bool isFileContainerEmpty(FileContainer* container) {
          cursor_eq(container->cursor, moveRight(container->cursor));
 }
 
-void setupOpenedFiles(int* file_count, char** file_names, FileContainer** files) {
+bool setupOpenedFiles(int* file_count, char** file_names, FileContainer** files) {
   // allocating space for file at open.
   *files = malloc(sizeof(FileContainer) * max(1, *file_count));
-
+  if (*files == NULL) {
+    // DM-13: OOM — no file container can be built at all; report and let the
+    // caller abort (the editor loop needs at least one container).
+    *file_count = 0;
+    fprintf(stderr, "Impossible to set up opened files, out of memory.\r\n");
+    return false;
+  }
 
   // Fill files with args
   for (int i = 0; i < *file_count; i++) {
-    setupFileContainer(file_names[i], *files + i);
+    if (!setupFileContainer(file_names[i], *files + i)) {
+      // DM-13: OOM inside container setup — remaining files stay unopened;
+      // the caller decides (startup aborts).
+      return false;
+    }
 
     if ((*files)[i].lsp_datas.is_enable) {
       char* dump = dumpSelection(tryToReachAbsPosition((*files)[i].cursor, 1, 0),
@@ -180,12 +219,15 @@ void setupOpenedFiles(int* file_count, char** file_names, FileContainer** files)
   // If no args setup first untitled file.
   if (*file_count == 0) {
     *file_count = 1;
-    setupFileContainer("", *files);
+    if (!setupFileContainer("", *files)) {
+      return false;
+    }
     if ((*files)[0].lsp_datas.is_enable) {
       LSP_notifyLspFileDidOpen(getLSPServerForLanguage(&lsp_servers, (*files)[0].lsp_datas.lang_id),
                                (*files)[0].io_file.path_abs, "");
     }
   }
+  return true;
 }
 
 FilesState filesStateOf(FileContainer** files, int* size, int* current_file_index, bool* refresh_local_vars) {
