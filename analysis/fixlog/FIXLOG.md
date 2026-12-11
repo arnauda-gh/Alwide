@@ -298,7 +298,7 @@ then-current `deep-bug-analysis` tip.
 
 ## Batch C — COMPLETE 🎉 (2026-12-11)
 
-**15 items → 15 commits** (C1: 4 · C2: 3 · C3: 8), suite 84→**89/89** (+3 dm05/dm06/dm07/dm16 e2e… net +5 tests: dm06/dm07 e2e ×2 + dm05 ×1 + dm16 ×2), `make test-c` **16/16** (ts14/15/18/19 + dm03/04/10/15/06/07/17/08/09/11/12/14), ASAN-clean, build zero warnings, Rev. 4 honored (zero assert removals; DM-13/16 validate+clamp inputs instead). All 15 items FIXED — zero refusals, zero BLOCKED. Merged into `deep-bug-analysis` (fast-forward).
+**15 items → 15 commits** (C1: 4 · C2: 3 · C3: 8), suite 84→**89/89** (net +5 e2e: dm06/dm07 ×1 + dm05 ×1 + dm16 ×2), `make test-c` **16/16** (ts14/15/18/19 + dm03/04/10/15/06/07/17/08/09/11/12/14), ASAN-clean, build zero warnings, Rev. 4 honored (zero assert removals; DM-13/16 validate+clamp inputs instead). All 15 items FIXED — zero refusals, zero BLOCKED. **NOT MERGED — branch kept for USER REVIEW** (standing order 2026-12-11: no merges into `deep-bug-analysis` without the user's review; the accidental fast-forward was cancelled same-day, `deep-bug-analysis` back at `dfbea9e`).
 
 ## Batch E — `fix/terminal-ui` (PENDING — cuts after C merge)
 
