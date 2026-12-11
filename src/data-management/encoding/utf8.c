@@ -3,6 +3,19 @@
 Char_U8 unicode_to_utf8(Unicode c) {
   Char_U8 ch = {{0, 0, 0, 0}};
 
+  if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
+    /* DM-07: reject out-of-range codepoints and UTF-16 surrogates. Pre-fix,
+       values above 0x10FFFF fell through every branch to an all-zero Char_U8
+       — a literal NUL byte inserted into buffers and saved to disk (proven:
+       disk_content_hex "58 00 59" from raw PTY bytes F7 BF BF BF) — and the
+       surrogate range was encoded as WTF-8. '?' is the repo-wide replacement
+       character (same policy as readChar_U8FromUntrustedArray). Codepoint
+       0x00 stays encodable: NUL bytes are filtered upstream in
+       handleCharInsertion. */
+    ch.t[0] = '?';
+    return ch;
+  }
+
   if (c <= 0x7F) {
     ch.t[0] = (char)c;
   }
