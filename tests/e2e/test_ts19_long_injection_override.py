@@ -35,7 +35,7 @@ DISCRIMINATION:
   stops at the first NUL, and the uninitialized lang_id[99] slot deterministically
   holds 0x00 on the ASAN build (three pre-fix e2e runs passed -- no ASAN report).
   The committed discriminator for the termination is the unit probe
-  src/test_ts19_lang_id.c (make test_ts19): it pre-fills the descriptor with
+  tests/c/test_ts19_lang_id.c (make test_ts19): it pre-fills the descriptor with
   0xAB garbage so the unterminated buffer cannot hide -- pre-fix strnlen
   returns 100 (FAIL), post-fix 99 (PASS).
   This e2e test is the companion REGRESSION for the user-visible graceful

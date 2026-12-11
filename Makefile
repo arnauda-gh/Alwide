@@ -225,21 +225,25 @@ test_line: src/test_line.c $(OBJECTS) $(RUST_MODULES)
 test_file: src/test_file.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
-# TS-19 discriminator (unit-level; see src/test_ts19_lang_id.c header note).
-test_ts19: src/test_ts19_lang_id.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
+# C-probe discriminators (batch-D unit tests). Sources live in tests/c/ (next
+# to the e2e suite), binaries are emitted into build/ (gitignored) — test-only
+# code stays out of src/ and the repo root. -Isrc because the probes include
+# production headers by src-relative paths; see each tests/c/*.c header note.
+test_ts19: tests/c/test_ts19_lang_id.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
-# TS-14 discriminator (unit-level; see src/test_ts14_action_none.c header note).
-test_ts14: src/test_ts14_action_none.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
+test_ts14: tests/c/test_ts14_action_none.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
-# TS-15 discriminator (unit-level; see src/test_ts15_search_buffer.c header note).
-test_ts15: src/test_ts15_search_buffer.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
+test_ts15: tests/c/test_ts15_search_buffer.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
-# TS-18 discriminator (unit-level; see src/test_ts18_highlight_capacity.c header note).
-test_ts18: src/test_ts18_highlight_capacity.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
+test_ts18: tests/c/test_ts18_highlight_capacity.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
+
+# Build and run every C-probe discriminator (fail-fast).
+test-c: test_ts14 test_ts15 test_ts18 test_ts19
+	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19
 
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
@@ -279,4 +283,4 @@ install-config:
 	mkdir -p $(HOME)/.config/alwide
 	cp -rv assets/* $(HOME)/.config/alwide
 
-.PHONY: all release clean clean_all install install-bin install-data install-config test
+.PHONY: all release clean clean_all install install-bin install-data install-config test test-c test_ts14 test_ts15 test_ts18 test_ts19
