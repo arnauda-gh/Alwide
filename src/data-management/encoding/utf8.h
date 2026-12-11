@@ -23,6 +23,10 @@ Unicode utf8_to_unicode(Char_U8 ch);
 
 /**
  * @brief Returns the number of bytes used by the UTF-8 character (1 to 4).
+ *
+ * DM-17: strict lead-byte classification — invalid leads (stray continuations
+ * 0x80-0xBF, overlongs 0xC0-0xC1, 5/6-byte forms 0xF5-0xFF) report 1 so they
+ * route to the '?' replacement path instead of inflating byte caches.
  */
 int utf8_size(Char_U8 ch);
 

@@ -58,16 +58,32 @@ Unicode utf8_to_unicode(Char_U8 ch) {
 }
 
 int utf8_size(Char_U8 ch) {
-  if ((ch.t[0] >> 7 & 0b1) == 0) {
+  unsigned char b = (unsigned char)ch.t[0];
+
+  /* DM-17: strict lead-byte classification. The former prefix-only test
+     ((b>>7&1)==0 -> 1, (b>>5&1)==0 -> 2, (b>>4&1)==0 -> 3, else 4) treated
+     stray continuation bytes (0x80-0xBF), overlong leads (0xC0-0xC1) and
+     5/6-byte leads (0xF5-0xFF) as 2/3/4-byte starts: consumers inflated
+     byte-count caches and misplaced columns, and the validating reader
+     (readChar_U8FromUntrustedArray) even accepted {80,80} and {C0,80}
+     (overlong NUL, codepoint 0) as characters on the file-load path.
+     Invalid leads now report length 1, routing them to the '?' replacement
+     path — consistent with DM-06 (stream reader) and DM-07 (encoder
+     rejection). Valid leads keep their historical sizes, so legitimate
+     characters are bit-identical. */
+  if (b < 0x80) {
     return 1;
   }
-  if ((ch.t[0] >> 5 & 0b1) == 0) {
+  if (b >= 0xC2 && b <= 0xDF) {
     return 2;
   }
-  if ((ch.t[0] >> 4 & 0b1) == 0) {
+  if (b >= 0xE0 && b <= 0xEF) {
     return 3;
   }
-  return 4;
+  if (b >= 0xF0 && b <= 0xF4) {
+    return 4;
+  }
+  return 1;
 }
 
 bool utf8_equals(Char_U8 ch1, Char_U8 ch2) {
