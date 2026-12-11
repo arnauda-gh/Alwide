@@ -77,6 +77,45 @@ bool isPositionAfterOrEqualPosition(FilePosition cursor, FilePosition position) 
   return !isPositionBeforePosition(cursor, position);
 }
 
+// TS-18: geometric capacity growth for the descriptor array. The old
+// exact-size realloc (`capacity = size` at both insert sites — the
+// `TODO implement a cache system` comments) ran once PER INSERT on any frame
+// growing past every previous capacity: a cold frame of k descriptors cost k
+// reallocs copying O(k^2) bytes total. Doubling caps it at O(log k) reallocs
+// / O(k) copied bytes, with capacity bounded by ~2x the largest frame ever
+// seen (descriptors are ~100 B; even a 10k-descriptor frame stays ~2 MB).
+//
+// Note on the catalog's "seeded from history" direction: maximum_size_history
+// is provably redundant here — capacity is MONOTONIC (whd_reset zeroes size
+// only; nothing ever shrinks capacity), so it always already covers every
+// frame size the history records. The history array stays as-is (whd_reset
+// still maintains it).
+#define WHD_MIN_CAPACITY 256
+
+static void whd_grow(WindowHighlightDescriptor* self) {
+  int new_capacity;
+  if (self->capacity <= 0) {
+    new_capacity = WHD_MIN_CAPACITY;
+  }
+  else if (self->capacity > INT_MAX / 2) {
+    new_capacity = INT_MAX; // overflow guard: beyond any real frame
+  }
+  else {
+    new_capacity = self->capacity * 2;
+  }
+
+  // The merge path can raise size by 2 at once; keep doubling until the
+  // buffer provably covers size (unreachable past the first steps with
+  // WHD_MIN_CAPACITY, but the invariant must not rest on that).
+  while (new_capacity < self->size && new_capacity < INT_MAX) {
+    new_capacity *= 2;
+  }
+
+  self->descriptors = realloc(self->descriptors, (size_t)new_capacity * sizeof(TextPartHighlightDescriptor));
+  assert(self->descriptors != NULL);
+  self->capacity = new_capacity;
+}
+
 bool isPositionBeforeOrEqualPosition(FilePosition cursor, FilePosition position) {
   return !isPositionAfterPosition(cursor, position);
 }
@@ -254,10 +293,7 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
 
       // need to allocate more memory.
       if (self->capacity < self->size) {
-        // TODO implement a cache system
-        self->capacity = self->size;
-        self->descriptors = realloc(self->descriptors, self->capacity * sizeof(TextPartHighlightDescriptor));
-        assert(self->descriptors != NULL);
+        whd_grow(self);
       }
 
       if (self->size - i - 1 > 0) {
@@ -281,10 +317,7 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
 
         // need to allocate more memory.
         if (self->capacity < self->size) {
-          // TODO implement a cache system
-          self->capacity = self->size;
-          self->descriptors = realloc(self->descriptors, self->capacity * sizeof(TextPartHighlightDescriptor));
-          assert(self->descriptors != NULL);
+          whd_grow(self);
         }
 
 
