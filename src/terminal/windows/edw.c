@@ -526,11 +526,45 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
     mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
   }
 
-  // Print left-aligned text (file name) starting at x = button_cols + 1
-  mvwprintw(context->sbw, 0, button_cols + 1, "%s%s", left_str, isFileEdited(fc) ? " *" : "");
+  // TM-12: clamp the right-aligned status start column — width - str_len goes
+  // negative on narrow terminals (the status alone is ~53 cells): wmove then
+  // returns ERR and leaves the cursor at the clipped end of the left string,
+  // so the status prints at the stuck cursor and the whole status line is
+  // lost. Clamp to 0: on narrow terminals the status wins over the button and
+  // the left text (render-only trade-off, per the catalog's "clamp the target
+  // column").
+  int x_right = width - str_len;
+  if (x_right < 0) {
+    x_right = 0;
+  }
+
+  // TM-12: truncate left_str (+ the " *" edited marker) to the cells left of
+  // the status so a long path never paints under it — and the marker never
+  // disappears under it either. Bytes >= display cells (ASCII 1:1; a wide char
+  // is 3-4 bytes for 1-2 cells), so a byte budget can never overflow the cell
+  // budget; walk back over continuation bytes so the cut never splits a UTF-8
+  // sequence. Paths are arbitrary bytes — on invalid UTF-8 the walk-back
+  // degrades to an empty string, still safe.
+  const int left_start = button_cols + 1;
+  const int left_budget = x_right - left_start;
+  if (left_budget > 0) {
+    const char* edited = isFileEdited(fc) ? " *" : "";
+    if ((int)strlen(edited) > left_budget) {
+      edited = ""; // marker does not fit — drop it before eating path cells
+    }
+    const int path_budget = left_budget - (int)strlen(edited);
+    if ((int)strlen(left_str) > path_budget) {
+      int len = path_budget;
+      while (len > 0 && ((unsigned char)left_str[len] & 0xC0) == 0x80) {
+        len--; // first dropped byte continues a sequence — back up to its lead
+      }
+      left_str[len] = '\0';
+    }
+    mvwprintw(context->sbw, 0, left_start, "%s%s", left_str, edited);
+  }
 
   // print the right-aligned text
-  wmove(context->sbw, 0, width - str_len);
+  wmove(context->sbw, 0, x_right);
   waddstr(context->sbw, status_str);
 
   wattroff(context->sbw, COLOR_PAIR(STATUS_BAR_COLOR_PAIR));
