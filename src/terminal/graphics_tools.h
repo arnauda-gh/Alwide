@@ -23,14 +23,16 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
 void printToNcursesNCharFromString(WINDOW* w, char* str, int n);
 
 /**
- * Robustly prints a string to an ncurses window with wrapping and scrolling support.
+ * Robustly prints a string to an ncurses window with wrapping and clipping.
  * @param w The ncurses window
  * @param ch The string to print
- * @param length Length of the string
+ * @param length Length of the string (-1 for NUL-terminated)
  * @param offset_x Starting X position
  * @param offset_y Starting Y position
  * @param line_length Maximum width of a line before wrapping
- * @param max_line_number Maximum number of lines to print (0 for unlimited)
+ * @param max_line_number TRUE number of rows available from offset_y; rows <= 0
+ *        print nothing (TM-01: there is no "unlimited" sentinel — printing
+ *        aborts at the first row that does not fit or at the first failed wmove)
  * @param tab_size Number of spaces per tab
  */
 void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, int line_length, int max_line_number,
