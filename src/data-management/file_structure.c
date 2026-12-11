@@ -1627,15 +1627,25 @@ void deleteFilePart(FileIdentifier file_id, int length) {
       }
       else {
         // If the node is fixed.
-        // assert(false);
-        file_id.file->element_number = 0;
-        file_id.file->byte_count = 0;
-        file_id.file->current_max_element_number = 0;
+        // DM-10: destroy the line CONTENTS before zeroing element_number —
+        // the destroy loop below re-reads it, so zeroing first ran 0
+        // iterations and free(lines) then freed the slot array without the
+        // contents (every LineNode ch array + non-fixed segment leaked).
+        // lines_byte_count[] is cleared too (initEmptyFileNode semantics
+        // minus the prev/next reset): leaving it stale made
+        // checkByteCountIntegrity — which bounds sums by element_number —
+        // pass the render-time assert silently.
         for (int i = 0; i < file_id.file->element_number; i++) {
           destroyFullLine(file_id.file->lines + i);
         }
         free(file_id.file->lines);
         file_id.file->lines = NULL;
+        file_id.file->element_number = 0;
+        file_id.file->byte_count = 0;
+        file_id.file->current_max_element_number = 0;
+        for (int i = 0; i < MAX_ELEMENT_NODE; i++) {
+          file_id.file->lines_byte_count[i] = 0;
+        }
       }
     }
     else {
