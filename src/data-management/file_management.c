@@ -599,7 +599,10 @@ void selectLine(Cursor* cursor, Cursor* select_cursor) {
   Cursor tmp = cursorOf(cursor->file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor->file_id), 0));
   select_cursor->file_id = tryToReachAbsRow(cursor->file_id, cursor_row(*cursor) + 1);
   if (cursor_row(*select_cursor) == cursor_row(*cursor)) {
-    tmp = moveLeft(tmp);
+    // DM-14: last line — there is no next line to reach. Keep `tmp` at the
+    // line start: moveLeft() here would walk onto the PREVIOUS line's last
+    // column, making the selection span the newline boundary
+    // ([prev-line-end, line-end]) instead of the current line.
     select_cursor->line_id = getLastLineNode(getLineForFileIdentifier(cursor->file_id));
   }
   else {
