@@ -4,6 +4,10 @@
 
 #include "../config/config.h"
 
+#include <fcntl.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/ttydefaults.h>
@@ -96,21 +100,64 @@ void saveWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
     return;
   }
 
-  FILE* f = fopen(abs_dir_path, "w");
-  if (f == NULL) {
+  /* CO-11a: serialize BEFORE touching the target -- the old fopen("w")
+   * truncated the settings file immediately, so a cJSON_Print failure (or a
+   * kill between fopen/fclose) left it EMPTY: all tabs/UI/nav state silently
+   * lost on the next start. Mirror the proven file-save path (io_manager.c
+   * writeBufferToTempFile + rename): mkstemp (O_EXCL|O_NOFOLLOW by
+   * construction, 0600 inside the private 0700 state dir) in the same dir,
+   * write+fsync, rename over the target, fsync the dir. Every failure path
+   * removes the temp and leaves the previous settings file intact. */
+  cJSON* json_settings = WorkspaceSettingsToJSON(settings);
+  char* json_text = (json_settings != NULL) ? cJSON_Print(json_settings) : NULL;
+  if (json_settings != NULL) {
+    cJSON_Delete(json_settings);
+  }
+  if (json_text == NULL) {
     fprintf(stderr, "Unable to save dir settings.\r\n");
     return;
   }
 
-  cJSON* json_settings = WorkspaceSettingsToJSON(settings);
-  char* json_text = cJSON_Print(json_settings);
-  if (json_text != NULL) {
-    fprintf(f, "%s", json_text);
+  char tmp_path[PATH_MAX];
+  int tn = snprintf(tmp_path, sizeof(tmp_path), "%s/.alwide_tmp_XXXXXX", settings_dir);
+  if (tn < 0 || (size_t)tn >= sizeof(tmp_path)) {
     free(json_text);
+    fprintf(stderr, "Unable to save dir settings.\r\n");
+    return;
+  }
+  int tmp_fd = mkstemp(tmp_path);
+  if (tmp_fd < 0) {
+    free(json_text);
+    fprintf(stderr, "Unable to save dir settings.\r\n");
+    return;
   }
 
-  cJSON_Delete(json_settings);
-  fclose(f);
+  bool ok = false;
+  FILE* f = fdopen(tmp_fd, "w");
+  if (f != NULL) {
+    ok = (fputs(json_text, f) != EOF);
+    if (ok) {
+      ok = (fflush(f) == 0);
+    }
+    if (ok) {
+      ok = (fsync(fileno(f)) == 0);
+    }
+    if (fclose(f) != 0) {
+      ok = false;
+    }
+  }
+  free(json_text);
+
+  if (ok && rename(tmp_path, abs_dir_path) == 0) {
+    int dir_fd = open(settings_dir, O_RDONLY | O_DIRECTORY);
+    if (dir_fd >= 0) {
+      (void)fsync(dir_fd);
+      close(dir_fd);
+    }
+    return;
+  }
+  unlink(tmp_path);
+  fprintf(stderr, "Unable to save dir settings.\r\n");
 }
 
 bool loadWorkspaceSettings(char* dir_path, WorkspaceSettings* settings) {
