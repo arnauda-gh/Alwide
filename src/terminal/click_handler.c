@@ -378,7 +378,11 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
   }
   else if (gui->edw_context.show_pow == true &&
            (gui->edw_context.pow_owner == DIAGNOSTICS || gui->edw_context.pow_owner == HOVER_DIAGNOSTICS)) {
-    // gui_closePopup(gui);
+    // TM-17(c): an outside event dismisses the diagnostics/hover popup (the
+    // close was commented out, so the popup stayed open until its anchor
+    // moved). gui_closeEDWPopup is the real close (the old comment named a
+    // function that does not exist); it is a no-op for other popup owners.
+    gui_closeEDWPopup(gui);
   }
 }
 

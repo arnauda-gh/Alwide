@@ -205,7 +205,6 @@ void gui_repaintFEW(gui_FEW* context, ExplorerFolder* pwd, bool is_focused) {
     context->refresh_few = false;
     return;
   }
-  fprintf(stderr, "print FEW\n");
   werase(context->few);
   wmove(context->few, 0, 0);
 
