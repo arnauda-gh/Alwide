@@ -302,40 +302,55 @@ void JSONToWorkspaceSettings(WorkspaceSettings* settings, cJSON* json) {
   cJSON* nav_back_array = cJSON_GetObjectItem(json, "nav_back");
   if (cJSON_IsArray(nav_back_array)) {
     int nav_back_capacity = cJSON_GetArraySize(nav_back_array);
+    /* CO-01: clamp the parse capacity to the fixed restore target --
+     * restoreNavigationHistory copies nav_back_size entries into
+     * items[MAX_NAV_HISTORY] (100) on main's stack, so an unclamped size from
+     * a crafted/corrupt settings file overflows it. The writer only ever emits
+     * <= MAX_NAV_HISTORY; oversized arrays are malformed and keep their first
+     * MAX entries. */
+    if (nav_back_capacity > MAX_NAV_HISTORY) {
+      nav_back_capacity = MAX_NAV_HISTORY;
+    }
     if (nav_back_capacity > 0) {
       settings->nav_back_items = malloc(nav_back_capacity * sizeof(NavigationLocation));
-      int kept = 0;
-      for (int i = 0; i < nav_back_capacity; i++) {
-        cJSON* item = cJSON_GetArrayItem(nav_back_array, i);
-        cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
-        const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
-        cJSON* row = cJSON_GetObjectItem(item, "row");
-        cJSON* column = cJSON_GetObjectItem(item, "column");
-        cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
-        cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
-        // CO-11b: a nav entry pointing at the untitled sentinel would
-        // resurrect the phantom buffer on a navigation jump — skip it.
-        if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
-          continue;
-        }
-        if (path_str != NULL) {
-          strncpy(settings->nav_back_items[kept].file_path, path_str,
-                  sizeof(settings->nav_back_items[kept].file_path) - 1);
-          settings->nav_back_items[kept].file_path[sizeof(settings->nav_back_items[kept].file_path) - 1] = '\0';
-        }
-        else {
-          settings->nav_back_items[kept].file_path[0] = '\0';
-        }
-        settings->nav_back_items[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
-        settings->nav_back_items[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
-        settings->nav_back_items[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
-        settings->nav_back_items[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
-        kept++;
+      if (settings->nav_back_items == NULL) {
+        // CO-01: unchecked malloc -> NULL-deref in the copy loop below.
+        settings->nav_back_size = 0;
       }
-      settings->nav_back_size = kept;
-      if (kept == 0) {
-        free(settings->nav_back_items);
-        settings->nav_back_items = NULL;
+      else {
+        int kept = 0;
+        for (int i = 0; i < nav_back_capacity; i++) {
+          cJSON* item = cJSON_GetArrayItem(nav_back_array, i);
+          cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
+          const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
+          cJSON* row = cJSON_GetObjectItem(item, "row");
+          cJSON* column = cJSON_GetObjectItem(item, "column");
+          cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
+          cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
+          // CO-11b: a nav entry pointing at the untitled sentinel would
+          // resurrect the phantom buffer on a navigation jump — skip it.
+          if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
+            continue;
+          }
+          if (path_str != NULL) {
+            strncpy(settings->nav_back_items[kept].file_path, path_str,
+                    sizeof(settings->nav_back_items[kept].file_path) - 1);
+            settings->nav_back_items[kept].file_path[sizeof(settings->nav_back_items[kept].file_path) - 1] = '\0';
+          }
+          else {
+            settings->nav_back_items[kept].file_path[0] = '\0';
+          }
+          settings->nav_back_items[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
+          settings->nav_back_items[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
+          settings->nav_back_items[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
+          settings->nav_back_items[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+          kept++;
+        }
+        settings->nav_back_size = kept;
+        if (kept == 0) {
+          free(settings->nav_back_items);
+          settings->nav_back_items = NULL;
+        }
       }
     }
     else {
@@ -351,40 +366,51 @@ void JSONToWorkspaceSettings(WorkspaceSettings* settings, cJSON* json) {
   cJSON* nav_forward_array = cJSON_GetObjectItem(json, "nav_forward");
   if (cJSON_IsArray(nav_forward_array)) {
     int nav_forward_capacity = cJSON_GetArraySize(nav_forward_array);
+    /* CO-01: same clamp as nav_back -- restoreNavigationHistory copies into
+     * items[MAX_NAV_HISTORY] on main's stack. */
+    if (nav_forward_capacity > MAX_NAV_HISTORY) {
+      nav_forward_capacity = MAX_NAV_HISTORY;
+    }
     if (nav_forward_capacity > 0) {
       settings->nav_forward_items = malloc(nav_forward_capacity * sizeof(NavigationLocation));
-      int kept = 0;
-      for (int i = 0; i < nav_forward_capacity; i++) {
-        cJSON* item = cJSON_GetArrayItem(nav_forward_array, i);
-        cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
-        const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
-        cJSON* row = cJSON_GetObjectItem(item, "row");
-        cJSON* column = cJSON_GetObjectItem(item, "column");
-        cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
-        cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
-        // CO-11b: a nav entry pointing at the untitled sentinel would
-        // resurrect the phantom buffer on a navigation jump — skip it.
-        if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
-          continue;
-        }
-        if (path_str != NULL) {
-          strncpy(settings->nav_forward_items[kept].file_path, path_str,
-                  sizeof(settings->nav_forward_items[kept].file_path) - 1);
-          settings->nav_forward_items[kept].file_path[sizeof(settings->nav_forward_items[kept].file_path) - 1] = '\0';
-        }
-        else {
-          settings->nav_forward_items[kept].file_path[0] = '\0';
-        }
-        settings->nav_forward_items[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
-        settings->nav_forward_items[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
-        settings->nav_forward_items[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
-        settings->nav_forward_items[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
-        kept++;
+      if (settings->nav_forward_items == NULL) {
+        // CO-01: unchecked malloc -> NULL-deref in the copy loop below.
+        settings->nav_forward_size = 0;
       }
-      settings->nav_forward_size = kept;
-      if (kept == 0) {
-        free(settings->nav_forward_items);
-        settings->nav_forward_items = NULL;
+      else {
+        int kept = 0;
+        for (int i = 0; i < nav_forward_capacity; i++) {
+          cJSON* item = cJSON_GetArrayItem(nav_forward_array, i);
+          cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
+          const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
+          cJSON* row = cJSON_GetObjectItem(item, "row");
+          cJSON* column = cJSON_GetObjectItem(item, "column");
+          cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
+          cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
+          // CO-11b: a nav entry pointing at the untitled sentinel would
+          // resurrect the phantom buffer on a navigation jump — skip it.
+          if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
+            continue;
+          }
+          if (path_str != NULL) {
+            strncpy(settings->nav_forward_items[kept].file_path, path_str,
+                    sizeof(settings->nav_forward_items[kept].file_path) - 1);
+            settings->nav_forward_items[kept].file_path[sizeof(settings->nav_forward_items[kept].file_path) - 1] = '\0';
+          }
+          else {
+            settings->nav_forward_items[kept].file_path[0] = '\0';
+          }
+          settings->nav_forward_items[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
+          settings->nav_forward_items[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
+          settings->nav_forward_items[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
+          settings->nav_forward_items[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+          kept++;
+        }
+        settings->nav_forward_size = kept;
+        if (kept == 0) {
+          free(settings->nav_forward_items);
+          settings->nav_forward_items = NULL;
+        }
       }
     }
     else {

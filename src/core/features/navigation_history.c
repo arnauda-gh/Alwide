@@ -353,8 +353,14 @@ void saveNavigationHistoryToSettings(struct WorkspaceSettings* settings, Navigat
   settings->nav_back_size = nh->back_stack.size;
   if (nh->back_stack.size > 0) {
     settings->nav_back_items = malloc(nh->back_stack.size * sizeof(NavigationLocation));
-    for (int i = 0; i < nh->back_stack.size; i++) {
-      settings->nav_back_items[i] = nh->back_stack.items[i];
+    if (settings->nav_back_items == NULL) {
+      // CO-01: unchecked malloc -> NULL-deref in the copy loop below; drop nav.
+      settings->nav_back_size = 0;
+    }
+    else {
+      for (int i = 0; i < nh->back_stack.size; i++) {
+        settings->nav_back_items[i] = nh->back_stack.items[i];
+      }
     }
   }
   else {
@@ -364,8 +370,14 @@ void saveNavigationHistoryToSettings(struct WorkspaceSettings* settings, Navigat
   settings->nav_forward_size = nh->forward_stack.size;
   if (nh->forward_stack.size > 0) {
     settings->nav_forward_items = malloc(nh->forward_stack.size * sizeof(NavigationLocation));
-    for (int i = 0; i < nh->forward_stack.size; i++) {
-      settings->nav_forward_items[i] = nh->forward_stack.items[i];
+    if (settings->nav_forward_items == NULL) {
+      // CO-01: unchecked malloc -> NULL-deref in the copy loop below; drop nav.
+      settings->nav_forward_size = 0;
+    }
+    else {
+      for (int i = 0; i < nh->forward_stack.size; i++) {
+        settings->nav_forward_items[i] = nh->forward_stack.items[i];
+      }
     }
   }
   else {
