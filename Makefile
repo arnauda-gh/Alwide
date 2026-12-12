@@ -85,7 +85,7 @@ $(shell mkdir -p $(BUILD_DIR))
 $(shell echo '$(MODE)' | cmp -s - $(MODE_FILE) || echo '$(MODE)' > $(MODE_FILE))
 $(shell echo '$(CFLAGS)' | cmp -s - $(TRACK_FILE) || echo '$(CFLAGS)' > $(TRACK_FILE))
 
-executable=al # lsp_test test_line test_file
+executable=al # manual lsp_test tool: build/lsp_test (not in test-c; spawns clangd)
 
 # C sources files
 SRC_MODULES= \
@@ -242,12 +242,6 @@ $(BUILD_DIR)/%.o: %.c
 
 -include $(DEPS)
 
-test_line: src/test_line.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
-
-test_file: src/test_file.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
-
 # C-probe discriminators (batch-D unit tests). Sources live in tests/c/ (next
 # to the e2e suite), binaries are emitted into build/ (gitignored) — test-only
 # code stays out of src/ and the repo root. -Isrc because the probes include
@@ -377,11 +371,14 @@ test: al
 test-serial: al
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
 
-lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
-	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
+# Manual LSP smoke tool — NOT part of test-c (it spawns clangd and runs a
+# ~10 s request loop; it needs a real LSP server). Source moved to tests/c/
+# per the batch-D/E convention (test-only code out of src/).
+lsp_test: tests/c/lsp_test.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
 clean:
-	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 test_co12 test_co01 test_co17 test_co11a test_co20 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 *.o
+	rm -rf $(BUILD_DIR) $(executable) lsp_test test_ts19 test_ts14 test_ts15 test_ts18 test_co12 test_co01 test_co17 test_co11a test_co20 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 *.o
 
 clean_all: clean
 	find . -type d -name "target" -exec rm -rf {} +
