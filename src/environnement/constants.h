@@ -14,6 +14,10 @@
 
 #define FILE_EXPLORER_WIDTH       30
 #define FILE_EXPLORER_TREE_OFFSET 1
+// TM-07: columns kept free for the editor — the explorer width is capped at
+// COLS - FILE_EXPLORER_WIDTH_RESERVE so the editor windows (placed right of
+// few_width) never end up fully off-screen.
+#define FILE_EXPLORER_WIDTH_RESERVE 20
 
 #define BG_COLOR_DEFAULT 8
 #define BG_COLOR_HOVER   9
