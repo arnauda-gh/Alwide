@@ -107,6 +107,8 @@ class TestTs11ConstantRegex(unittest.TestCase):
 
             s.write_file("ts11b.c", C_SRC)
             s.start(args=[os.path.join(s.work_dir, "ts11b.c")])
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             s._drain_pty(2.0)
             state = s.quit()  # pre-fix: regexec on garbage -> crash/non-zero exit
             self.assertEqual(state["file_count"], 1)

@@ -173,6 +173,8 @@ class TestLspDeadline(unittest.TestCase):
 
             target = s.write_file("deadline.c", "int main(void) { return 0; }\n")
             s.start(args=[target], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # 1) Wait for the handshake + the partial-packet injection. The
             #    main thread enters LSP_readPacket on the next dispatch and

@@ -337,6 +337,8 @@ class TestLspStaleFormatting(unittest.TestCase):
             b_path = s.write_file("b_lsp04.c", B_CONTENT)
             c_path = s.write_file("c_lsp04.c", C_CONTENT)
             s.start(args=[a_path, b_path, c_path], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # Belt-and-braces against a blocking write: if the editor dies
             # between a liveness check and the actual write, a non-blocking

@@ -71,6 +71,8 @@ class TestTs10ThemeScanBounds(unittest.TestCase):
             # during startup (start() raises) or right after (quit() raises on
             # the sanitizer marker / non-zero exit). Either way: FAIL.
             s.start(args=[os.path.join(s.work_dir, "ts10.lua")])
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             s._drain_pty(1.5)
             state = s.quit()
 

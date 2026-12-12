@@ -347,6 +347,8 @@ class TestLspDidClose(unittest.TestCase):
             os.environ["PWD"] = s.work_dir
             try:
                 s.start(args=[a_path, b_path], use_no_lsp=False)
+                if not s.debug_log_enabled:
+                    self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             finally:
                 if old_pwd is None:
                     os.environ.pop("PWD", None)
@@ -583,6 +585,8 @@ class TestLspDidClose(unittest.TestCase):
             editor_log_path = os.path.join(s.state_home, "alwide", "alwide.log")
 
             s.start(args=[e_path, f_path], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             make_nonblocking(s)
 
             # Wait for the death to be detected (LSP-08 marker) so the close

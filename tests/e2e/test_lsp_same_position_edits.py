@@ -263,6 +263,8 @@ class TestLspSamePositionEdits(unittest.TestCase):
 
             target = s.write_file("samepos.c", ORIGINAL_CONTENT)
             s.start(args=[target], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # Belt-and-braces against a blocking write after a death.
             flags = fcntl.fcntl(s.pty_fd, fcntl.F_GETFL)

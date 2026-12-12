@@ -287,6 +287,8 @@ class TestLspServerCrashRecovery(unittest.TestCase):
 
         target = session.write_file("crash.c", "int main(void) { return 0; }\n")
         session.start(args=[target], use_no_lsp=False)
+        if not session.debug_log_enabled:
+            self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
         # Belt-and-braces against a blocking write (orphan-test pattern).
         flags = fcntl.fcntl(session.pty_fd, fcntl.F_GETFL)

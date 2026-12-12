@@ -60,6 +60,8 @@ class TestCo07FragmentedPaste(unittest.TestCase):
         with AlwideSession() as s:
             target = s.write_file("co07_big.txt", "")
             s.start(args=[target], use_no_lsp=True)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             payload = b"A" * (MAX_PASTE_BYTES + 65536)
             os.write(s.pty_fd, b"\x1b[200~")
             for i in range(0, len(payload), 262144):

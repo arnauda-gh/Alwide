@@ -294,6 +294,8 @@ class TestLspUntitledBuffer(unittest.TestCase):
             # the catalog trigger assigns C to the untitled buffer via the
             # language popup.
             s.start(args=[], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             make_nonblocking(s)
 
             # 1) Open the language popup: click the status bar (last row,

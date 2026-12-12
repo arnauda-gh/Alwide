@@ -277,6 +277,8 @@ class TestLspStringRequestIds(unittest.TestCase):
             )
             target = s.write_file("stringids.c", original)
             s.start(args=[target], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # Belt-and-braces against a blocking write: O_NONBLOCK PTY master.
             flags = fcntl.fcntl(s.pty_fd, fcntl.F_GETFL)

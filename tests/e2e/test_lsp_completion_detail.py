@@ -238,6 +238,8 @@ class TestLspCompletionDetail(unittest.TestCase):
 
             target = s.write_file("completiondetail.c", original_content)
             s.start(args=[target], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # Belt-and-braces against a blocking write: a non-blocking PTY
             # master raises BlockingIOError instead of hanging the test forever

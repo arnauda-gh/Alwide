@@ -64,6 +64,8 @@ class TestTs09BadThemeAttr(unittest.TestCase):
             # Pre-fix: the first highlight pass calls getAttrForTheme on
             # @keyword -> exit(0); the editor dies around startup.
             s.start(args=[os.path.join(s.work_dir, "ts09.lua")])
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             s._drain_pty(2.5)
 
             # Pre-fix: quit() raises here — exit(0) skipped the normal shutdown,

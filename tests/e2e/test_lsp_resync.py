@@ -180,6 +180,8 @@ class TestLspResync(unittest.TestCase):
 
             target = s.write_file("resync.c", "int main(void) { return 0; }\n")
             s.start(args=[target], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # 1) The JDT-style initialize response must be parsed (old code
             #    failed the first-15-bytes strcmp and never answered). The

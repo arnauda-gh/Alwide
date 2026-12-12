@@ -227,6 +227,8 @@ class TestTm01SignaturePopupSpill(unittest.TestCase):
 
             target = s.write_file("tm01.c", "int main(void) {\n  return 0;\n}\n")
             s.start(args=[target], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # Belt-and-braces against a blocking write: if the editor dies
             # between the liveness check below and the actual write, a

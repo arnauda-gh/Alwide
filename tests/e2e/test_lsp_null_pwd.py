@@ -252,6 +252,9 @@ class TestLspNullPwd(unittest.TestCase):
                     f"alwide.log tail:\n{read_text(editor_log_path)[-3000:]}"
                 )
 
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
+
             # Belt-and-braces against a blocking write: O_NONBLOCK PTY master.
             flags = fcntl.fcntl(s.pty_fd, fcntl.F_GETFL)
             fcntl.fcntl(s.pty_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)

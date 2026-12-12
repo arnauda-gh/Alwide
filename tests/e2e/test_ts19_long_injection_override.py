@@ -76,6 +76,8 @@ class TestTs19LongInjectionOverride(unittest.TestCase):
 
             s.write_file("ts19.md", MD_SRC)
             s.start(args=[os.path.join(s.work_dir, "ts19.md")])
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
             s._drain_pty(2.0)
             state = s.quit()  # pre-fix: ASAN stack-buffer-overflow -> non-zero exit
             self.assertEqual(state["file_count"], 1)

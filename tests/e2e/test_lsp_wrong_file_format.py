@@ -287,6 +287,8 @@ class TestLspWrongFileFormat(unittest.TestCase):
             a_path = s.write_file("a_lsp03.c", A_CONTENT)
             b_path = s.write_file("b_lsp03.c", B_CONTENT)
             s.start(args=[a_path, b_path], use_no_lsp=False)
+            if not s.debug_log_enabled:
+                self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
             # Belt-and-braces against a blocking write: if the editor dies
             # between a liveness check and the actual write, a non-blocking

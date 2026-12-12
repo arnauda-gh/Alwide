@@ -60,6 +60,8 @@ class TestMissingQueryNotify(unittest.TestCase):
         self.assertFalse(os.path.exists(query_path))
         s.write_file("t.py", "def foo():\n    return bar\n")
         s.start(args=[os.path.join(s.work_dir, "t.py")])
+        if not s.debug_log_enabled:
+            self.skipTest("debug build only: release sends stderr to /dev/null (no alwide.log)")
 
     def test_missing_query_file_notifies_user(self):
         """Gate (i): missing query asset -> user notification + clean exit."""

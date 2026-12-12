@@ -112,6 +112,7 @@ class AlwideSession:
         self.pid = None
         self.pty_fd = None
         self.pty_output = bytearray()
+        self.debug_log_enabled = False
         self._closed = False
 
     def _setup_clipboard_environment(self):
@@ -238,6 +239,15 @@ if os.path.exists(CLIP_FILE):
         else:
             raise TimeoutError("Timed out waiting for Alwide terminal initialization sequence.")
 
+        # CO-09a/c: debug builds create alwide.log at startup (stderr redirect);
+        # release builds (stderr -> /dev/null, no sanitizer runtime) never do.
+        # Tests asserting on log CONTENT are debug-build-only diagnostics: they
+        # check this flag and skip on release binaries instead of failing on
+        # the absent file.
+        self.debug_log_enabled = os.path.exists(
+            os.path.join(self.state_home, "alwide", "alwide.log")
+        )
+
         self._drain_pty(0.05)
         return self
 
@@ -317,6 +327,22 @@ if os.path.exists(CLIP_FILE):
         for sanitizer_marker in ("AddressSanitizer", "LeakSanitizer", "ERROR: LeakSanitizer", "runtime error:"):
             if sanitizer_marker in output_text:
                 raise AssertionError(f"Sanitizer error detected during Alwide run:\n{output_text[-3000:]}")
+
+        # CO-09a: debug builds redirect stderr to $XDG_STATE_HOME/alwide/alwide.log
+        # (src/environnement/setup.c), so ASan/LSan/UBSan reports NEVER reach the
+        # PTY text above -- scan the log file too. Release builds redirect stderr
+        # to /dev/null and link no sanitizer runtime: no log file exists and the
+        # scan is skipped (nothing is producible to scan). "SUMMARY: " catches the
+        # ASan/LSan report footers; src never emits it on normal paths.
+        log_path = os.path.join(self.state_home, "alwide", "alwide.log")
+        if os.path.exists(log_path):
+            with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                log_text = f.read()
+            for sanitizer_marker in ("AddressSanitizer", "LeakSanitizer", "runtime error:", "SUMMARY: "):
+                if sanitizer_marker in log_text:
+                    raise AssertionError(
+                        f"Sanitizer error detected in alwide.log during Alwide run:\n{log_text[-3000:]}"
+                    )
 
         if exit_code != 0:
             raise AssertionError(f"Alwide exited with non-zero code {exit_code}. Output:\n{output_text[-2000:]}")
