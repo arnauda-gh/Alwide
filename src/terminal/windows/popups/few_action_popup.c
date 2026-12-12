@@ -309,8 +309,13 @@ void gui_openExplorerContextPopup(EditorContext* ctx, int click_y, int click_x, 
     x = COLS - popup_w - 1;
   }
 
-  gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
-                          input_explorer_context_popup, destroy_explorer_context_popup, state);
+  gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
+                                           input_explorer_context_popup, destroy_explorer_context_popup, state);
+  if (popup == NULL) {
+    // TM-06: creation failed; gui_createToplevelPopup leaves the payload to
+    // the caller — release it.
+    free(state);
+  }
 }
 
 /* -------------------------------------------------------------------------- */

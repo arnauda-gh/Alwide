@@ -201,7 +201,13 @@ void gui_openLanguageSelectPopup(void* ctx_void) {
   int popup_y = LINES - 1 - popup_h;
   int popup_x = COLS - popup_w;
 
-  gui_createToplevelPopup(&ctx->gui_context, popup_y, popup_x, popup_h, popup_w, paint_lang_popup, input_lang_popup,
-                          destroy_lang_popup, state);
+  gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, popup_y, popup_x, popup_h, popup_w, paint_lang_popup,
+                                           input_lang_popup, destroy_lang_popup, state);
+  if (popup == NULL) {
+    // TM-06: creation failed (e.g. newwin rejection on a tiny terminal);
+    // gui_createToplevelPopup leaves the payload to the caller — release it.
+    free(state);
+    return;
+  }
   gui_updateGUI(&ctx->gui_context);
 }

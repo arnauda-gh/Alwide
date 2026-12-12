@@ -12,7 +12,28 @@ gui_TPW* gui_createToplevelPopup(gui_Context* gui_context, int y, int x, int hei
     return NULL;
   }
 
+  // TM-06: ncurses 6.6 rejects NEGATIVE begy/begx (newwin returns NULL, e.g.
+  // the language popup's LINES-1-popup_h on a terminal shorter than the
+  // popup). Clamp the anchor into the screen first. Windows larger than the
+  // screen are tolerated (clipped at draw time), so only the floor clamp is
+  // needed here; downward anchoring/height sizing is TM-18 (cluster E5).
+  if (y < 0) {
+    y = 0;
+  }
+  if (x < 0) {
+    x = 0;
+  }
+
   tpw_context->tpw = newwin(height, width, y, x);
+  if (tpw_context->tpw == NULL) {
+    // TM-06: never register a popup whose window does not exist: a
+    // visible + strong_focus node with tpw == NULL swallows EVERY key
+    // (dispatchInputToTPW routes all non-mouse input to the first visible
+    // popup) while nothing is painted — the app looks frozen. The payload is
+    // left to the caller (notification_popup.c already cleans up on NULL).
+    free(tpw_context);
+    return NULL;
+  }
   tpw_context->y = y;
   tpw_context->x = x;
   tpw_context->height = height;
