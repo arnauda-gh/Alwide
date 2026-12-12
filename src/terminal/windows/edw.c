@@ -351,8 +351,25 @@ int getEDW_LengthLineNumber(gui_Context* gui_context) { return gui_context->edw_
 
 bool gui_showEDWPopup(gui_Context* gui_context, int y, int x, int height, int width, PopupOwner owner) {
   delwin(gui_context->edw_context.pow);
-  gui_context->edw_context.pow = newwin(height, width, y - height + getbegy(gui_context->edw_context.ftw),
-                                        x + getbegx(gui_context->edw_context.ftw) + 2);
+  // TM-18: ncurses 6.6 silently returns NULL for negative begy/begx (and for
+  // degenerate sizes at the screen edge), which drops the popup without a
+  // trace — the LSP feature just vanishes. Clamp the anchors into the screen
+  // and keep the window minimal so a failed layout degrades visibly instead.
+  if (height < 1) {
+    height = 1;
+  }
+  if (width < 1) {
+    width = 1;
+  }
+  int begy = y - height + getbegy(gui_context->edw_context.ftw);
+  int begx = x + getbegx(gui_context->edw_context.ftw) + 2;
+  if (begy < 0) {
+    begy = 0;
+  }
+  if (begx < 0) {
+    begx = 0;
+  }
+  gui_context->edw_context.pow = newwin(height, width, begy, begx);
 
   gui_context->edw_context.show_pow = gui_context->edw_context.pow != NULL;
   if (gui_context->edw_context.show_pow) {

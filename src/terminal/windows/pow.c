@@ -94,10 +94,32 @@ void gui_showGenericPopupWithTextAnchor(ViewPort* view_port, Cursor* cursor, int
 
 void gui_showGenericPopup(gui_Context* gui_context, int y, int x, int prefered_height, int prefered_width,
                           PopupOwner popup_owner) {
-  int height = min(getmaxy(gui_context->edw_context.ftw) - y, prefered_height);
-  int width = min(getmaxx(gui_context->edw_context.ftw) - x, prefered_width);
+  int ftw_height = getmaxy(gui_context->edw_context.ftw);
+  int ftw_width = getmaxx(gui_context->edw_context.ftw);
 
-  bool isOpened = gui_showEDWPopup(gui_context, y + height, x - 2, height, width, popup_owner);
+  // TM-18: room_below is 0 when the anchor sits on the last visible editor
+  // row — min() then produced height 0 and newwin(0, ...) either filled the
+  // remaining screen rows (covering the status bar) or dropped the popup at
+  // the screen edge. Clamp to at least one row, and when there is no room
+  // below, anchor ABOVE the cursor line instead (gui_showEDWPopup takes the
+  // exclusive bottom row, so bottom_y = y - 1 puts the popup just above it).
+  int room_below = ftw_height - y;
+  int height = min(room_below, prefered_height);
+  int bottom_y = y + height;
+  if (room_below <= 0) {
+    height = min(prefered_height, y - 1);
+    if (height < 1) {
+      height = 1; // degenerate: no room above either — overlap the cursor row
+    }
+    bottom_y = y - 1;
+  }
+
+  int width = min(ftw_width - x, prefered_width);
+  if (width < 1) {
+    width = 1; // anchor past the right edge: keep a visible sliver, never NULL
+  }
+
+  bool isOpened = gui_showEDWPopup(gui_context, bottom_y, x - 2, height, width, popup_owner);
   // couldn't show popup
   if (!isOpened) {
     return;
