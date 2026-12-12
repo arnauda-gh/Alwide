@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
@@ -21,6 +22,11 @@ int wl_paste = -1;
 char* xclip_path;
 char* wl_copy_path;
 char* wl_paste_path;
+
+// CO-19: bound a single paste. MAX_SIZE_FILE_LOGIC (4 MB, dead code) is the
+// repo's only historical buffer bound; a TUI buffer has no legitimate use for
+// more, and wl-paste/xclip can emit arbitrarily much.
+#define MAX_CLIPBOARD_PASTE_BYTES 4000000
 
 // PR_SET_PDEATHSIG is specific to Linux. Other platforms can still run the
 // clipboard helper without this extra child-process cleanup behavior.
@@ -256,7 +262,8 @@ Cursor loadFromClipBoard(FileContainer* fc) {
   fds[0].fd = fd;
   fds[0].events = POLLIN;
 
-  char c;
+  unsigned char c; // CO-19: unsigned — a 0xFF byte must never look like EOF.
+  long pasted = 0;
   int are_byte_remaining;
   // read while pipe is filled and while child is not dead.
   while ((are_byte_remaining = poll(fds, 1, 0)) != 0 || child_is_dead == false) {
@@ -286,12 +293,20 @@ Cursor loadFromClipBoard(FileContainer* fc) {
 
     int size = read(fd, &c, 1);
 
-    // support EOF for classic files.
-    if ((size == 0 && are_byte_remaining == true) || c == EOF) {
+    // EOF comes only from read()'s return — the old `c == EOF` test (a 0xFF
+    // byte in a signed char) silently truncated the paste mid-stream (CO-19).
+    if (size <= 0) {
       break;
     }
 
-    if (iscntrl(c)) {
+    // CO-19: bound a single paste; pre-fix a huge wl-paste output allocated
+    // straight into the buffer (OOM).
+    if (pasted >= MAX_CLIPBOARD_PASTE_BYTES) {
+      break;
+    }
+    pasted++;
+
+    if (iscntrl(c)) { // c is unsigned char — well-defined argument (CO-19).
       if (c == '\n') {
         cursor = insertNewLineInLineC(cursor);
       }
@@ -317,6 +332,9 @@ Cursor loadFromClipBoard(FileContainer* fc) {
 
   fclose(f);
   if (child_pid > 0 && !child_is_dead) {
+    // CO-19: early exit (cap) — stop the helper before reaping: it would
+    // otherwise block forever on a pipe we closed, or on a stalled stream.
+    kill(child_pid, SIGKILL);
     waitpid(child_pid, &child_status, 0);
   }
 
@@ -345,7 +363,7 @@ int getClipboardText(char* buf, int max_len) {
   fds[0].fd = fd;
   fds[0].events = POLLIN;
 
-  char c;
+  unsigned char c; // CO-19: unsigned — a 0xFF byte must never look like EOF.
   int len = 0;
   int are_byte_remaining;
   // read while pipe is filled and while child is not dead.
@@ -381,18 +399,21 @@ int getClipboardText(char* buf, int max_len) {
 
     int size = read(fd, &c, 1);
 
-    // support EOF for classic files.
-    if (size <= 0 || c == EOF) {
+    // EOF comes only from read()'s return (CO-19: `c == EOF` truncated at 0xFF).
+    if (size <= 0) {
       break;
     }
 
-    buf[len++] = c;
+    buf[len++] = (char)c;
   }
 
   buf[len] = '\0';
 
   fclose(f);
   if (child_pid > 0 && !child_is_dead) {
+    // CO-19: buffer full / stream end — stop the helper before reaping (a
+    // writer blocked on the closed pipe would deadlock waitpid forever).
+    kill(child_pid, SIGKILL);
     waitpid(child_pid, &child_status, 0);
   }
 
