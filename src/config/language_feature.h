@@ -12,6 +12,13 @@
 #define LF_PAIR_MAX_LENGTH     8
 #define LF_COMMENTS_MAX_LENGTH 16
 
+/* CO-12: bounds for tabulation.size from languages-features.json. Consumers
+ * (loadFile tab expansion, handleTabInsertion, clipboard paste, screen
+ * recentering) loop `i < size` times with no cap of their own, so an
+ * unbounded user/repo-supplied value hangs the editor. */
+#define LF_TAB_SIZE_MIN 1
+#define LF_TAB_SIZE_MAX 16
+
 /**
  * Detection rules for a language.
  */

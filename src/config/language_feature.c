@@ -161,7 +161,36 @@ void LF_loadLanguageFeatures() {
     }
 
     cJSON* tab = cJSON_GetObjectItem(lang_json, "tabulation");
-    lang->tabulation.size = (int)cJSON_GetNumberValue(cJSON_GetObjectItem(tab, "size"));
+    /* CO-12: validate + clamp tabulation.size AT PARSE. The stock configs use
+     * 2/4/8; anything outside [LF_TAB_SIZE_MIN, LF_TAB_SIZE_MAX] is clamped,
+     * and non-integer/NaN/missing values fall back to the default feature's
+     * size. Without this, a "size": 1000000000 entry (user-edited per README,
+     * or repo-shipped via CO-05) makes Tab / file-open / paste enter effectively
+     * infinite insertion loops (MAX_SIZE_FILE_LOGIC caps nothing here). */
+    int tab_size = default_feature.tabulation.size;
+    cJSON* size_item = cJSON_GetObjectItem(tab, "size");
+    if (cJSON_IsNumber(size_item)) {
+      double size_val = size_item->valuedouble;
+      if (size_val != size_val /* NaN */ || size_val > (double)INT_MAX || size_val < -(double)INT_MAX) {
+        notifyUser(NULL, LOG_WARNING, "Language '%s': tabulation.size is not a finite number; using default %d.",
+                   lang->id, tab_size);
+      }
+      else if (size_val != (double)(int)size_val) {
+        notifyUser(NULL, LOG_WARNING, "Language '%s': tabulation.size is not an integer; using default %d.",
+                   lang->id, tab_size);
+      }
+      else {
+        int clamped = (int)size_val;
+        if (clamped < LF_TAB_SIZE_MIN) {
+          clamped = LF_TAB_SIZE_MIN;
+        }
+        if (clamped > LF_TAB_SIZE_MAX) {
+          clamped = LF_TAB_SIZE_MAX;
+        }
+        tab_size = clamped;
+      }
+    }
+    lang->tabulation.size = tab_size;
     lang->tabulation.use_space = cJSON_IsTrue(cJSON_GetObjectItem(tab, "space"));
 
     cJSON* pairs_arr = cJSON_GetObjectItem(lang_json, "pairs");
