@@ -478,8 +478,11 @@ void setupWorkspace(WorkspaceSettings* loaded_settings, int* file_count, char***
   if (*file_count == 1 || *file_count == 0) {
     /* CO-17: with no file args the workspace root is the REAL cwd (getcwd);
      * a stale/spoofed $PWD is trusted only when it validates as a directory
-     * (isDir(NULL), reachable with PWD unset, is now safe in tools.c). */
-    char cwd[PATH_MAX];
+     * (isDir(NULL), reachable with PWD unset, is now safe in tools.c).
+     * `cwd` is static: dir_path outlives this call (setupFileExplorer and
+     * finalizeWorkspace read it); the editor is single-threaded. A stack
+     * buffer here would be a stack-use-after-return (ASAN-proven). */
+    static char cwd[PATH_MAX];
     char* dir_name;
     if (*file_count == 0) {
       if (getcwd(cwd, sizeof(cwd)) != NULL) {
