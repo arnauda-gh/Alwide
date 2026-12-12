@@ -42,9 +42,16 @@
 // Shared static helpers (moved with the actions that use them)
 // ---------------------------------------------------------------------------
 
-static void appendPasteByte(char** buf, size_t* len, size_t* cap, char c) {
-  static const size_t MAX_PASTE_BYTES = 4U * 1024U * 1024U;
+/* CO-07: the paste cap was previously silent — a >4 MB paste lost its tail
+ * without any user-visible signal. Now file-scope so act_BracketedPaste can
+ * warn with the bound quoted, and appendPasteByte counts what it rejects. */
+static const size_t MAX_PASTE_BYTES = 4U * 1024U * 1024U;
+
+static void appendPasteByte(char** buf, size_t* len, size_t* cap, size_t* dropped, char c) {
   if (*len + 1 >= MAX_PASTE_BYTES) {
+    if (dropped != NULL) {
+      (*dropped)++;
+    }
     return;
   }
   if (*len + 2 > *cap) {
@@ -54,6 +61,9 @@ static void appendPasteByte(char** buf, size_t* len, size_t* cap, char c) {
     }
     char* grown = realloc(*buf, new_cap);
     if (grown == NULL) {
+      if (dropped != NULL) {
+        (*dropped)++;
+      }
       return;
     }
     *buf = grown;
@@ -243,7 +253,22 @@ void act_Save(EditorContext* ctx) {
 // Terminal-level paste / resize
 // ---------------------------------------------------------------------------
 
-/* Consume bracketed paste as plain text, stripping control sequences (anti-pastejacking). */
+/* Consume bracketed paste as plain text, stripping control sequences (anti-pastejacking).
+ *
+ * CO-07: the drain used to abort on a 100 ms idle gap (timeout(100) + break on
+ * ERR). A paste fragmented by more than 100 ms (large paste over SSH, flow
+ * control, busy multiplexer) then left residual bytes in the tty queue for the
+ * NORMAL pipeline, where normalize_legacy maps control bytes 1-31 to commands
+ * (a residual 0x13/0x03/0x11 fires save/copy/quit) — the pastejacking class
+ * this stripping was added to stop. The drain now continues until the end
+ * marker or a PROGRESS deadline: every received byte refreshes it; only a
+ * fully idle paste for PASTE_STALL_DEADLINE_MS gives up (mirrors CO-04's
+ * clipboard stall deadline — bounded freeze, fragmented pastes stay atomic).
+ * Truncation at the cap and a missing end marker warn instead of passing
+ * silently; a paste while the file explorer is focused notifies instead of
+ * dropping silently. */
+#define PASTE_STALL_DEADLINE_MS 2000
+
 void act_BracketedPaste(EditorContext* ctx) {
   static const char end_seq[] = "\033[201~";
   const size_t end_len = sizeof(end_seq) - 1;
@@ -252,14 +277,23 @@ void act_BracketedPaste(EditorContext* ctx) {
   size_t paste_len = 0;
   size_t paste_cap = 0;
   size_t match_len = 0;
+  size_t dropped = 0;
   bool prev_cr = false;
+  bool saw_end_marker = false;
 
   timeout(100);
+  time_val last_byte = timeInMilliseconds();
   while (true) {
     int raw = getch();
     if (raw == ERR) {
-      break;
+      /* CO-07: idle is not the end of a paste — keep draining until the
+       * progress deadline expires (fragmented links split pastes). */
+      if (diff2Time(timeInMilliseconds(), last_byte) >= PASTE_STALL_DEADLINE_MS) {
+        break;
+      }
+      continue;
     }
+    last_byte = timeInMilliseconds();
     if (raw < 0 || raw > 255) {
       /* Skip ncurses multi-byte keycodes (e.g. KEY_RESIZE) before casting to byte. */
       continue;
@@ -269,6 +303,7 @@ void act_BracketedPaste(EditorContext* ctx) {
     if (uc == (unsigned char)end_seq[match_len]) {
       match_len++;
       if (match_len == end_len) {
+        saw_end_marker = true;
         break;
       }
       continue;
@@ -276,7 +311,7 @@ void act_BracketedPaste(EditorContext* ctx) {
 
     if (match_len > 0) {
       for (size_t i = 1; i < match_len; i++) {
-        appendPasteByte(&paste_buf, &paste_len, &paste_cap, end_seq[i]);
+        appendPasteByte(&paste_buf, &paste_len, &paste_cap, &dropped, end_seq[i]);
       }
       match_len = 0;
       prev_cr = false;
@@ -287,23 +322,34 @@ void act_BracketedPaste(EditorContext* ctx) {
     }
 
     if (uc == '\r') {
-      appendPasteByte(&paste_buf, &paste_len, &paste_cap, '\n');
+      appendPasteByte(&paste_buf, &paste_len, &paste_cap, &dropped, '\n');
       prev_cr = true;
     }
     else if (uc == '\n') {
       if (!prev_cr) {
-        appendPasteByte(&paste_buf, &paste_len, &paste_cap, '\n');
+        appendPasteByte(&paste_buf, &paste_len, &paste_cap, &dropped, '\n');
       }
       prev_cr = false;
     }
     else {
       prev_cr = false;
       if (uc == '\t' || (uc >= 0x20 && uc != 0x7F)) {
-        appendPasteByte(&paste_buf, &paste_len, &paste_cap, (char)uc);
+        appendPasteByte(&paste_buf, &paste_len, &paste_cap, &dropped, (char)uc);
       }
     }
   }
   timeout(TIME_OUT_DELAY);
+
+  if (!saw_end_marker) {
+    notifyUser(ctx, LOG_WARNING,
+               "Bracketed paste ended without its end marker (idle past the %d ms stall "
+               "deadline); bytes arriving after this point may be read as commands.",
+               PASTE_STALL_DEADLINE_MS);
+  }
+  if (dropped > 0) {
+    notifyUser(ctx, LOG_WARNING, "paste truncated: %zu byte(s) dropped at the %zu byte limit.",
+               dropped, MAX_PASTE_BYTES);
+  }
 
   if (paste_buf == NULL || paste_len == 0) {
     free(paste_buf);
@@ -331,6 +377,11 @@ void act_BracketedPaste(EditorContext* ctx) {
                                                   &ctx->payload_state_change, LF_tab(fc->feature));
     setDesiredColumn(fc->cursor, &fc->desired_column);
     gui_updateEDW(&ctx->gui_context);
+  }
+  else {
+    /* CO-07: the file explorer (the only other panel) has no paste target —
+     * say so instead of swallowing the paste silently. */
+    notifyUser(ctx, LOG_WARNING, "Paste ignored: the file explorer is focused, not the editor.");
   }
 
   free(paste_buf);
