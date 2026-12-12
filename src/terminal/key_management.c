@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <ncurses.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../environnement/constants.h"
@@ -267,6 +268,17 @@ int normalize_legacy(int c) {
 }
 
 void logInput(int key) {
+  /* CO-20 (DESIGN-CHOICE hardening): the per-keystroke dump writes everything
+   * typed — secrets included — to alwide.log (debug builds redirect stderr
+   * there by default). It is now OFF unless the explicit ALWIDE_LOG_INPUT
+   * env flag is set; the documented debug workflow stays one env var away.
+   * Sanitizer reports and notifyUser output are separate writers on fd 2 and
+   * keep flowing regardless (the e2e harness's log-scan contract). */
+  const char* log_input_flag = getenv("ALWIDE_LOG_INPUT");
+  if (log_input_flag == NULL || log_input_flag[0] == '\0') {
+    return;
+  }
+
   if (key == ERR) {
     return;
   }

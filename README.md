@@ -376,6 +376,10 @@ when switching between debug and release builds; it will detect changes and rebu
    make
    ```
 2. Run the compiled editor (`./al` or `al`) and reproduce the issue.
+   *Note:* the debug build does NOT log individual keystrokes by default (typed
+   secrets should not sit at rest on disk). To capture the per-key `[INPUT]`
+   dump as well, run the editor with `ALWIDE_LOG_INPUT=1` in its environment.
+   Sanitizer reports, warnings, and errors are always logged.
 3. Locate the log files in the directory where you ran `al`:
     * **Application Logs:** `.logs.txt` (captures editor warnings, errors, and crashes)
     * **LSP Logs:** `.lsp_logs.txt` (captures Language Server Protocol communication)
