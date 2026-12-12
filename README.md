@@ -191,11 +191,18 @@ Or compile the production/release version:
 You can install Alwide system-wide or locally.
 
 **1. System-wide installation (requires sudo):**
-This installs the binary and the default assets for all users.
+This builds the production binary and installs it with the default assets for
+all users.
 
 ```bash
-sudo make install
+sudo make release install
 ```
+
+> [!NOTE]
+> `make install` refuses to run unless the tracked build is a release build
+> (on a fresh tree it would otherwise install the ASAN-instrumented debug
+> binary). `make release install` builds release first, then installs. To
+> install under a custom prefix: `make release install PREFIX=/opt/alwide`.
 
 **2. User configuration (recommended):**
 This copies the default themes and language settings to your home directory so you can customize them.

@@ -3,20 +3,31 @@ CC=clang
 # Default mode is debug
 MODE ?= debug
 
-# If the target is 'release', override MODE to release
-ifeq ($(MAKECMDGOALS),release)
-  MODE = release
-endif
-
 # Target files for tracking configuration changes
 BUILD_DIR=build
 MODE_FILE=$(BUILD_DIR)/.mode
 TRACK_FILE=$(BUILD_DIR)/.cflags
 
-LAST_MODE := $(shell cat $(MODE_FILE) 2>/dev/null)
-ifneq ($(filter install,$(MAKECMDGOALS)),)
+# Mode selection (CO-08):
+#  - 'release' in ANY goal forces release mode. filter (not exact match):
+#    `make release install` must select release too.
+#  - otherwise `install` inherits the mode of the tracked previous build.
+#  - otherwise the default (MODE ?= debug) applies; command line wins.
+ifneq ($(filter release,$(MAKECMDGOALS)),)
+  MODE = release
+else ifneq ($(filter install,$(MAKECMDGOALS)),)
+  LAST_MODE := $(shell cat $(MODE_FILE) 2>/dev/null)
   ifneq ($(LAST_MODE),)
     MODE = $(LAST_MODE)
+  endif
+endif
+
+# `install` refuses to ship a debug+ASAN binary (CO-08): a fresh clone has no
+# build/.mode, so plain `make install` would install the instrumented debug
+# build. Force an explicit release build instead.
+ifneq ($(filter install install-bin install-data,$(MAKECMDGOALS)),)
+  ifneq ($(MODE),release)
+    $(error make install requires a release build: run `make release install` first)
   endif
 endif
 
