@@ -62,11 +62,18 @@ EventLoopAction dispatchInput(EditorContext* ctx, int key) {
   // Dispatcher pipeline fallback.
   EventLoopAction ret_action = EVENT_READ_INPUT;
 
+  /* CO-18: track which stage handled the key — a key CONSUMED by a popup must
+   * not feed the nav history: typing in the search popup / a rename text box
+   * used to start a typing session at the FILE CURSOR's position and push a
+   * phantom back-stack entry (Ctrl+U/P later produced no-op/jarring jumps). */
+  bool popup_consumed = false;
+
   EventLoopAction tmp;
   if (runInternalLogic(ctx, key, &tmp)) {
     ret_action = tmp;
   }
   else if (handlePopupInput(ctx, key)) {
+    popup_consumed = true;
     ret_action = ctx->force_quit ? EVENT_QUIT : EVENT_READ_INPUT;
   }
   else if (gui_handleFEWKeyboardInput(ctx, key)) {
@@ -80,7 +87,7 @@ EventLoopAction dispatchInput(EditorContext* ctx, int key) {
     ret_action = EVENT_CONTINUE;
   }
 
-  if (valid_prev) {
+  if (valid_prev && !popup_consumed) {
     handleNavigationHistoryEvent(ctx, &prev_loc, key);
   }
 
