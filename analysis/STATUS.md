@@ -71,6 +71,15 @@ TM-16/10/12 + TM-11 canary · E3 TM-06/07/15/17 · E4 TM-08/03/13/14 · E5 TM-04
 ghost-text DISPROVEN on ncurses 6.6 — canary guard committed). **NOT MERGED — kept for
 user review** (`git diff fix/buffer-dm..fix/terminal-ui`). **Batch F (`fix/core-cli`)
 cut STACKED on `fix/terminal-ui`** (F1 CO-05+CO-12 running).
+**Batch F COMPLETE (2026-12-12) — 🏁 PIPELINE C/E/F COMPLETE:** `fix/core-cli` (stacked on
+E) — **18 commits** (F1 CO-05/12 · F2 CO-02/01/17/11+11a · F3 CO-04/13/19 · F4 CO-07/18/20
+· F5 CO-08/14/15 · F6 CO-09), suite 103→**118/118**, `make test-c` **30/30**, release-mode
+suite proven green. Verdicts: 16 FIXED · CO-11-2nd-half + CO-09b ALREADY-FIXED · **CO-06
+REFUSED** (disproven live) · **CO-16 REFUSED** (nix unverifiable) · CO-09a UBSan = user
+decision. **ALL THREE BRANCHES AWAIT USER REVIEW** (standing order — `deep-bug-analysis`
+stays at `dfbea9e`): C = `dfbea9e..fix/buffer-dm` (15 commits) · E =
+`fix/buffer-dm..fix/terminal-ui` (16) · F = `fix/terminal-ui..fix/core-cli` (18).
+Fixlogs: `REVIEW-{DM-C1..C3,TM-E1..E5,CO-F1..F6}.md` (untracked by design).
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
 WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
 whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant
