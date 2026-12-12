@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/ttydefaults.h>
+#include <unistd.h>
 #include "../environnement/constants.h"
 #include "../terminal/windows/few.h"
 #include "../utils/tools.h"
@@ -428,9 +429,25 @@ void setupWorkspace(WorkspaceSettings* loaded_settings, int* file_count, char***
                     int* current_file_index) {
   loaded_settings->is_used = false;
   if (*file_count == 1 || *file_count == 0) {
-    char* dir_name = *file_count == 0 ? getenv("PWD") : (*file_names)[0];
+    /* CO-17: with no file args the workspace root is the REAL cwd (getcwd);
+     * a stale/spoofed $PWD is trusted only when it validates as a directory
+     * (isDir(NULL), reachable with PWD unset, is now safe in tools.c). */
+    char cwd[PATH_MAX];
+    char* dir_name;
+    if (*file_count == 0) {
+      if (getcwd(cwd, sizeof(cwd)) != NULL) {
+        dir_name = cwd;
+      }
+      else {
+        char* pwd = getenv("PWD");
+        dir_name = (pwd != NULL && isDir(pwd)) ? pwd : NULL;
+      }
+    }
+    else {
+      dir_name = (*file_names)[0];
+    }
 
-    if (isDir(dir_name)) {
+    if (dir_name != NULL && isDir(dir_name)) {
       loaded_settings->dir_path = dir_name;
       loaded_settings->is_used = true;
 

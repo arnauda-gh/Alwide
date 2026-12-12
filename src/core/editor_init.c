@@ -193,7 +193,17 @@ void initDefaultContext(int file_count, EditorContext* ctx) {
 }
 
 void setupFileExplorer(EditorContext* ctx) {
-  char* dir_path = getenv("PWD");
+  /* CO-17: trust the real cwd over a stale/spoofed $PWD -- $PWD is used only
+   * when getcwd fails and it validates as an actual directory (keeps the
+   * explorer consistent with the realpath-keyed workspace settings). */
+  char cwd[PATH_MAX];
+  char* dir_path = (getcwd(cwd, sizeof(cwd)) != NULL) ? cwd : NULL;
+  if (dir_path == NULL) {
+    char* pwd = getenv("PWD");
+    if (pwd != NULL && isDir(pwd)) {
+      dir_path = pwd;
+    }
+  }
   if (dir_path == NULL) {
     dir_path = getenv("HOME");
   }

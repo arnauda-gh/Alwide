@@ -259,6 +259,9 @@ test_co12: tests/c/test_co12_tab_size.c $(OBJECTS) $(RUST_MODULES)
 test_co01: tests/c/test_co01_nav_restore.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
+test_co17: tests/c/test_co17_is_dir.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
+
 test_dm03: tests/c/test_dm03_paste_undo.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
@@ -342,8 +345,8 @@ test_sc_real: tests/c/test_sc_cursor_modes.c $(filter-out $(EDW_OBJ),$(OBJECTS))
 	$(CC) $(CFLAGS) -DSIMULATED_CURSOR=0 -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
 # Build and run every C-probe discriminator (fail-fast).
-test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 test_sc_sim test_sc_real test_co12 test_co01 test_co01
-	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03 && $(BUILD_DIR)/test_dm04 && $(BUILD_DIR)/test_dm06 && $(BUILD_DIR)/test_dm07 && $(BUILD_DIR)/test_dm08 && $(BUILD_DIR)/test_dm09 && $(BUILD_DIR)/test_dm10 && $(BUILD_DIR)/test_dm11 && $(BUILD_DIR)/test_dm12 && $(BUILD_DIR)/test_dm14 && $(BUILD_DIR)/test_dm15 && $(BUILD_DIR)/test_dm17 && $(BUILD_DIR)/test_tm09 && $(BUILD_DIR)/test_tm01 && $(BUILD_DIR)/test_tm11 && $(BUILD_DIR)/test_tm12 && $(BUILD_DIR)/test_tm06 && $(BUILD_DIR)/test_tm07 && $(BUILD_DIR)/test_tm17 && $(BUILD_DIR)/test_tm14 && $(BUILD_DIR)/test_tm18 && $(BUILD_DIR)/test_sc_sim && $(BUILD_DIR)/test_sc_real && $(BUILD_DIR)/test_co12 $(BUILD_DIR)/test_co01 $(BUILD_DIR)/test_co01
+test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 test_sc_sim test_sc_real test_co12 test_co01 test_co17
+	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03 && $(BUILD_DIR)/test_dm04 && $(BUILD_DIR)/test_dm06 && $(BUILD_DIR)/test_dm07 && $(BUILD_DIR)/test_dm08 && $(BUILD_DIR)/test_dm09 && $(BUILD_DIR)/test_dm10 && $(BUILD_DIR)/test_dm11 && $(BUILD_DIR)/test_dm12 && $(BUILD_DIR)/test_dm14 && $(BUILD_DIR)/test_dm15 && $(BUILD_DIR)/test_dm17 && $(BUILD_DIR)/test_tm09 && $(BUILD_DIR)/test_tm01 && $(BUILD_DIR)/test_tm11 && $(BUILD_DIR)/test_tm12 && $(BUILD_DIR)/test_tm06 && $(BUILD_DIR)/test_tm07 && $(BUILD_DIR)/test_tm17 && $(BUILD_DIR)/test_tm14 && $(BUILD_DIR)/test_tm18 && $(BUILD_DIR)/test_sc_sim && $(BUILD_DIR)/test_sc_real && $(BUILD_DIR)/test_co12 $(BUILD_DIR)/test_co01 $(BUILD_DIR)/$(BUILD_DIR)/test_co17
 
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
@@ -361,7 +364,7 @@ lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
 clean:
-	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 test_co12 test_co01 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 *.o
+	rm -rf $(BUILD_DIR) $(executable) lsp_test test_line test_file test_ts19 test_ts14 test_ts15 test_ts18 test_co12 test_co01 test_co17 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 *.o
 
 clean_all: clean
 	find . -type d -name "target" -exec rm -rf {} +
