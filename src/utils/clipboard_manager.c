@@ -24,6 +24,10 @@ char* xclip_path;
 char* wl_copy_path;
 char* wl_paste_path;
 
+// CO-13: per-copy sequence (with the pid it makes helper-mode temp file names
+// unique across copies and processes).
+static unsigned long clipboard_copy_seq = 0;
+
 // CO-19: bound a single paste. MAX_SIZE_FILE_LOGIC (4 MB, dead code) is the
 // repo's only historical buffer bound; a TUI buffer has no legitimate use for
 // more, and wl-paste/xclip can emit arbitrarily much.
@@ -113,10 +117,10 @@ void updateWlPasteVars() {
 }
 
 /* Double-fork so clipboard daemons (wl-copy/xclip) detach without leaving zombies. */
-static void spawnDetachedClipboardWriter(const char* exe_path, char* const argv[], const char* clip_file) {
+static bool spawnDetachedClipboardWriter(const char* exe_path, char* const argv[], const char* clip_file) {
   pid_t pid = fork();
   if (pid < 0) {
-    return;
+    return false;
   }
   if (pid == 0) {
     pid_t grandchild = fork();
@@ -137,6 +141,10 @@ static void spawnDetachedClipboardWriter(const char* exe_path, char* const argv[
       if (clip_fd < 0) {
         _exit(1);
       }
+      // CO-13: unique per-copy file — unlink right after opening: the open fd
+      // (dup'd to stdin below) keeps the content alive until the helper exits,
+      // and no later save can touch this name again.
+      unlink(clip_file);
       dup2(clip_fd, STDIN_FILENO);
       if (clip_fd > STDERR_FILENO) {
         close(clip_fd);
@@ -152,6 +160,7 @@ static void spawnDetachedClipboardWriter(const char* exe_path, char* const argv[
   }
   while (waitpid(pid, NULL, 0) == -1 && errno == EINTR) {
   }
+  return true;
 }
 
 bool saveToClipBoard(Cursor begin, Cursor end) {
@@ -169,19 +178,55 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
     begin = tmp;
   }
 
-  char tmp_file[PATH_MAX];
-  if (!getClipboardFilePath(tmp_file, sizeof(tmp_file))) {
-    return false;
-  }
+  updateWlCopyVars();
+  updateXClipVars();
 
-  int fd = open(tmp_file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
-  if (fd < 0) {
-    return false;
+  char tmp_file[PATH_MAX];
+  int fd;
+  if (xclip || wl_copy) {
+    // CO-13: helper mode hands the file to a DETACHED grandchild that can
+    // outlive this call — never reuse one name across copies: a second Ctrl+C
+    // truncated the file the first helper was still reading, feeding the
+    // second copy's content to the first clipboard write.
+    char clip_dir[PATH_MAX];
+    if (!getAlwideRuntimeDir(clip_dir, sizeof(clip_dir), "clipboard")) {
+      return false;
+    }
+    fd = -1;
+    for (int attempt = 0; attempt < 32 && fd < 0; attempt++) {
+      int n = snprintf(tmp_file, sizeof(tmp_file), "%s/last_clip.%lu.%lu", clip_dir,
+                       (unsigned long)getpid(), (unsigned long)(++clipboard_copy_seq));
+      if (n <= 0 || (size_t)n >= sizeof(tmp_file)) {
+        return false;
+      }
+      fd = open(tmp_file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+      if (fd < 0 && errno != EEXIST) {
+        return false;
+      }
+    }
+    if (fd < 0) {
+      return false;
+    }
+  }
+  else {
+    // Fallback mode (no helper): the fixed last_clip name IS the paste-side
+    // contract (openClipboardReader reads it synchronously; no detached
+    // reader exists), so reuse is safe and required.
+    if (!getClipboardFilePath(tmp_file, sizeof(tmp_file))) {
+      return false;
+    }
+    fd = open(tmp_file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd < 0) {
+      return false;
+    }
   }
 
   FILE* f_out = fdopen(fd, "w");
   if (f_out == NULL) {
     close(fd);
+    if (xclip || wl_copy) {
+      unlink(tmp_file);
+    }
     return false;
   }
 
@@ -197,23 +242,22 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
   }
   fclose(f_out);
 
-
-  updateWlCopyVars();
-  updateXClipVars();
-
-
   // If xclip and wl-copy are not found just using last_clip file.
   if (xclip == false && wl_copy == false) {
     return false;
   }
 
+  bool spawned = false;
   if (wl_copy == true && (isWaylandSession() || xclip == false)) {
     char* const argv[] = {wl_copy_path, NULL};
-    spawnDetachedClipboardWriter(wl_copy_path, argv, tmp_file);
+    spawned = spawnDetachedClipboardWriter(wl_copy_path, argv, tmp_file);
   }
   else if (xclip == true) {
     char* const argv[] = {xclip_path, "-selection", "clipboard", "-in", NULL};
-    spawnDetachedClipboardWriter(xclip_path, argv, tmp_file);
+    spawned = spawnDetachedClipboardWriter(xclip_path, argv, tmp_file);
+  }
+  if (!spawned) {
+    unlink(tmp_file); // fork failed — no helper will consume the unique file.
   }
 
   return true;
