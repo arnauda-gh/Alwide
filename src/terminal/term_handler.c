@@ -1,8 +1,12 @@
 #include "term_handler.h"
 
 #include <assert.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <termios.h>
+#include <unistd.h>
 
 #include "../core/editor_context.h"
 #include "../data-management/file_management.h"
@@ -15,6 +19,74 @@
 #include "windows/tpw.h"
 
 ////// -------------- WINDOWS MANAGEMENTS --------------
+
+
+/* -------------------------------------------------------------------------- */
+/* TM-08: emergency terminal restore (abnormal exit)                           */
+/* -------------------------------------------------------------------------- */
+
+/* Shell termios captured before initscr() rewrites the modes. */
+static struct termios tm08_saved_termios;
+static bool tm08_termios_saved = false;
+/* Re-entrancy guard: a signal landing while the atexit restore runs must not
+ * double-restore (SA_RESETHAND already disarms our disposition anyway). */
+static volatile sig_atomic_t tm08_restore_running = 0;
+
+/* Disable exactly what gui_initNCurses enables: all-motion SGR mouse
+ * (?1003h ?1006h), bracketed paste (?2004h), hidden cursor (curs_set(0)),
+ * alternate screen (initscr), beam cursor (\033[5 q -> \033[0 q) and the
+ * kitty keyboard flags (=1u -> 0u). write(2) only: async-signal-safe. */
+static void tm08_writeRestoreSequences(void) {
+  static const char restore[] = "\033[?1003l\033[?1006l\033[?2004l\033[?25h\033[?1049l\033[0 q\033[0u";
+  ssize_t written = write(STDOUT_FILENO, restore, sizeof(restore) - 1);
+  (void)written;
+}
+
+static void tm08_restoreTerminal(void) {
+  tm08_writeRestoreSequences();
+  if (tm08_termios_saved) {
+    /* tcsetattr is async-signal-safe (POSIX); TCSANOW: restore immediately. */
+    tcsetattr(STDIN_FILENO, TCSANOW, &tm08_saved_termios);
+  }
+}
+
+static void tm08_restoreAtExit(void) {
+  if (tm08_restore_running != 0) {
+    return;
+  }
+  tm08_restore_running = 1;
+  tm08_restoreTerminal();
+}
+
+static void tm08_restoreSignal(int sig) {
+  if (tm08_restore_running != 0) {
+    return;
+  }
+  tm08_restore_running = 1;
+  tm08_restoreTerminal();
+  /* Preserve the fatal semantics (core dump / exit code): SA_RESETHAND reset
+   * the disposition on entry, so re-raising hits the default action. */
+  raise(sig);
+}
+
+void term_captureTerminalModes(void) {
+  if (tcgetattr(STDIN_FILENO, &tm08_saved_termios) == 0) {
+    tm08_termios_saved = true;
+  }
+}
+
+void term_activateTerminalRestore(void) {
+  atexit(tm08_restoreAtExit);
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = tm08_restoreSignal;
+  sa.sa_flags = SA_RESETHAND;
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGSEGV, &sa, NULL);
+  sigaction(SIGABRT, &sa, NULL);
+  sigaction(SIGTERM, &sa, NULL);
+  sigaction(SIGINT, &sa, NULL);
+}
 
 
 void gui_initGUIContext(gui_Context* gui_context) {
@@ -31,11 +103,19 @@ void gui_initGUIContext(gui_Context* gui_context) {
 
 void gui_initNCurses(gui_Context* gui_context) {
   set_escdelay(25);
+  // TM-08: capture the shell's termios BEFORE initscr() rewrites the modes.
+  term_captureTerminalModes();
   // Init ncurses
   if (initscr() == NULL) {
     fprintf(stderr, "Error: Could not initialize ncurses. Check your terminal settings.\n");
     exit(EXIT_FAILURE);
   }
+  // TM-08: arm the abnormal-exit terminal restore AFTER initscr: ncurses
+  // installs its own SIGTERM/SIGINT handlers there (endwin + exit(1), which
+  // do NOT disable the app-level mouse/paste/kitty modes); ours must replace
+  // them and cover SIGSEGV/SIGABRT, which ncurses leaves to the default
+  // action (raw + mouse-tracked terminal until `reset`).
+  term_activateTerminalRestore();
   gui_resizeFEW(gui_context, -1);
   gui_resizeEDW(gui_context, -1);
   gui_resizeOFW(gui_context);
