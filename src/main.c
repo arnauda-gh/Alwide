@@ -35,8 +35,8 @@ int main(int argc, char** argv) {
   setupProgramEnvironnemnt();
 
   /// --- Init global vars ---
-  // Load config
-  config = loadConfig();
+  // Load config (CO-05: CWD ./assets only via the explicit --dev-assets flag)
+  config = loadConfig(cli.dev_assets);
   // Language features
   LF_loadLanguageFeatures();
   // Parser Datas

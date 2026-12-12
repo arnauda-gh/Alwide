@@ -10,6 +10,7 @@
 CliOptions parseCliArgs(int argc, char** argv) {
   CliOptions opts = {
     .disable_lsp = false,
+    .dev_assets = false,
     .dump_state_path = NULL,
     .files = (argc > 1 && argv != NULL) ? (argv + 1) : NULL,
     .file_count = 0,
@@ -28,6 +29,12 @@ CliOptions parseCliArgs(int argc, char** argv) {
     }
     if (!stop_opts && strcmp(argv[i], "--no-lsp") == 0) {
       opts.disable_lsp = true;
+      continue;
+    }
+    /* CO-05: CWD ./assets is an explicit developer opt-in, never a build-mode
+     * default (an untrusted repo must not be able to pin its own assets). */
+    if (!stop_opts && strcmp(argv[i], "--dev-assets") == 0) {
+      opts.dev_assets = true;
       continue;
     }
     if (!stop_opts && strcmp(argv[i], "--dump-state") == 0) {
