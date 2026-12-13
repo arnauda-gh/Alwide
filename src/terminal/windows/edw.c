@@ -282,6 +282,7 @@ void gui_repaintEDW(gui_EDW* context, FileContainer* fc, WindowHighlightDescript
   if (!context->refresh_edw) {
     return;
   }
+  fprintf(stderr, "print EDW\n");
   wmove(context->ftw, 0, 0);
   FileIdentifier file_cur = fc->cursor.file_id;
 

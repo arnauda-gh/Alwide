@@ -30,6 +30,7 @@ void gui_repaintOFW(gui_OFW* context, FileContainer* files, int file_count, int 
     context->refresh_ofw = false;
     return;
   }
+  fprintf(stderr, "print OFW\n");
   // The current position of the cursor for the first line.
   wmove(context->ofw, 0, 0);
   int current_offset = getbegx(context->ofw);

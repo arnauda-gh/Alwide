@@ -68,6 +68,7 @@ static void gui_repaintTPW_recursive(gui_TPW* popup) {
   if (popup == NULL) {
     return;
   }
+  fprintf(stderr, "print TPW\n");
   // Paint the rest of the list first (older popups)
   gui_repaintTPW_recursive(popup->next);
 

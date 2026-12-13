@@ -64,6 +64,10 @@ void printEventList(MEVENT* event) {
 
 // Hard to implement bc there are different behaviour depend on mouse or touchpad is used.
 void detectComplexMouseEvents(MEVENT* event) {
+  printEventList(event);
+  if (event->bstate != NO_EVENT_MOUSE) {
+    fprintf(stderr, "\n");
+  }
   time_val current_time = timeInMilliseconds();
 
   // fprintf(stderr, "BEGIN > id: %d, pos: (%d, %d, %d), masks: ", event->id, event->x, event->y, event->z);
