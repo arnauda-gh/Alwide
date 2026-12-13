@@ -11,10 +11,8 @@
 
 static const char* DUMP_VALUE_ERROR = "--dump-state requires a value: use --dump-state=<path>";
 
-/* CO-02: the space form of --dump-state consumes the next argument (the e2e
- * harness contract). To keep that from eating a user file into the O_TRUNC
- * dump writer, the consumed file must be absent or already look like an
- * alwide state dump; --dump-state=<path> is the explicit force form. */
+/* CO-02: the space form of --dump-state only consumes a file that is absent or
+ * already looks like a state dump; --dump-state=<path> is the force form. */
 static bool looks_like_state_dump(const char* path) {
   FILE* f = fopen(path, "rb");
   if (f == NULL) {
@@ -104,11 +102,8 @@ CliOptions cli_parseArgs(int argc, char** argv) {
       continue;
     }
     if (!stop_opts && strcmp(argv[i], "--dump-state") == 0) {
-      /* CO-02: a bare --dump-state at the end of argv used to silently no-op;
-       * with a value it consumed ANY next arg -- `al --dump-state notes.c`
-       * overwrote the user's file with the JSON dump at exit (O_TRUNC). The
-       * value form stays (harness contract) but refuses to eat an existing
-       * file that is not a previous alwide dump. */
+      /* CO-02: a bare --dump-state errors out; the value form refuses to eat an
+       * existing file that is not a previous alwide dump (O_TRUNC protection). */
       if (i + 1 >= argc) {
         opts.cli_error = true;
         opts.error_msg = DUMP_VALUE_ERROR;
@@ -139,10 +134,8 @@ CliOptions cli_parseArgs(int argc, char** argv) {
     opts.files[opts.file_count++] = argv[i];
   }
 
-  /* CO-02: S_ISREG guard -- a directory argument is only meaningful as the
-   * sole argument (setupWorkspace consumes it as the workspace root); in any
-   * other position it became a buffer that loadFile rejects (silent empty
-   * EXIST buffer). */
+  /* CO-02: with several args, drop directories (only meaningful as the sole
+   * workspace-root argument); elsewhere they became silently empty buffers. */
   if (opts.file_count > 1) {
     int kept = 0;
     for (int i = 0; i < opts.file_count; i++) {
@@ -155,9 +148,8 @@ CliOptions cli_parseArgs(int argc, char** argv) {
     opts.file_count = kept;
   }
 
-  /* CO-02: dedup file arguments -- `al a.c a.c` opened two independent buffers
-   * for the same file. Key: realpath when resolvable (catches a.c ./a.c),
-   * else the literal argument. First occurrence wins. */
+  /* CO-02: dedup file args (samePath: realpath when resolvable) so `al a.c a.c`
+   * opens one buffer; first occurrence wins. */
   int kept = 0;
   for (int i = 0; i < opts.file_count; i++) {
     bool duplicate = false;

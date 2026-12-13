@@ -42,9 +42,8 @@
 // Shared static helpers (moved with the actions that use them)
 // ---------------------------------------------------------------------------
 
-/* CO-07: the paste cap was previously silent — a >4 MB paste lost its tail
- * without any user-visible signal. Now file-scope so act_BracketedPaste can
- * warn with the bound quoted, and appendPasteByte counts what it rejects. */
+/* CO-07: file-scope paste cap so act_BracketedPaste can warn with the bound
+ * quoted and appendPasteByte counts rejected bytes (never a silent truncation). */
 static const size_t MAX_PASTE_BYTES = 4U * 1024U * 1024U;
 
 static void appendPasteByte(char** buf, size_t* len, size_t* cap, size_t* dropped, char c) {
@@ -104,9 +103,8 @@ static void handleTabInsertion(FileContainer* fc, Cursor* cursor) {
 // ---------------------------------------------------------------------------
 
 bool act_Quit(EditorContext* ctx, EventLoopAction* out_action) {
-  // DM-01: while the buffer-close confirmation popup is focused, let the popup
-  // handle Ctrl+Q (cancel) instead of hijacking it into the quit flow, which
-  // would bypass the close prompt and destroy unsaved work.
+  // DM-01: while the close-confirmation popup is focused, let it handle Ctrl+Q
+  // (cancel); hijacking it into the quit flow would bypass the prompt.
   if (gui_isClosePopupActive(ctx)) {
     return false;
   }
@@ -147,12 +145,8 @@ void act_CloseBuffer(EditorContext* ctx) {
     gui_openClosePopup(ctx, ctx->current_file_index);
     return;
   }
-  // LSP-14: tell the buffer's LSP server the document is going away
-  // (textDocument/didClose) BEFORE closeFile destroys the buffer.
-  // closeFile always keeps one buffer — mirror that guard so the last
-  // buffer never sends a close it will never honor. The DM-01 popup path
-  // sends its own didClose from close_buffer_popup_finish, so the
-  // cancel => neither-runs seam holds (batch B→A merge handoff).
+  // LSP-14: send didClose before closeFile destroys the buffer; mirror
+  // closeFile's keep-one-buffer guard. The DM-01 popup path sends its own.
   if (ctx->file_count > 1) {
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);
@@ -163,12 +157,8 @@ void act_CloseBuffer(EditorContext* ctx) {
 }
 
 bool act_SaveNoneStatus(EditorContext* ctx) {
-  // TM-02 superseded by the user-approved save-as flow: an untitled buffer is
-  // no longer a dead end. Open the filename-input popup so the user can name
-  // and save the buffer; the popup carries the "No file specified"
-  // explanation. On cancel the buffer + its unsaved work stay intact and the
-  // editor keeps running — a save action still never returns EVENT_QUIT.
-  // Saved buffers (status != NONE) keep following the regular save path.
+  // TM-02 superseded by the save-as flow: untitled buffers open the filename
+  // popup (cancel keeps the buffer intact); saved buffers take the normal path.
   FileContainer* fc = &ctx->files[ctx->current_file_index];
   if (fc->io_file.status != NONE) {
     return false;
@@ -193,10 +183,8 @@ bool act_SaveAsCommit(EditorContext* ctx, int file_index, char* path) {
   setupFile(path, &fc->io_file);
 
   if (!saveFileContainer(fc)) {
-    // Keep the buffer in a safe state: if the target never reached EXIST on
-    // disk, revert to the untitled state so a later Ctrl+S (normal save body)
-    // can never trip CO-03's assert(io_file->status == EXIST) on a half-saved
-    // DONT_EXIST file. The user can retry with another name or cancel.
+    // Revert to untitled if the target never reached EXIST, so a later Ctrl+S
+    // can never trip CO-03's assert on a half-saved DONT_EXIST file.
     if (fc->io_file.status != EXIST) {
       fc->io_file.status = NONE;
       snprintf(fc->io_file.path_args, sizeof(fc->io_file.path_args), "untitled");
@@ -253,20 +241,8 @@ void act_Save(EditorContext* ctx) {
 // Terminal-level paste / resize
 // ---------------------------------------------------------------------------
 
-/* Consume bracketed paste as plain text, stripping control sequences (anti-pastejacking).
- *
- * CO-07: the drain used to abort on a 100 ms idle gap (timeout(100) + break on
- * ERR). A paste fragmented by more than 100 ms (large paste over SSH, flow
- * control, busy multiplexer) then left residual bytes in the tty queue for the
- * NORMAL pipeline, where normalize_legacy maps control bytes 1-31 to commands
- * (a residual 0x13/0x03/0x11 fires save/copy/quit) — the pastejacking class
- * this stripping was added to stop. The drain now continues until the end
- * marker or a PROGRESS deadline: every received byte refreshes it; only a
- * fully idle paste for PASTE_STALL_DEADLINE_MS gives up (mirrors CO-04's
- * clipboard stall deadline — bounded freeze, fragmented pastes stay atomic).
- * Truncation at the cap and a missing end marker warn instead of passing
- * silently; a paste while the file explorer is focused notifies instead of
- * dropping silently. */
+/* CO-07: anti-pastejacking drain — read until the end marker or PASTE_STALL_DEADLINE_MS
+ * idle; an idle-gap abort strands fragment bytes normalize_legacy fires as commands. */
 #define PASTE_STALL_DEADLINE_MS 2000
 
 void act_BracketedPaste(EditorContext* ctx) {
@@ -388,9 +364,8 @@ void act_BracketedPaste(EditorContext* ctx) {
 }
 
 void act_Resize(EditorContext* ctx) {
-  // TM-07: a terminal shrink can leave few_width >= COLS, which pushes the
-  // editor windows (placed right of few_width) fully off-screen. Re-clamp via
-  // gui_resizeFEW(-1), which also re-lays out OFW/EDW as part of its work.
+  // TM-07: a shrink can leave few_width >= COLS, pushing the editor windows
+  // off-screen; gui_resizeFEW(-1) re-clamps and re-lays out OFW/EDW.
   gui_FEW* few = &ctx->gui_context.few_context;
   if (few->few != NULL && few->few_width > COLS - FILE_EXPLORER_WIDTH_RESERVE) {
     gui_resizeFEW(&ctx->gui_context, -1);
@@ -701,12 +676,8 @@ void act_Paste(EditorContext* ctx) {
   bool clip_error = false;
   *cursor = loadFromClipBoard(fc, &clip_error);
   if (clip_error) {
-    /* User ruling 2026-12-13: notify on ANY paste error (reader unavailable,
-     * broken descriptor, stall deadline), silence when everything succeeds.
-     * Policy lives here (core, where notifyUser + the CO-07 paste warning
-     * precedent are); clipboard_manager only reports the fact via paste_error.
-     * The textbox path (getClipboardText, data-management) has no
-     * EditorContext and stays stderr-only. */
+    /* Notify on ANY clipboard paste error — policy lives in core (where
+     * notifyUser is); clipboard_manager only reports via paste_error. */
     notifyUser(ctx, LOG_WARNING,
                "Clipboard paste failed or stalled — pasted content may be incomplete.");
   }

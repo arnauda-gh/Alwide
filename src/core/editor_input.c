@@ -35,13 +35,8 @@
 #include "features/navigation_history.h"
 #include "editor_actions.h"
 
-/* TM-13: per-byte wait for the BODY of a sequence in assembly (CSI/SS3
- * parameters, SGR mouse bytes, UTF-8 continuations). The global
- * TIME_OUT_DELAY (20 ms, term_handler.h) is for idle polling; a fragmented
- * link (high-latency SSH/multiplexers) can split a sequence by more than
- * 20 ms, which used to abort manualUtf8Decode mid-sequence (normalize_legacy
- * then re-inserted the raw bytes as Latin-1 mojibake) and swallow split CSI
- * bodies in kitty_parse_sequence — whose comments already claimed "100ms". */
+/* TM-13: per-byte SEQUENCE_ASSEMBLY_TIMEOUT while assembling a sequence body —
+ * the 20 ms idle timeout would split fragmented sequences (mojibake / lost CSI). */
 #define SEQUENCE_ASSEMBLY_TIMEOUT 100
 
 EventLoopAction dispatchInput(EditorContext* ctx, int key) {
@@ -62,10 +57,8 @@ EventLoopAction dispatchInput(EditorContext* ctx, int key) {
   // Dispatcher pipeline fallback.
   EventLoopAction ret_action = EVENT_READ_INPUT;
 
-  /* CO-18: track which stage handled the key — a key CONSUMED by a popup must
-   * not feed the nav history: typing in the search popup / a rename text box
-   * used to start a typing session at the FILE CURSOR's position and push a
-   * phantom back-stack entry (Ctrl+U/P later produced no-op/jarring jumps). */
+  /* CO-18: keys consumed by a popup must not feed nav history — popup typing
+   * used to push phantom back-stack entries at the file cursor's position. */
   bool popup_consumed = false;
 
   EventLoopAction tmp;
@@ -198,10 +191,8 @@ static int manualUtf8Decode(int first_byte) {
 
   if (bytes_to_read > 0) {
     bool valid = true;
-    /* TM-13: the continuation reads are part of sequence assembly — a
-     * fragmented link can split a multibyte char by more than the idle
-     * TIME_OUT_DELAY (20 ms), which used to fail the decode and let
-     * normalize_legacy re-insert the raw bytes as Latin-1 mojibake. */
+    /* TM-13: continuation reads use the assembly timeout — a fragmented link
+     * splitting a multibyte char must not fail decode into mojibake. */
     timeout(SEQUENCE_ASSEMBLY_TIMEOUT);
     for (int i = 0; i < bytes_to_read; i++) {
       int next_byte = getch();
@@ -213,15 +204,8 @@ static int manualUtf8Decode(int first_byte) {
     }
     timeout(TIME_OUT_DELAY);
     if (valid) {
-      /* DM-07: value-level rejection. Lead 0xF0-0xF7 with overflow continuations
-         decoded past U+10FFFF (e.g. F7 BF BF BF -> 0x1FFFFF) and surrogates /
-         overlong forms decoded "happily"; unicode_to_utf8 then turned the
-         out-of-range values into a literal NUL byte (inserted, saved to disk,
-         unundoable delete actions, buffer/file divergence on reload). Reject
-         them here; the caller falls through to normalize_legacy()'s Tier-3
-         fallback, which re-inserts each raw byte as its Latin-1 codepoint —
-         the pipeline's designed behavior for undecodable bytes (a stray high
-         byte already took that path). No phantom NUL, buffer stays valid UTF-8. */
+      /* DM-07: reject >U+10FFFF / surrogates / overlongs — unicode_to_utf8 would
+         emit a phantom NUL; ERR falls through to normalize_legacy's Latin-1 path. */
       if (codepoint > 0x10FFFF) {
         return ERR;
       }

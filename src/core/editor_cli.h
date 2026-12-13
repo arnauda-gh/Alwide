@@ -14,21 +14,15 @@ typedef struct {
   int file_count;
 } CliOptions;
 
-/**
- * Parses CLI flags (--no-lsp, --dev-assets, --dump-state[=<path>], --help, --)
- * and compacts file arguments in place (CO-02: directory guard + dedup).
- */
+/** Parses CLI flags (--no-lsp, --dev-assets, --dump-state[=<path>], --help, --)
+ * and compacts file arguments in place (CO-02: directory guard + dedup). */
 CliOptions cli_parseArgs(int argc, char** argv);
 
 /** CO-02: prints the usage summary (stdout for --help, stderr for errors). */
 void cli_printUsage(FILE* out);
 
-/**
- * CO-02: handles --help (usage on stdout, exit(0)) and usage errors (error
- * message + usage on stderr, exit(2)) BEFORE any terminal/config setup —
- * exits the process directly, so main stays free of CLI-specific logic.
- * Returns only when normal startup must continue.
- */
+/** CO-02: handle --help / usage errors (exit directly, before terminal setup);
+ * returns only when startup must continue. */
 void cli_handleUsage(CliOptions* cli);
 
 #endif // ALWIDE_EDITOR_CLI_H

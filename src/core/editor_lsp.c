@@ -62,13 +62,8 @@ void waitForLspResponse(EditorContext* ctx, int timeout_ms) {
     usleep(5000); // 5ms
   }
 
-  // LSP-04: the wait timed out with a formatting response still in flight —
-  // the caller (Ctrl+S) is about to save the buffer as-is. Unregister the
-  // pending formatting request context(s) for the active file so the late
-  // response hits the orphan-drop path (LSP-01) instead of being applied over
-  // whatever the buffer holds by then (typed edits would be silently lost,
-  // and the saved state would diverge from the buffer). No $/cancelRequest is
-  // sent: the server may still answer, and the answer is dropped as an orphan.
+  // LSP-04: wait timed out with formatting in flight — drop the pending contexts
+  // so the late answer hits the orphan path (LSP-01); no $/cancelRequest sent.
   if (timed_out) {
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     int dropped = 0;
