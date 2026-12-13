@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "../../data-management/file_management.h"
-#include "../../io-management/workspace_settings.h"
+#include "../../io-management/workspace.h"
 #include "../../terminal/key_management.h"
 #include "../../terminal/term_handler.h"
 #include "../../terminal/windows/edw.h"
@@ -337,7 +337,7 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
   }
 }
 
-void restoreNavigationHistory(NavigationHistory* nh, struct WorkspaceSettings* settings) {
+void restoreNavigationHistory(NavigationHistory* nh, struct Workspace* settings) {
   nh->back_stack.size = settings->nav_back_size;
   for (int i = 0; i < settings->nav_back_size; i++) {
     nh->back_stack.items[i] = settings->nav_back_items[i];
@@ -349,7 +349,7 @@ void restoreNavigationHistory(NavigationHistory* nh, struct WorkspaceSettings* s
   }
 }
 
-void saveNavigationHistoryToSettings(struct WorkspaceSettings* settings, NavigationHistory* nh) {
+void saveNavigationHistoryToSettings(struct Workspace* settings, NavigationHistory* nh) {
   settings->nav_back_size = nh->back_stack.size;
   if (nh->back_stack.size > 0) {
     settings->nav_back_items = malloc(nh->back_stack.size * sizeof(NavigationLocation));

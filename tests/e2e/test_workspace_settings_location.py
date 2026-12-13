@@ -28,10 +28,7 @@ def make_settings(files, current_opened_file=0):
 
 class TestWorkspaceSettingsLocation(unittest.TestCase):
     def new_settings_dir(self, s):
-        return os.path.join(s.state_home, "alwide", "workspace_settings")
-
-    def legacy_settings_dir(self, s):
-        return os.path.join(s.home_dir, ".config", "alwide", ".workspace_settings")
+        return os.path.join(s.state_home, "alwide", "workspace")
 
     def read_single_settings(self, directory):
         entries = os.listdir(directory)
@@ -57,9 +54,6 @@ class TestWorkspaceSettingsLocation(unittest.TestCase):
             self.assertEqual(data["file_count"], len(expected))
             self.assertEqual(data["files"], expected)
 
-            # The legacy location must not be created anymore.
-            self.assertFalse(os.path.exists(self.legacy_settings_dir(s)))
-
     def test_session_restored_from_state_dir_and_rewritten_on_quit(self):
         with AlwideSession() as s:
             p1 = s.write_file("a.txt", "alpha")
@@ -78,35 +72,10 @@ class TestWorkspaceSettingsLocation(unittest.TestCase):
             self.assertEqual(state["file_count"], 2)
             self.assertEqual({os.path.basename(fi["path"]) for fi in state["files"]}, {"a.txt", "b.txt"})
 
-            # Quit re-saved the settings to the new location; the legacy location stays untouched.
+            # Quit re-saved the settings to the new location.
             name, data = self.read_single_settings(new_dir)
             self.assertEqual(data["file_count"], 2)
             self.assertEqual(sorted(data["files"]), sorted([p1, p2]))
-            self.assertFalse(os.path.exists(self.legacy_settings_dir(s)))
-
-    def test_legacy_settings_fallback_then_rewritten_to_state_dir(self):
-        with AlwideSession() as s:
-            p1 = s.write_file("a.txt", "alpha")
-            p2 = s.write_file("b.txt", "beta")
-
-            legacy_dir = self.legacy_settings_dir(s)
-            os.makedirs(legacy_dir, exist_ok=True)
-            with open(os.path.join(legacy_dir, fnv1a64_path_hash(os.path.realpath(s.work_dir))), "w",
-                      encoding="utf-8") as f:
-                json.dump(make_settings([p1, p2]), f)
-
-            s.start(args=[s.work_dir])
-            state = s.quit(expect_quit_popup=False)
-
-            # Session carried forward from the legacy location.
-            self.assertEqual(state["file_count"], 2)
-            self.assertEqual({os.path.basename(fi["path"]) for fi in state["files"]}, {"a.txt", "b.txt"})
-
-            # After the save, the new location holds the entry; legacy data is never deleted.
-            name, data = self.read_single_settings(self.new_settings_dir(s))
-            self.assertEqual(data["file_count"], 2)
-            self.assertEqual(sorted(data["files"]), sorted([p1, p2]))
-            self.assertTrue(os.path.isfile(os.path.join(legacy_dir, name)))
 
 
 class TestWorkspaceSettingsHomeStateDir(unittest.TestCase):
@@ -121,12 +90,12 @@ class TestWorkspaceSettingsHomeStateDir(unittest.TestCase):
             s.start(args=[s.work_dir])
             s.quit(expect_quit_popup=False)
 
-            home_dir = os.path.join(s.home_dir, ".local", "state", "alwide", "workspace_settings")
+            home_dir = os.path.join(s.home_dir, ".local", "state", "alwide", "workspace")
             self.assertTrue(os.path.isdir(home_dir))
             self.assertEqual(stat.S_IMODE(os.stat(home_dir).st_mode), 0o700)
             self.assertEqual(len(os.listdir(home_dir)), 1)
             # And nothing landed under XDG_STATE_HOME.
-            self.assertFalse(os.path.exists(os.path.join(s.state_home, "alwide", "workspace_settings")))
+            self.assertFalse(os.path.exists(os.path.join(s.state_home, "alwide", "workspace")))
 
 
 if __name__ == "__main__":

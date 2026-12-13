@@ -28,7 +28,7 @@
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/language_feature.h"
 #include "data-management/encoding/utf8.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as tests/c/test_dm04_read_bounds.c.
@@ -38,7 +38,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int fail(const char* msg, Unicode c, Char_U8 got) {
   printf("FAIL: unicode_to_utf8(U+%X) -> %02x %02x %02x %02x: %s\n", c, (unsigned char)got.t[0],

@@ -28,7 +28,7 @@
 #include "advanced/lsp/lsp_handler.h"
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/language_feature.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/highlight.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
@@ -39,7 +39,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 // One simulated frame: K ordered zero-width descriptors.
 static void build_frame(WindowHighlightDescriptor* whd, int k) {

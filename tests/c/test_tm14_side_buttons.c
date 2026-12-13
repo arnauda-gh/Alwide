@@ -32,7 +32,7 @@
 #include "advanced/lsp/lsp_handler.h"
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/language_feature.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/key_management.h"
 
 static int failures = 0;
@@ -55,7 +55,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 int main(void) {
 

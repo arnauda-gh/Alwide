@@ -61,7 +61,7 @@
 #include "config/language_feature.h"
 #include "data-management/file_management.h"
 #include "environnement/constants.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/term_handler.h"
 #include "terminal/windows/edw.h"
 #include "terminal/windows/gui_entities.h"
@@ -78,7 +78,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int failures = 0;
 

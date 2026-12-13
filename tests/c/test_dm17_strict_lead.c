@@ -37,7 +37,7 @@
 #include "config/language_feature.h"
 #include "data-management/encoding/utf8.h"
 #include "data-management/utf_8_extractor.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as tests/c/test_dm04_read_bounds.c.
@@ -47,7 +47,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int fail(const char* msg) {
   printf("FAIL: %s\n", msg);

@@ -10,7 +10,7 @@
 #include "advanced/lsp/lsp_client.h"
 #include "advanced/lsp/lsp_handler.h"
 #include "advanced/tree-sitter/tree_manager.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "utils/tools.h"
 
 //     if (poll(&(struct pollfd){.fd = lsp.inpipefd[0], .events = POLLIN}, 1, 0) == 1) {
@@ -21,9 +21,9 @@ int color_index = 100;
 cJSON* config;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings loaded_settings;
+Workspace loaded_settings;
 LF_LanguageFeatureList language_features;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 
 int main(int argc, char** args) {

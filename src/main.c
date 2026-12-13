@@ -14,7 +14,7 @@
 #include "data-management/file_management.h"
 #include "environnement/global_variables.h"
 #include "environnement/setup.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/highlight.h"
 #include "terminal/key_management.h"
 #include "terminal/term_handler.h"
@@ -27,7 +27,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 
 int main(int argc, char** argv) {

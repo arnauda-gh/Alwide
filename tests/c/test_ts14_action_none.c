@@ -49,7 +49,7 @@
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/language_feature.h"
 #include "data-management/state_control.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as src/test_ts19_lang_id.c / src/test_line.c. The probe never
@@ -60,7 +60,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 int main(void) {
   // ---- Check 1: the consumer must not touch the tree for ACTION_NONE ----

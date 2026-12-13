@@ -22,7 +22,7 @@
 
 #include "advanced/lsp/lsp_handler.h"
 #include "advanced/tree-sitter/tree_query.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as src/test_line.c. The probe never uses them -- capture_count
@@ -33,7 +33,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 // Defined in tree_query.c without a header declaration; mirror the definition.
 bool extractInjectionDataFromCapture(Cursor* cursor, TSQuery* query, TSQueryMatch* qmatch,

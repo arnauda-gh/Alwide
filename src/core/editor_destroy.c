@@ -14,7 +14,7 @@
 #include "../environnement/constants.h"
 #include "../environnement/global_variables.h"
 #include "../io-management/io_explorer.h"
-#include "../io-management/workspace_settings.h"
+#include "../io-management/workspace.h"
 #include "../terminal/highlight.h"
 #include "../terminal/kitty_protocol.h"
 #include "../terminal/term_control.h"
@@ -40,13 +40,13 @@ static void finalizeWorkspace(EditorContext* ctx) {
 
   // Save workspace settings if they were used
   if (workspace_settings.is_used == true) {
-    WorkspaceSettings new_settings;
-    getWorkspaceSettingsForCurrentDir(&new_settings, ctx->files, ctx->file_count, ctx->current_file_index,
+    Workspace new_settings;
+    getWorkspaceForCurrentDir(&new_settings, ctx->files, ctx->file_count, ctx->current_file_index,
                                       ctx->gui_context.ofw_context.ofw_height != 0,
                                       ctx->gui_context.few_context.few_width != 0, FILE_EXPLORER_WIDTH);
     saveNavigationHistoryToSettings(&new_settings, &ctx->nav_history);
-    saveWorkspaceSettings(workspace_settings.dir_path, &new_settings);
-    destroyWorkspaceSettings(&new_settings);
+    saveWorkspace(workspace_settings.dir_path, &new_settings);
+    destroyWorkspace(&new_settings);
   }
 }
 

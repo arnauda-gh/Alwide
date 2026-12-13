@@ -23,7 +23,7 @@
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/language_feature.h"
 #include "data-management/state_control.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "utils/tools.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
@@ -34,7 +34,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);

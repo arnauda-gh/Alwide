@@ -21,7 +21,7 @@
 #include "advanced/lsp/lsp_handler.h"
 #include "config/config.h"
 #include "config/language_feature.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "utils/tools.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
@@ -32,7 +32,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 int main(void) {
   int failures = 0;

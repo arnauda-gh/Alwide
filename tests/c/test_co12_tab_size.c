@@ -25,7 +25,7 @@
 #include "advanced/lsp/lsp_handler.h"
 #include "config/config.h"
 #include "config/language_feature.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as test_ts19_lang_id.c. LF_loadLanguageFeatures only touches
@@ -37,7 +37,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int write_fixture(const char* dir) {
   static const char* json =

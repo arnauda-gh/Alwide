@@ -1,6 +1,6 @@
 // CO-11a discriminator (guard probe + code-level proof):
 //
-// saveWorkspaceSettings wrote NON-ATOMICALLY: fopen(abs, "w") truncated the
+// saveWorkspace wrote NON-ATOMICALLY: fopen(abs, "w") truncated the
 // settings file IMMEDIATELY and cJSON_Print ran afterwards -- a print failure
 // (or a kill between fopen/fclose) left the file EMPTY, so all tabs/UI/nav
 // state were silently lost on the next start. No temp+rename, no O_NOFOLLOW,
@@ -38,7 +38,7 @@
 #include "advanced/lsp/lsp_handler.h"
 #include "config/config.h"
 #include "config/language_feature.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as test_co12_tab_size.c.
@@ -48,7 +48,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int failures = 0;
 
@@ -113,13 +113,13 @@ int main(void) {
   setenv("HOME", root, 1);
 
   char settings_dir[512];
-  if (!getAlwideStateDir(settings_dir, sizeof(settings_dir), FOLDER_DIR_SETTINGS_NAME)) {
+  if (!getAlwideStateDir(settings_dir, sizeof(settings_dir), DIR_WORKSPACE_NAME)) {
     printf("FAIL: getAlwideStateDir failed\n");
     return 1;
   }
 
   // Build a settings payload: 2 files + 2 nav-back entries.
-  WorkspaceSettings out;
+  Workspace out;
   memset(&out, 0, sizeof(out));
   out.is_used = true;
   out.file_count = 2;
@@ -137,11 +137,11 @@ int main(void) {
   out.nav_back_items[1].row = 7;
 
   // Case 1: round-trip.
-  saveWorkspaceSettings(work_dir, &out);
-  WorkspaceSettings in;
+  saveWorkspace(work_dir, &out);
+  Workspace in;
   memset(&in, 0, sizeof(in));
-  if (!loadWorkspaceSettings(work_dir, &in)) {
-    CHECK(0, "loadWorkspaceSettings failed after save (round-trip broken)");
+  if (!loadWorkspace(work_dir, &in)) {
+    CHECK(0, "loadWorkspace failed after save (round-trip broken)");
   }
   else {
     CHECK(in.file_count == 2, "round-trip file_count = %d, expected 2", in.file_count);
@@ -153,7 +153,7 @@ int main(void) {
     if (in.nav_back_size == 2) {
       CHECK(in.nav_back_items[0].row == 5 && in.nav_back_items[1].row == 7, "round-trip nav rows mismatch");
     }
-    destroyWorkspaceSettings(&in);
+    destroyWorkspace(&in);
   }
 
   // Case 2: no temp leftovers after the successful save.
@@ -172,7 +172,7 @@ int main(void) {
   // Case 3: failed save -- target replaced by a directory (rename hits EISDIR).
   unlink(target);
   mkdir(target, 0700);
-  saveWorkspaceSettings(work_dir, &out); // must fail safely
+  saveWorkspace(work_dir, &out); // must fail safely
   struct stat st;
   CHECK(stat(target, &st) == 0 && S_ISDIR(st.st_mode), "target directory must survive the failed save");
   CHECK(count_temp_leftovers(settings_dir) == 0, "temp leftovers after dir-target save: %d",
@@ -185,7 +185,7 @@ int main(void) {
   // Pre-fix: fopen("w") truncates the target first, the write then fails ->
   // old state destroyed (the CO-11a scenario) -> FAIL. Post-fix: the temp
   // write fails, the temp is removed, the target is never opened -> PASS.
-  saveWorkspaceSettings(work_dir, &out);
+  saveWorkspace(work_dir, &out);
   static char old_bytes[8192];
   long old_len = read_file_bytes(target, old_bytes, (long)sizeof(old_bytes));
   CHECK(old_len > 0, "settings target missing/empty before the failure case (size %ld)", old_len);
@@ -193,7 +193,7 @@ int main(void) {
   struct rlimit rl_small = {.rlim_cur = 64, .rlim_max = 64};
   setrlimit(RLIMIT_FSIZE, &rl_small);
   out.current_opened_file = 100; // changed payload -> pre-fix writes it partially, post-fix must not
-  saveWorkspaceSettings(work_dir, &out);
+  saveWorkspace(work_dir, &out);
   struct rlimit rl_unlimited = {.rlim_cur = RLIM_INFINITY, .rlim_max = RLIM_INFINITY};
   setrlimit(RLIMIT_FSIZE, &rl_unlimited);
   static char new_bytes[8192];

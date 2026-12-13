@@ -32,7 +32,7 @@
 #include "data-management/file_management.h"
 #include "data-management/file_structure.h"
 #include "data-management/utf_8_extractor.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as src/test_ts19_lang_id.c / src/test_line.c.
@@ -42,7 +42,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 int main(void) {
   // Line content: 'c' 'a' 'f' é -> actual UTF-8 footprint 1+1+1+2 = 5 bytes.

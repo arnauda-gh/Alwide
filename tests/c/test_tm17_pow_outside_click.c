@@ -34,7 +34,7 @@
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/language_feature.h"
 #include "data-management/file_management.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "core/editor_context.h"
 #include "terminal/click_handler.h"
 #include "terminal/highlight.h"
@@ -49,7 +49,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int failures = 0;
 

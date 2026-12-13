@@ -31,7 +31,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/key_management.h"
 #include "utils/logger.h"
 
@@ -43,7 +43,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-struct WorkspaceSettings workspace_settings;
+struct Workspace workspace_settings;
 
 static int failures = 0;
 

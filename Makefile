@@ -128,7 +128,7 @@ SRC_MODULES= \
 	src/terminal/windows/popups/language_popup.c \
 	src/config/config.c \
 	src/config/language_feature.c \
-	src/io-management/workspace_settings.c \
+	src/io-management/workspace.c \
 	src/advanced/lsp/lsp_handler.c \
 	src/advanced/lsp/lsp_notification_dispatcher.c \
 	src/advanced/lsp/lsp_response_dispatcher.c \

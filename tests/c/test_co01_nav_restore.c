@@ -3,7 +3,7 @@
 //
 // restoreNavigationHistory copies settings->nav_back_size entries into
 // NavigationStack.items[MAX_NAV_HISTORY] (100) -- NavigationHistory lives inside
-// EditorContext ctx on main's stack (main.c). JSONToWorkspaceSettings parsed the
+// EditorContext ctx on main's stack (main.c). JSONToWorkspace parsed the
 // nav arrays with cJSON_GetArraySize and NO clamp (the files array WAS clamped),
 // so a workspace-settings file with >100 nav_back/nav_forward entries smashed
 // the stack at startup (ASAN stack-buffer-overflow); the nav heap arrays were
@@ -11,7 +11,7 @@
 // the save side (saveNavigationHistoryToSettings).
 //
 // Fix: clamp nav_back/nav_forward parse capacity to MAX_NAV_HISTORY in
-// JSONToWorkspaceSettings + NULL-check the heap arrays.
+// JSONToWorkspace + NULL-check the heap arrays.
 //
 // Expected values are LITERALS (not MAX_NAV_HISTORY) so this probe compiles
 // against the PRE-fix source and fails there (200 != 100, clean assert before
@@ -30,7 +30,7 @@
 #include "config/config.h"
 #include "config/language_feature.h"
 #include "core/features/navigation_history.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as test_co12_tab_size.c.
@@ -40,7 +40,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int failures = 0;
 
@@ -91,10 +91,10 @@ int main(void) {
   // entries kept in order. Pre-fix: sizes 200/150 -> FAIL here (before any
   // stack-unsafe restore call).
   {
-    WorkspaceSettings ws;
+    Workspace ws;
     memset(&ws, 0, sizeof(ws));
     cJSON* json = make_root(make_nav_array(200, 0), make_nav_array(150, 0));
-    JSONToWorkspaceSettings(&ws, json);
+    JSONToWorkspace(&ws, json);
     CHECK(ws.nav_back_size == 100, "nav_back_size = %d, expected 100 (200-entry array must clamp)", ws.nav_back_size);
     CHECK(ws.nav_forward_size == 100, "nav_forward_size = %d, expected 100 (150-entry array must clamp)",
           ws.nav_forward_size);
@@ -107,21 +107,21 @@ int main(void) {
       CHECK(ws.nav_forward_items[99].row == 99, "nav_forward_items[99].row = %d, expected 99",
             ws.nav_forward_items[99].row);
     }
-    destroyWorkspaceSettings(&ws);
+    destroyWorkspace(&ws);
     cJSON_Delete(json);
   }
 
   // Case 2: exact boundary (100 entries) -> kept whole, no truncation.
   {
-    WorkspaceSettings ws;
+    Workspace ws;
     memset(&ws, 0, sizeof(ws));
     cJSON* json = make_root(make_nav_array(100, 0), cJSON_CreateArray());
-    JSONToWorkspaceSettings(&ws, json);
+    JSONToWorkspace(&ws, json);
     CHECK(ws.nav_back_size == 100, "nav_back_size = %d, expected 100 (exact boundary kept)", ws.nav_back_size);
     if (ws.nav_back_size == 100) {
       CHECK(ws.nav_back_items[99].row == 99, "nav_back_items[99].row = %d, expected 99", ws.nav_back_items[99].row);
     }
-    destroyWorkspaceSettings(&ws);
+    destroyWorkspace(&ws);
     cJSON_Delete(json);
   }
 
@@ -129,10 +129,10 @@ int main(void) {
   // entries, first 3 are the "untitled" sentinel -> capacity clamps to 100,
   // 3 sentinels skipped -> 97 kept, no sentinel survives.
   {
-    WorkspaceSettings ws;
+    Workspace ws;
     memset(&ws, 0, sizeof(ws));
     cJSON* json = make_root(make_nav_array(105, 1), cJSON_CreateArray());
-    JSONToWorkspaceSettings(&ws, json);
+    JSONToWorkspace(&ws, json);
     CHECK(ws.nav_back_size == 97, "nav_back_size = %d, expected 97 (100 clamped entries minus 3 sentinels)",
           ws.nav_back_size);
     if (ws.nav_back_size == 97) {
@@ -141,7 +141,7 @@ int main(void) {
             ws.nav_back_items[0].file_path);
       CHECK(ws.nav_back_items[96].row == 99, "nav_back_items[96].row = %d, expected 99", ws.nav_back_items[96].row);
     }
-    destroyWorkspaceSettings(&ws);
+    destroyWorkspace(&ws);
     cJSON_Delete(json);
   }
 
@@ -150,10 +150,10 @@ int main(void) {
   // (pre-fix the case-1 asserts fail first; reaching here pre-fix would itself
   // overflow -- which is the bug).
   {
-    WorkspaceSettings ws;
+    Workspace ws;
     memset(&ws, 0, sizeof(ws));
     cJSON* json = make_root(make_nav_array(200, 0), make_nav_array(150, 0));
-    JSONToWorkspaceSettings(&ws, json);
+    JSONToWorkspace(&ws, json);
     NavigationHistory nh;
     initNavigationHistory(&nh);
     restoreNavigationHistory(&nh, &ws);
@@ -162,7 +162,7 @@ int main(void) {
     if (nh.back_stack.size == 100) {
       CHECK(nh.back_stack.items[99].row == 99, "restored items[99].row = %d, expected 99", nh.back_stack.items[99].row);
     }
-    destroyWorkspaceSettings(&ws);
+    destroyWorkspace(&ws);
     cJSON_Delete(json);
   }
 

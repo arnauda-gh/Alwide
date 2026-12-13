@@ -78,7 +78,7 @@
 #include "data-management/file_management.h"
 #include "data-management/file_structure.h"
 #include "data-management/utf_8_extractor.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/highlight.h"
 #include "terminal/windows/edw.h"
 
@@ -90,7 +90,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static int failures = 0;
 

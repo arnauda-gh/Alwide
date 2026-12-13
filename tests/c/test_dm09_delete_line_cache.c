@@ -27,7 +27,7 @@
 #include "config/language_feature.h"
 #include "data-management/file_management.h"
 #include "data-management/file_structure.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 
 // Stub globals normally defined in src/main.c (excluded from $(OBJECTS));
 // same pattern as tests/c/test_dm04_read_bounds.c.
@@ -37,7 +37,7 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 static void insert_single_byte(Cursor* c, char b) {
   Char_U8 ch = {{0, 0, 0, 0}};

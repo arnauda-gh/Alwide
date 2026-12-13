@@ -16,14 +16,14 @@ alongside `state_control`:
 
 Files touched:
 
-- `src/io-management/workspace_settings.h` — `FOLDER_DIR_SETTINGS_NAME` value renamed
+- `../../src/io-management/workspace.h` — `FOLDER_DIR_SETTINGS_NAME` value renamed
   `".workspace_settings"` → `"workspace_settings"` (no leading dot, per directive). It is
   now used solely as the `getAlwideStateDir` subdir argument. Audit: the macro had exactly
   one consumer file (`workspace_settings.c`, 3 sites); the stray debug files
   (`src/test_file.c`, `src/test_line.c`, `src/lsp_test.c`) include the header but never
   reference the macro, and are not part of the default build (`executable=al`), so the
   build stays green.
-- `src/io-management/workspace_settings.c`:
+- `../../src/io-management/workspace.c`:
   - `touchDirSettingsFolder()` — repointed to `getAlwideStateDir(..., "workspace_settings")`.
     Privacy is preserved: `getAlwideStateDir` → `resolvePrivateSubdir` → `ensurePrivateDir`
     does `mkdir_p(0700)` + owner check + `chmod 0700`, so the new folder is created 0700
@@ -77,7 +77,7 @@ This matches `state_control`'s existing behavior; no special handling added (per
 ## Notes for the batch-F CO-11 agent
 
 - The non-atomic write half of CO-11 (mkstemp+rename, `O_NOFOLLOW`, fsync) now targets the NEW
-  path: `saveWorkspaceSettings()` in `src/io-management/workspace_settings.c` opens
+  path: `saveWorkspaceSettings()` in `../../src/io-management/workspace.c` opens
   `<getAlwideStateDir(..., "workspace_settings")>/<hash>` with plain `fopen("w")` — same
   truncation/corruption window as before, just at the new location. The state dir itself is
   already 0700 and owner-checked (`ensurePrivateDir`), so the attack surface is unchanged
