@@ -16,7 +16,7 @@ void printChar_U8(FILE* f, Char_U8 ch) {
 
 int sizeChar_U8(Char_U8 ch) { return utf8_size(ch); }
 
-Char_U8 readChar_U8FromFileWithFirstUsingFd(int fd, char c) {
+Char_U8 readChar_U8FromFdWithFirst(int fd, char c) {
   /* DM-06: the caller already consumed the first byte `c` from the stream.
      Gather up to `size - 1` continuation candidates, then route the whole
      thing through the validating reader (readChar_U8FromUntrustedArray) so a

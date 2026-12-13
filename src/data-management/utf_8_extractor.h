@@ -27,7 +27,7 @@ int sizeChar_U8(Char_U8 ch);
  * already consumed from it (raw fd, no pushback). Malformed or truncated
  * sequences yield a single '?' via readChar_U8FromUntrustedArray (DM-06).
  */
-Char_U8 readChar_U8FromFileWithFirstUsingFd(int fd, char c);
+Char_U8 readChar_U8FromFdWithFirst(int fd, char c);
 
 /**
  * Return the first Char_U8 from a Unicode codepoint.
