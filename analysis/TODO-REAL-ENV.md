@@ -45,3 +45,42 @@ sending the standard encoding is a 100% no-op.
 5. Needs from user: which terminal emulator(s) they test with.
 
 **Status:** OPEN — documented, not investigated (user will batch these).
+
+---
+
+# PART 2 — Architecture TODOs (user-directed, 2026-12-13)
+
+## A. Single path/dir resolution API — "where goes where" rework
+
+**The fact:** the repo has NO single authority for "which folder does what".
+Path/dir knowledge is fragmented across ad-hoc `getenv` sites and per-module
+assembly:
+
+- `tools.c`: `getAlwideStateDir` (XDG_STATE_HOME → HOME → /tmp fallback,
+  absolute-validated for XDG only), `getAlwideRuntimeDir` (XDG_RUNTIME_DIR).
+- `config.c`: HOME + `ALWIDE_ASSETS_PATH` assembly, no absolute validation.
+- `viewport_history.c` (×3), `language_feature.c`: HOME-based paths, ad hoc.
+- `editor_init.c` / `workspace.c`: CO-17 trusted-cwd block (getcwd → PWD
+  fallback + isDir) — the SAME block duplicated.
+- `lsp_handler.c:291`: `getenv("PWD")` returned RAW (the one unvalidated
+  $PWD-as-directory site; LSP-17 handles NULL only).
+- temp dir: no unified notion (mkstemp sites resolve their own parents).
+
+**The goal (user):** ONE api, ONE way to get pwd / cwd / state dir / temp dir /
+config dir / assets dir / runtime dir. Every consumer calls the same module;
+trust rules (absolute-validation, getcwd-over-$PWD, isDir checks) live in ONE
+place instead of being re-invented (or forgotten) per call site.
+
+**Sketch:** new `src/utils/paths.{c,h}` — e.g. `paths_cwd(buf,n)` (CO-17
+logic), `paths_pwd_fallback(buf,n)`, `paths_state_dir(sub,buf,n)`,
+`paths_runtime_dir(...)`, `paths_config_dir(...)`, `paths_temp_dir(...)`,
+`paths_assets_dir(...)`; migrate all listed consumers; centralize the env
+trust policy (XDG absolute-check extended to HOME branches per the audit).
+
+**First step already designed (see audit 2026-12-13):** extract the CO-17
+block into `tools.c:getTrustedCwd`, use it in editor_init.c + workspace.c +
+lsp_handler.c:291 (closes the raw-$PWD gap); add `home[0]=='/'` validation in
+tools.c HOME branch + config.c. The full paths-module rework supersedes that
+as step 1 of this TODO when picked up.
+
+**Status:** OPEN — design sketch recorded; not started.
