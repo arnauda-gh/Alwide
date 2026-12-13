@@ -84,3 +84,19 @@ tools.c HOME branch + config.c. The full paths-module rework supersedes that
 as step 1 of this TODO when picked up.
 
 **Status:** OPEN — design sketch recorded; not started.
+
+## B. test_co13_rapid_copy flake under high parallelism
+
+**Fact (2026-12-13):** `test_co13_rapid_copy` failed 2/9 suite runs
+(content assertion on the mock helper's `out.$$` files), standalone
+always OK, never reproduced in 4 subsequent full-suite runs. The test's
+mock does `sleep 0.6; cat > out.$$` per copy — under 63-worker
+contention the helper completion can lag the test's read, or rapid
+copies interleave. COPY path only (saveToClipBoard) — unrelated to any
+pending src change (observed while testing CO-04 notify follow-up).
+
+**Plan:** reproduce under `E2E_JOBS=63` with the failure tail captured;
+likely fix = wait-for-file-content polling in the test instead of fixed
+timing, or `$$`→`$PPID`-unique naming. Low priority (intermittent).
+
+**Status:** OPEN — logged during CO-04 notify work.
