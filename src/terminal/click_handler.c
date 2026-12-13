@@ -355,13 +355,7 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
 
   // Interaction chain (matches original else-if logic)
   if (isClickInsideWindow(gui->edw_context.lnw, m)) {
-    handle_editor_lnw_interaction(gui, *screen_y, m, file, whd);
-    // TM-15: a gutter click must NOT fall through to handle_editor_cursor_action:
-    // with x_click < 0 (the click is left of ftw) getLineIdForScreenX maps the
-    // cursor to the viewport's left edge. Consume every non-scroll gutter event;
-    // wheel events still fall through so scrolling over the gutter keeps
-    // scrolling the editor (and can dismiss a DIAGNOSTICS/HOVER popup below).
-    if (!is_scroll_up(m) && !is_scroll_down(m) && !is_scroll_left(m) && !is_scroll_right(m)) {
+    if (handle_editor_lnw_interaction(gui, *screen_y, m, file, whd)) {
       return;
     }
   }
