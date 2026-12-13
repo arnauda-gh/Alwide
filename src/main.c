@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdio.h>
 
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/config.h"
@@ -64,7 +65,13 @@ int main(int argc, char** argv) {
   }
 
   /// --- Setup Opened Files ---
-  setupOpenedFiles(&ctx.file_count, cli.files, &ctx.files);
+  if (!setupOpenedFiles(&ctx.file_count, cli.files, &ctx.files)) {
+    // DM-13: unrecoverable OOM before the editor loop — no file container
+    // exists; abort with an error instead of dereferencing NULL.
+    fprintf(stderr, "FATAL: out of memory while setting up opened files.\r\n");
+    endwin();
+    return 1;
+  }
 
   /// --- Setup File Explorer ---
   setupFileExplorer(&ctx);

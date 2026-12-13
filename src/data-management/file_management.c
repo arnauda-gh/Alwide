@@ -55,10 +55,25 @@ void openNewFile(char* file_path, FileContainer** files, int* file_count, int* c
 
   // Reallocate files to handle one more file.
   (*file_count)++;
-  *files = realloc(*files, *file_count * sizeof(FileContainer));
+  // DM-13: check the realloc — on failure it leaves the OLD block untouched:
+  // roll back the count and abort the open gracefully instead of doing NULL
+  // arithmetic at the setup call below.
+  FileContainer* new_files = realloc(*files, *file_count * sizeof(FileContainer));
+  if (new_files == NULL) {
+    (*file_count)--;
+    fprintf(stderr, "Impossible to open file, out of memory.\r\n");
+    return;
+  }
+  *files = new_files;
 
   // Setup new file container with clicked file
-  setupFileContainer(file_path, *files + *file_count - 1);
+  if (!setupFileContainer(file_path, *files + *file_count - 1)) {
+    // DM-13: OOM inside container setup — the slot was never fully
+    // initialized; roll back the count and abort the open.
+    (*file_count)--;
+    fprintf(stderr, "Impossible to open file, out of memory.\r\n");
+    return;
+  }
 
   if ((*files)[*file_count - 1].lsp_datas.is_enable) {
     char* dump = dumpSelection(tryToReachAbsPosition((*files)[*file_count - 1].cursor, 1, 0),
@@ -88,7 +103,12 @@ void closeFile(FileContainer** files, int* file_count, int* current_file, bool* 
   (*file_count)--;
 
   // realloc files to avoid excess of mem.
-  *files = realloc(*files, *file_count * sizeof(FileContainer));
+  // DM-13: on OOM keep the old (larger) block — realloc leaves it valid on
+  // failure; capacity > count is harmless.
+  FileContainer* shrunk = realloc(*files, *file_count * sizeof(FileContainer));
+  if (shrunk != NULL) {
+    *files = shrunk;
+  }
   *refresh_local_vars = true;
 }
 
@@ -99,13 +119,21 @@ Cursor createRoot(IO_FileID file, LF_Tabulation* tab) {
   return initNewWrittableFile();
 }
 
-void setupFileContainer(char* path, FileContainer* container) {
+bool setupFileContainer(char* path, FileContainer* container) {
   setupFile(path, &container->io_file);
   container->screen_x = 1;
   container->screen_y = 1;
   container->old_screen_x = -1;
   container->old_screen_y = -1;
   container->history_root = malloc(sizeof(History));
+  if (container->history_root == NULL) {
+    // DM-13: OOM — abort the setup; the container is half-initialized and
+    // must not be used (callers roll back / abort). Without this the NULL
+    // root/frame reached loadCurrentStateControl and the saved_state_id
+    // deref below.
+    fprintf(stderr, "Impossible to set up file container, out of memory.\r\n");
+    return false;
+  }
   container->history_frame = container->history_root;
 
   container->feature = LF_getFeatureForFile(container->io_file.path_abs);
@@ -123,6 +151,7 @@ void setupFileContainer(char* path, FileContainer* container) {
   container->old_cur = container->cursor; // set the old_cursor after
   loadCurrentStateControl(container->history_root, &container->history_frame, container->io_file);
   container->saved_state_id = container->history_frame->state_id;
+  return true;
 }
 
 
@@ -160,14 +189,24 @@ bool isFileContainerEmpty(FileContainer* container) {
          cursor_eq(container->cursor, moveRight(container->cursor));
 }
 
-void setupOpenedFiles(int* file_count, char** file_names, FileContainer** files) {
+bool setupOpenedFiles(int* file_count, char** file_names, FileContainer** files) {
   // allocating space for file at open.
   *files = malloc(sizeof(FileContainer) * max(1, *file_count));
-
+  if (*files == NULL) {
+    // DM-13: OOM — no file container can be built at all; report and let the
+    // caller abort (the editor loop needs at least one container).
+    *file_count = 0;
+    fprintf(stderr, "Impossible to set up opened files, out of memory.\r\n");
+    return false;
+  }
 
   // Fill files with args
   for (int i = 0; i < *file_count; i++) {
-    setupFileContainer(file_names[i], *files + i);
+    if (!setupFileContainer(file_names[i], *files + i)) {
+      // DM-13: OOM inside container setup — remaining files stay unopened;
+      // the caller decides (startup aborts).
+      return false;
+    }
 
     if ((*files)[i].lsp_datas.is_enable) {
       char* dump = dumpSelection(tryToReachAbsPosition((*files)[i].cursor, 1, 0),
@@ -180,12 +219,15 @@ void setupOpenedFiles(int* file_count, char** file_names, FileContainer** files)
   // If no args setup first untitled file.
   if (*file_count == 0) {
     *file_count = 1;
-    setupFileContainer("", *files);
+    if (!setupFileContainer("", *files)) {
+      return false;
+    }
     if ((*files)[0].lsp_datas.is_enable) {
       LSP_notifyLspFileDidOpen(getLSPServerForLanguage(&lsp_servers, (*files)[0].lsp_datas.lang_id),
                                (*files)[0].io_file.path_abs, "");
     }
   }
+  return true;
 }
 
 FilesState filesStateOf(FileContainer** files, int* size, int* current_file_index, bool* refresh_local_vars) {
@@ -287,7 +329,18 @@ Cursor deleteLineAtCursor(Cursor cursor) {
     cursor = removeLineInFileC(cursor);
   }
   else {
+    // DM-09: single-line branch (absolute_row == 1 && no element after -> the
+    // file has exactly one line, index 0). destroyFullLine empties the line's
+    // segments in place but does NOT touch the FileNode caches, so they go
+    // stale (checkByteCountIntegrity render-assert class + wrong LSP byte
+    // indices). The line itself stays, so its +1 newline slot is kept: subtract
+    // only the content bytes and zero the per-line cache, then re-derive the
+    // absolute byte offsets.
+    FileNode* file = cursor.file_id.file;
     destroyFullLine(cursor.line_id.line);
+    file->byte_count -= file->lines_byte_count[0];
+    file->lines_byte_count[0] = 0;
+    updateAbsoluteByteOffsets(file);
     cursor.line_id = moduloLineIdentifierR(getLineForFileIdentifier(cursor.file_id), 0);
   }
   return cursor;
@@ -370,7 +423,10 @@ Cursor insertCharArrayAtCursor(Cursor cursor, char* chs, LF_Tabulation* tab) {
 #ifdef LOGS
     // assert(checkFileIntegrity(root) == true);
 #endif
-    if (iscntrl(c)) {
+    // DM-15: iscntrl's argument must be representable as unsigned char (or
+    // EOF); a signed char is UB for every byte >= 0x80 of a non-ASCII
+    // paste/undo. Same pattern as io_manager.c:136.
+    if (iscntrl((unsigned char)c)) {
       if (c == '\n') {
 #ifdef LOGS
         // printf("Enter\r\n");
@@ -554,7 +610,10 @@ void selectLine(Cursor* cursor, Cursor* select_cursor) {
   Cursor tmp = cursorOf(cursor->file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor->file_id), 0));
   select_cursor->file_id = tryToReachAbsRow(cursor->file_id, cursor_row(*cursor) + 1);
   if (cursor_row(*select_cursor) == cursor_row(*cursor)) {
-    tmp = moveLeft(tmp);
+    // DM-14: last line — there is no next line to reach. Keep `tmp` at the
+    // line start: moveLeft() here would walk onto the PREVIOUS line's last
+    // column, making the selection span the newline boundary
+    // ([prev-line-end, line-end]) instead of the current line.
     select_cursor->line_id = getLastLineNode(getLineForFileIdentifier(cursor->file_id));
   }
   else {
@@ -814,15 +873,18 @@ bool tb_handleKey(TextBuffer* tb, int key, PayloadStateChange* state_change) {
 
     case K_SPECIAL(K_MOD_CTRL, 'v'):
       deleteSelectionWithState(&tb->history_frame, &tb->cursor, &tb->select_cursor, state_change);
-      tmp_desc = cursor_to_desc(tb->cursor);
       {
         char paste_buf[4096];
         int len = getClipboardText(paste_buf, sizeof(paste_buf));
         if (len > 0) {
+          // DM-03: insertCharArrayAtCursorWithState already records the INSERT
+          // action (saveAction + globalOnStateChange). A second saveAction here
+          // duplicated it in the history; undo() coalesces same-timestamp
+          // actions (< 300 ms) into ONE Ctrl+Z applying BOTH reversals, which
+          // deleted the pasted range twice and ate original text after the
+          // paste point. One action per paste, like the editor paste path.
           tb->cursor = insertCharArrayAtCursorWithState(&tb->history_frame, tb->cursor, paste_buf, state_change,
                                                         &tb->feature->tabulation);
-          saveAction(&tb->history_frame, createInsertAction(tb->cursor, tmp_desc), NULL, &tb->cursor,
-                     (void*)state_change);
         }
       }
       setDesiredColumn(tb->cursor, &tb->desired_column);

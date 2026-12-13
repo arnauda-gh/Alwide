@@ -275,3 +275,35 @@ build zero warnings. Batches C/E/F await user direction.
 
 ## Batch summaries
 *(filled at batch end — `analysis/fixlog/SUMMARY-lsp-stack.md`)*
+
+---
+
+# Pipeline C/E/F — RUNNING (user directive 2026-12-11)
+
+All remaining batches run sequentially on the local strata server (one KV-cache →
+sequential synchronous dispatch; condensed catalog facts pre-loaded per agent; master
+session = orchestrator only). Full plan: `PIPELINE_PLAN.md` §12. **Critical-review gate
+applies to ALL items** (real vs intended / debug-only vs all-builds; refusal with
+rationale allowed). Merge strategy: each completed batch fast-forward-merged into
+`deep-bug-analysis` (flagged for user veto). Batch order C → E → F; each cuts off the
+then-current `deep-bug-analysis` tip.
+
+## Batch C — `fix/buffer-dm` (off `deep-bug-analysis`@`dfbea9e`, suite baseline 84/84)
+
+| Agent | Cluster | Items | Status | Commits | Notes |
+|---|---|---|---|---|---|
+| C1 | memory-safety core | DM-03 (HIGH), DM-04, DM-10, DM-15 | **DONE** | `44dca01` DM-03 · `cbea3f8` DM-04 · `ab036d5` DM-10 · `0392264` DM-15 | Orchestrator-verified + suite re-run 84/84, `make test-c` 8/8. All 4 FIXED. DM-10 trigger proven LATENT on current code (fixed per prescription + simulated-precondition probe); DM-15 guard-not-discriminator (glibc classifies all negative indices non-control in every locale — equivalence proven); DM-03 e2e-undiscriminable → C-probe `test_dm03`; 4 new `tests/c/test_dm*.c` probes. Fixlog `REVIEW-DM-C1.md` (C2/C3 notes: stale repro build cmd, DM-04 short-read semantics for consumers, DM-11 pointer) |
+| C2 | UTF-8 validation | DM-06, DM-07, DM-17 | **DONE** | `fc5cf79` DM-06 · `7286a20` DM-07 · `9b1bfa1` DM-17 | Orchestrator-verified + suite re-run **86/86**, `make test-c` 11/11. All 3 FIXED. DM-06: live clipboard stream reader → validating '?' replacement, 2 dead FILE* variants deleted. DM-07: decode ceiling U+10FFFF + surrogate/overlong rejection (NUL-on-disk proven pre-fix `58 00 59` → clean); rejected input → normalize_legacy Tier-3. DM-17: strict lead classification (load path no longer accepts overlong `{C0,80}`); ~35 consumers verified invariant-safe. 3 C-probes + 2 e2e. Fixlog `REVIEW-DM-C2.md` (notes for C3; flags uncataloged signed-iscntrl hygiene at clipboard_manager.c:294 + graphics_tools.c:57 → defer to F/E batches) |
+| C3 | state + hygiene | DM-05, DM-08, DM-09, DM-11, DM-12, DM-13, DM-14, DM-16 | **DONE** | `c0960fa` DM-16 · `6cc09b1` DM-12 · `aa5050b` DM-05 · `d67669f` DM-13 · `f456f4c` DM-14 · `d32b0f2` DM-08 · `f5b69a7` DM-09 · `6351bd2` DM-11 | Orchestrator-verified + suite re-run **89/89**, `make test-c` 16/16. All 8 FIXED, zero refusals. DM-05: load-time `action_descriptors_sane()` + replay-time clamp (assert untouched). DM-13: 6 allocs NULL-checked, graceful rollback; `setupOpenedFiles` now returns bool (main.c OOM → `endwin`+rc 1). DM-16: fscanf count → (1,0,1,1) fallback + clamp before asserts. Dead-code DM-08/09/11 fixed in place (DM-08 kept for perf_bench.c 1-based semantics). Caveat: DM-14 commit body says `cursor=(1,0)`, correct post-fix value `(2,0)` (probe enforces the right one; no rebase per rules). 5 C-probes + 3 e2e. Fixlog `REVIEW-DM-C3.md` |
+
+## Batch C — COMPLETE 🎉 (2026-12-11)
+
+**15 items → 15 commits** (C1: 4 · C2: 3 · C3: 8), suite 84→**89/89** (+3 dm05/dm06/dm07/dm16 e2e… net +5 tests: dm06/dm07 e2e ×2 + dm05 ×1 + dm16 ×2), `make test-c` **16/16** (ts14/15/18/19 + dm03/04/10/15/06/07/17/08/09/11/12/14), ASAN-clean, build zero warnings, Rev. 4 honored (zero assert removals; DM-13/16 validate+clamp inputs instead). All 15 items FIXED — zero refusals, zero BLOCKED. Merged into `deep-bug-analysis` (fast-forward).
+
+## Batch E — `fix/terminal-ui` (PENDING — cuts after C merge)
+
+E1 TM-09+TM-01 · E2 TM-11/16/10/12 · E3 TM-06/07/15/17 · E4 TM-08/03/13/14 · E5 TM-04+TM-18 — all PENDING.
+
+## Batch F — `fix/core-cli` (PENDING — cuts after E merge)
+
+F1 CO-05+CO-12 · F2 CO-02/01/17/11+11a · F3 CO-04/13/19 · F4 CO-07/06/18/20 · F5 CO-08/14/15/16 · F6 CO-09 — all PENDING.

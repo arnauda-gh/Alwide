@@ -185,6 +185,26 @@ static int manualUtf8Decode(int first_byte) {
       codepoint = (codepoint << 6) | (next_byte & 0x3F);
     }
     if (valid) {
+      /* DM-07: value-level rejection. Lead 0xF0-0xF7 with overflow continuations
+         decoded past U+10FFFF (e.g. F7 BF BF BF -> 0x1FFFFF) and surrogates /
+         overlong forms decoded "happily"; unicode_to_utf8 then turned the
+         out-of-range values into a literal NUL byte (inserted, saved to disk,
+         unundoable delete actions, buffer/file divergence on reload). Reject
+         them here; the caller falls through to normalize_legacy()'s Tier-3
+         fallback, which re-inserts each raw byte as its Latin-1 codepoint —
+         the pipeline's designed behavior for undecodable bytes (a stray high
+         byte already took that path). No phantom NUL, buffer stays valid UTF-8. */
+      if (codepoint > 0x10FFFF) {
+        return ERR;
+      }
+      if (codepoint >= 0xD800 && codepoint <= 0xDFFF) {
+        return ERR;
+      }
+      if ((bytes_to_read == 1 && codepoint < 0x80) ||   /* overlong 2-byte form */
+          (bytes_to_read == 2 && codepoint < 0x800) ||  /* overlong 3-byte form */
+          (bytes_to_read == 3 && codepoint < 0x10000)) { /* overlong 4-byte form */
+        return ERR;
+      }
       return codepoint;
     }
   }

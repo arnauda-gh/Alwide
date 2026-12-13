@@ -1627,15 +1627,25 @@ void deleteFilePart(FileIdentifier file_id, int length) {
       }
       else {
         // If the node is fixed.
-        // assert(false);
-        file_id.file->element_number = 0;
-        file_id.file->byte_count = 0;
-        file_id.file->current_max_element_number = 0;
+        // DM-10: destroy the line CONTENTS before zeroing element_number —
+        // the destroy loop below re-reads it, so zeroing first ran 0
+        // iterations and free(lines) then freed the slot array without the
+        // contents (every LineNode ch array + non-fixed segment leaked).
+        // lines_byte_count[] is cleared too (initEmptyFileNode semantics
+        // minus the prev/next reset): leaving it stale made
+        // checkByteCountIntegrity — which bounds sums by element_number —
+        // pass the render-time assert silently.
         for (int i = 0; i < file_id.file->element_number; i++) {
           destroyFullLine(file_id.file->lines + i);
         }
         free(file_id.file->lines);
         file_id.file->lines = NULL;
+        file_id.file->element_number = 0;
+        file_id.file->byte_count = 0;
+        file_id.file->current_max_element_number = 0;
+        for (int i = 0; i < MAX_ELEMENT_NODE; i++) {
+          file_id.file->lines_byte_count[i] = 0;
+        }
       }
     }
     else {
@@ -1885,8 +1895,17 @@ Cursor insertNewLineInLineC(Cursor cursor) {
 #ifdef LOGS
         fprintf(stderr, "We cannot free.\n");
 #endif
-        initEmptyLineNode(line_id.line);
-        line_id.line->fixed = true;
+        // DM-11: the node whose ch/counts were just moved to newLine is
+        // line_id.line->next. It is `fixed`, so it cannot be freed — reset IT
+        // (not line_id.line, which still owns the pre-cursor content): empty
+        // the stolen node in place and restore the two links
+        // initEmptyLineNode clears (fixed=true, prev=line_id.line) so
+        // checkFileIntegrity holds. Unreachable in production — middle chain
+        // segments are never fixed (fixed == lines[] head slots); see
+        // tests/c/test_dm11_insert_newline_fixed.c (simulated precondition).
+        initEmptyLineNode(line_id.line->next);
+        line_id.line->next->fixed = true;
+        line_id.line->next->prev = line_id.line;
       }
     }
     else {
@@ -2282,7 +2301,11 @@ unsigned int getIndexForCursor(Cursor cursor) {
 
 Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   Cursor cursor_at_index;
-  int abs_row = 0;
+  // DM-08: rows are 1-based everywhere (getLineForFileIdentifier resolves
+  // lines + relative_row - 1; tryToReachAbsPosition clamps row <= 0 to 1).
+  // Start at 1 and add 1 to the 0-based line offset below, so the returned
+  // cursor respects the convention instead of indexing one slot too low.
+  int abs_row = 1;
   int abs_column = 0;
 
   FileNode* file_node = cursor.file_id.file;
@@ -2292,7 +2315,9 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   }
 
   // Jump file nodes using absolute_byte_offset
-  while (file_node->next != NULL && file_node->next->absolute_byte_offset < index) {
+  // DM-08: '<=' — an index exactly at a node's absolute_byte_offset IS that
+  // node's first byte, so the jump must fire on equality too.
+  while (file_node->next != NULL && file_node->next->absolute_byte_offset <= index) {
     abs_row += file_node->element_number;
     file_node = file_node->next;
   }
@@ -2300,7 +2325,10 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   int current_index = file_node->absolute_byte_offset;
 
   int i = 0;
-  while (current_index + file_node->lines_byte_count[i] + 1 < index) {
+  // DM-08: '<=' — each line owns lines_byte_count[i] + 1 index slots (content
+  // + its newline), matching getIndexForCursor; an index exactly at a line
+  // boundary belongs to the NEXT line, so equality must advance too.
+  while (current_index + file_node->lines_byte_count[i] + 1 <= index) {
     current_index += file_node->lines_byte_count[i] + 1;
     i++;
     assert(i < file_node->element_number);
@@ -2336,7 +2364,7 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
 
   cursor_at_index.file_id.absolute_row = abs_row;
   cursor_at_index.file_id.file = file_node;
-  cursor_at_index.file_id.relative_row = i;
+  cursor_at_index.file_id.relative_row = i + 1; // DM-08: 1-based (see above)
 
   cursor_at_index.line_id.absolute_column = abs_column;
   cursor_at_index.line_id.line = line_node;
@@ -2472,7 +2500,18 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
         buff_length++;
       }
       else {
-        for (int i = 0; i < utf8_size(cursor.line_id.line->ch[cursor.line_id.relative_column]); i++) {
+        int ch_length = utf8_size(cursor.line_id.line->ch[cursor.line_id.relative_column]);
+        // DM-04: the length bound above is checked PER CHARACTER, but one
+        // character emits up to 4 bytes here: entering this branch with
+        // buff_length == length-1 used to write up to 3 bytes past the
+        // callers' exact-size buffers (tree_query VLAs, tree_manager
+        // malloc(content_length+1)) whenever a node byte range ends
+        // mid-character. Never split a multibyte char: stop the whole read
+        // with the cursor left ON the character that did not fit.
+        if (buff_length + ch_length > length) {
+          goto read_done;
+        }
+        for (int i = 0; i < ch_length; i++) {
           dest[buff_length] = cursor.line_id.line->ch[cursor.line_id.relative_column].t[i];
           buff_length++;
         }
@@ -2482,6 +2521,7 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
       cursor.line_id.absolute_column++;
     }
   }
+read_done:
   *cursor_p = cursor;
   return buff_length;
 }

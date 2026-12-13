@@ -47,9 +47,20 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
     return;
   }
 
-  fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
+  // DM-16: fscanf writes ONLY what it matches — a truncated/corrupted entry
+  // (crash during write, disk full) would leave partial garbage in the
+  // caller's outputs. Fall back to the documented defaults, same as every
+  // early-return path above.
+  int parsed = fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
 
   fclose(f);
+
+  if (parsed != 4) {
+    *row = 1;
+    *column = 0;
+    *screen_x = 1;
+    *screen_y = 1;
+  }
 }
 
 void setlastFilePosition(char* fileName, int row, int column, int screen_x, int screen_y) {
@@ -85,6 +96,24 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
     int loaded_column;
 
     getLastFilePosition(file.path_abs, &loaded_row, &loaded_column, screen_x, screen_y);
+    // DM-16: clamp corrupted values INTO the asserts' domain instead of
+    // aborting on them — a corrupted history file is recoverable input, not
+    // a programming error (the asserts stay for genuine invariant breaks).
+    // Without this, release builds fed a garbage column into
+    // moduloLineIdentifierR's unvalidated-column walk (DM-05 primitive) and
+    // garbage viewport coords reached the renderer.
+    if (loaded_row < 1) {
+      loaded_row = 1;
+    }
+    if (loaded_column < 0) {
+      loaded_column = 0;
+    }
+    if (*screen_x < 1) {
+      *screen_x = 1;
+    }
+    if (*screen_y < 1) {
+      *screen_y = 1;
+    }
     // if assert don't pass file_history is corrupted.
     assert(loaded_row >= 1);
     assert(loaded_column >= 0);

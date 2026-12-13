@@ -243,3 +243,89 @@ Per bug: roughly 15–45 min of subagent time; builds incremental in place. Batc
 B=4 · A=12 · C=6 · D=9 · E=8 · F=5 (+ LOW items when included). Recommended start:
 **batch B** — both CRITICALs in 4 commits, cheapest proof of the whole pipeline.
 Nothing is merged or pushed without the user.
+
+## 12. Remaining-batches pipeline — KV-cache-aware dispatch plan (user directive 2026-12-11)
+
+> User directive: **run all remaining batches (C → E → F) sequentially** on the local
+> strata server. This section is the authoritative dispatch plan; it survives compaction.
+> Master session = ORCHESTRATOR ONLY (dispatch + verify + tracker edits; never fixes code).
+
+### 12.0 Framework constraints & optimizations (local server)
+
+- **One KV-cache = at most ONE agent cached at a time.** Parallel subagent dispatch buys
+  nothing — calls queue and run one at a time. All dispatch is synchronous `subagent`,
+  strictly sequential.
+- `clone_subagent(sourceSessionID: "self")` gets an instant KV-prefix hit when the master
+  was the last to run (identical context + tool schema). Reserved for isolated verification
+  side-jobs and **seed→fork big refactors** (a loading-context agent runs first, then its
+  clones fork from the warm prefix). NOT needed for C/E/F — clustered direct agents,
+  proven in batch D.
+- Compute limited-but-fast → **fewer, fatter agents**: one agent per file-locality cluster
+  with condensed catalog facts PRE-LOADED in the prompt (agents skip the 782-line
+  `02_bugs.md` read). Catalog line numbers are at `5015f4c` — the branch moved (batches
+  A/B/D); agents locate code by CONTENT, never trust line numbers blindly.
+- If master context was compacted: re-read the relevant `02_bugs.md` §3 entries +
+  `FIXLOG.md` before composing the next dispatch prompt.
+
+### 12.1 Dispatch protocol (per agent)
+
+1. Prompt = ROLE + branch/tip + condensed per-item catalog facts + WORKING STYLE (§7
+   template) + per-item gates + critical-review gate (§12.2) + Rev. 4 rules + fixlog path.
+2. Synchronous `subagent` (general agent). Cluster sizes 2–8 items; complex single items
+   may get a dedicated agent.
+3. On return, the orchestrator verifies: commit scope (`git diff --stat base..HEAD`),
+   assert hygiene, fixlog untracked, nothing under `analysis/` staged in fix commits, no
+   branch ops; then independently re-runs the FULL `make test` once (+ `make test-c` when
+   Makefile / C-probes / `tests/c/` changed).
+4. Update `analysis/fixlog/FIXLOG.md` IMMEDIATELY after each agent (file writes survive
+   compaction & restarts). Docs commit at batch end (batch-D pattern).
+5. Server restart: **tree = source of truth**; resume the agent via sessionID or relaunch
+   fresh with verified state. A lost tool result ≠ agent failure — check the tree first.
+
+### 12.2 Critical-review gate — applies to ALL C/E/F items (not just LOWs)
+
+Before fixing, the agent must judge each item: (a) **real defect vs intended behavior /
+design choice** (DM-02 / LSP-09 / CO-03 precedents); (b) **all-builds vs debug-only**
+impact — Rev. 4: debug asserts are intentional fail-fast; a fix is never framed as
+"remove the assert"; where a real defect coexists with an assert, scope = release-path /
+root-cause only; (c) trust-boundary rulings already made by the user. **Refusal with
+documented rationale is a VALID outcome** (TS-13 / TS-15 precedents). Per-item verdict:
+FIXED / PARTIAL / REFUSED / BLOCKED — reported in the fixlog + batch-end table.
+
+### 12.3 Branch & merge strategy for this run
+
+Sequence **C → E → F**. Each batch: cut `fix/<slug>` off the current `deep-bug-analysis`
+tip → run clusters sequentially → batch-end docs commit → **merge back into
+`deep-bug-analysis` (fast-forward)** as part of this run (user directive "run all missing
+batches sequentially" + batch-D merge precedent; flagged here for veto) → next batch cuts
+from the updated tip. Linear history. **No push** (D6). Suite baseline carries forward
+(84/84 at plan time) and grows per batch.
+
+### 12.4 Cluster plan (14 agents, ~51 items)
+
+| Agent | Batch | Cluster | Items | Primary files |
+|---|---|---|---|---|
+| C1 | buffer-dm | memory-safety core | DM-03 (HIGH), DM-04, DM-10, DM-15 (4) | file_structure.c, file_management.c |
+| C2 | buffer-dm | UTF-8 validation | DM-06, DM-07, DM-17 (3) | encoding/utf8.c, utf_8_extractor.c, clipboard read path, editor_input.c decode/insert |
+| C3 | buffer-dm | state validation + hygiene | DM-05, DM-12, DM-16, DM-13, DM-08, DM-09, DM-11, DM-14 (8) | state_control.c, viewport_history.c, file_management.c, file_structure.c |
+| E1 | terminal-ui | printToWindow pair | TM-09 → TM-01 (HIGH) (2) | graphics_tools.c + pow.c/edw.c consumers |
+| E2 | terminal-ui | edw repaint | TM-11, TM-16, TM-10, TM-12 (4) | edw.c |
+| E3 | terminal-ui | popups/click/mouse | TM-06, TM-07, TM-15, TM-17 (4) | tpw.c, click_handler.c, few.c, key_management.c |
+| E4 | terminal-ui | lifecycle/input | TM-08, TM-03, TM-13, TM-14 (4) | setup.c, main.c, term_handler.*, key_management.* |
+| E5 | terminal-ui | explorer sync + popup geometry | TM-04, TM-18 (2) | few_action_popup.c, pow.c |
+| F1 | core-cli | config trust boundary | CO-05 (HIGH), CO-12 (2) | config.c, language_feature.c |
+| F2 | core-cli | CLI + settings persistence | CO-02, CO-01, CO-17, CO-11 + CO-11a (5) | editor_init.c, navigation_history.c, workspace_settings.c, tools.c, io_manager.c |
+| F3 | core-cli | clipboard trio | CO-04, CO-13, CO-19 (3) | clipboard_manager.c |
+| F4 | core-cli | input pipeline | CO-07, CO-06, CO-18, CO-20 (4) | editor_input.c, navigation_history.c, logger gating |
+| F5 | core-cli | build/release hygiene | CO-08, CO-14, CO-15, CO-16 (4) | Makefile, src/test_file.c/test_line.c, .github/workflows/release.yml, flake.nix, install.sh |
+| F6 | core-cli | test harness hardening | CO-09 (1, M) | tests/e2e/harness.py (ONLY agent authorized to modify it), new test classes, CI release config |
+
+Orchestrator may re-split clusters at dispatch time if an agent's runtime/context grows
+too large; this table stays authoritative for membership. C1 before C2 on purpose:
+DM-04's invalid-UTF-8 e2e discrimination route is open at C1 time (C2 not yet landed).
+
+### 12.5 Excluded / settled (do NOT dispatch)
+
+DM-02, LSP-09, CO-03 (WORKS-AS-INTENDED); TS-03/TS-05 (REFUTED); TS-13 (REFUSED).
+CO-20 = DESIGN-CHOICE → harden-or-refuse only. CO-03-adjacent release bookkeeping stays
+out of scope (needs a fresh user decision).

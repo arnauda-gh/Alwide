@@ -310,7 +310,7 @@ Cursor loadFromClipBoard(FileContainer* fc) {
       }
     }
     else {
-      Char_U8 ch = readChar_U8FromFileWithFirstUsingFd(fd, c);
+      Char_U8 ch = readChar_U8FromFdWithFirst(fd, c);
       cursor = insertCharInLineC(cursor, ch);
     }
   }
