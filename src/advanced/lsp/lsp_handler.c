@@ -17,21 +17,13 @@ void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feat
   lsp_data->computed = NULL;
   snprintf(lsp_data->path_abs, sizeof(lsp_data->path_abs), "%s", io_file.path_abs);
 
-  // LSP-04: initialize the formatting staleness guard. The sentinel means "no
-  // formatting request recorded for this buffer generation": a response
-  // arriving without a matching recording is discarded as stale.
+  // LSP-04: formatting staleness guard — ULLONG_MAX means "no request recorded":
+  // a response without a matching recording is discarded as stale.
   lsp_data->edit_count = 0;
   lsp_data->formatting_guard = ULLONG_MAX;
 
-  // LSP-18: untitled buffers (FILE_STATUS NONE — setupFile gives them the
-  // literal path "untitled") have no real filesystem path. A URI derived from
-  // it (getLocalURI -> "file://untitled") fails decodeFileURI's leading-'/'
-  // requirement, so anything the server echoes back for it (diagnostics, ...)
-  // cannot be matched to a buffer and is silently dropped at the notification
-  // dispatcher. Decline LSP engagement for such buffers entirely: no server
-  // lookup/spawn, no didOpen, no requests, no computed payload. is_enable
-  // stays false, so every LSP feature no-ops for the buffer (the language
-  // popup notifies the user when it assigns an LSP language to one).
+  // LSP-18: untitled buffers (FILE_STATUS NONE, path "untitled") have no real path —
+  // server echo-backs can't be matched to them. Decline LSP engagement entirely.
   if (io_file.status == NONE) {
     lsp_data->is_enable = false;
     return;
@@ -53,30 +45,17 @@ void destroyLspDatas(LSP_Data* lsp_datas) {
   free(lsp_datas->computed);
 }
 
-// LSP-14: closing a buffer must notify its LSP server (textDocument/didClose)
-// so the document is forgotten server-side — otherwise closed documents stay
-// open forever (server-side leak), their diagnostics keep arriving for buffers
-// that no longer exist, and reopening re-sends didOpen against a document the
-// server still holds (version regressions). Called from every closeFile call
-// site: Ctrl+W (editor_input.c) and the explorer delete sync
-// (few_action_popup.c). The language popup sends its own didClose when the
-// buffer switches language (language_popup.c) — the two paths never overlap:
-// after a language change the buffer's lsp_datas point at the NEW server, so
-// a later close notifies exactly that server, once (no double didClose).
+// LSP-14: send didClose on buffer close so the server forgets the document (no
+// server-side leak / late diagnostics / reopen version regression); every closeFile site.
 void LSP_notifyLspFileDidCloseForBuffer(LSP_Data* lsp_datas, const char* path_abs) {
   if (lsp_datas == NULL || !lsp_datas->is_enable || path_abs == NULL || path_abs[0] == '\0') {
-    // LSP-18: untitled buffers (FILE_STATUS NONE) never engaged LSP — no
-    // didOpen was ever sent for them, so there is nothing to close.
-    // is_enable == false also covers --no-lsp sessions and languages without
-    // a configured server: nothing was ever opened on any server.
+    // LSP-18: is_enable == false (untitled, --no-lsp, no configured server) means
+    // no didOpen was ever sent — nothing to close.
     return;
   }
 
-  // Direct, NON-recovering lookup. LSP-08's getLSPServerForLanguage lazily
-  // respawns dead servers — closing a buffer must NOT resurrect a server just
-  // to send it a close notification (a dead server already forgot the
-  // document; a capped one stays quiet). Walk the list and skip missing/dead
-  // cells: the send then no-ops safely.
+  // Direct, NON-recovering lookup: closing must NOT resurrect a dead server just
+  // to send it a close notification. Skip missing/dead cells; the send no-ops.
   LSPServerLinkedList_Cell* cell = lsp_servers.head;
   while (cell != NULL && strcmp(cell->lsp_server.language, lsp_datas->lang_id) != 0) {
     cell = cell->next;
@@ -183,32 +162,17 @@ void addLSPServerCellToLSPServerList(LSPServerLinkedList* list, LSPServerLinkedL
   cell->next = tmp;
 }
 
-// LSP-08: maximum respawn attempts per language per session. A server that
-// crashes repeatedly (rust-analyzer OOM-killed on a huge workspace, a config
-// crash-loop, ...) must NOT be respawned forever: after this many attempts the
-// language stays dead for the session and the user is notified once ("giving
-// up") instead of the editor spawning in a loop.
-// No backoff timer is needed: recovery is lazy — it only runs when an LSP
-// feature asks for the server (getLSPServerForLanguage), and every attempt
-// already costs a full fork/exec + initialize handshake, so a crash-looping
-// server is naturally rate-limited by LSP usage.
+// LSP-08: respawn cap per language per session — crash-looping servers must not
+// respawn forever. No backoff needed: recovery is lazy, so LSP usage rate-limits it.
 #define LSP_MAX_SERVER_RESPAWNS 3
 
-// LSP-08: recovery for a dead server cell (called from getLSPServerForLanguage
-// on the main/UI thread only — markServerDead may set is_dead from the init
-// thread, but the respawn itself always runs here). Notifies the user, then
-// fully tears the dead server down (LSP_closeLSPServer kills + reaps the child
-// if it is merely wedged rather than crashed — the LSP-02 deadline path — joins
-// the init thread, frees pending packets, response contexts and pipes) and
-// spawns a fresh process for the same language (loadNewLSPServer). The cell is
-// reused, so the LSP_Server* handed out by getLSPServerForLanguage stays valid
-// across the respawn; callers that hold it keep working.
+// LSP-08: recovery for a dead cell (main/UI thread only): notify, tear down,
+// respawn in the SAME cell — held LSP_Server* pointers stay valid across it.
 static void recoverDeadLSPServer(LSPServerLinkedList_Cell* cell) {
   LSP_Server* server = &cell->lsp_server;
 
-  // LSP-08: snapshot the language BEFORE teardown: LSP_openLSPServer memsets
-  // the struct (LSP_resetServerStruct) before re-copying `language` into it,
-  // so passing &server->language back in would alias a zeroed buffer.
+  // LSP-08: snapshot the language BEFORE teardown — LSP_openLSPServer memsets
+  // the struct first; passing &server->language back in would alias a zeroed buffer.
   char language[LANGUAGE_ID_LENGTH];
   snprintf(language, sizeof(language), "%s", server->language);
 
@@ -268,36 +232,24 @@ LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
     addLSPServerCellToLSPServerList(&lsp_servers, cell);
   }
   else if (cell->lsp_server.is_dead) {
-    // LSP-08: a dead cell is no longer terminal for the session — notify the
-    // user and attempt a capped respawn (see recoverDeadLSPServer). is_dead is
-    // a single-word flag written under pending_lock by markServerDead; the
-    // relaxed read here is deliberate (worst case: recovery kicks in one event
-    // loop tick later). This also covers servers marked dead by the LSP-02
-    // read deadline: they get killed + replaced by a fresh process.
+    // LSP-08: a dead cell is no longer terminal — capped respawn (recoverDeadLSPServer).
+    // The relaxed is_dead read is deliberate (worst case: one event-loop tick late).
     recoverDeadLSPServer(cell);
   }
 
   return &cell->lsp_server;
 }
 
-// LSP-17: single source of truth for the workspace path sent to LSP servers
-// (rootUri/workspaceFolders). Returns NULL when there are no workspace
-// settings and $PWD is unset (service/PTY launchers: `env -u PWD al file.c`)
-// — every consumer must NULL-check before use: pre-fix sendInit handed the
-// NULL straight to LSP_initializeServer -> buildInitPacket -> getLocalURI,
-// where realpath(NULL) fails and the fallback strncpy dereferenced it
-// (init-thread segfault at the first LSP launch).
+// LSP-17: single source of truth for the workspace path; NULL when there are no
+// workspace settings and $PWD is unset — every consumer must NULL-check.
 static char* getLSPWorkspacePath(void) {
   return workspace_settings.is_used ? workspace_settings.dir_path : getenv("PWD");
 }
 
 void* sendInit(void* args) {
   LSP_Server* container = args;
-  // LSP-17 defense in depth: loadNewLSPServer below refuses to spawn a server
-  // without a workspace path, so this is unreachable in practice; if it ever
-  // fires anyway (e.g. the environment changed in between), abort the
-  // handshake instead of passing NULL into LSP_initializeServer. The spawned
-  // server (if any) is reaped at editor shutdown by LSP_closeLSPServer.
+  // LSP-17 defense in depth: loadNewLSPServer already refuses a missing workspace
+  // path; abort anyway rather than passing NULL into LSP_initializeServer.
   char* workspace_path = getLSPWorkspacePath();
   if (workspace_path == NULL) {
     return 0;
@@ -312,15 +264,8 @@ bool loadNewLSPServer(LSP_Server* container, char* language) {
     return false;
   }
 
-  // LSP-17: no workspace path (no workspace settings, $PWD unset): SKIP the
-  // launch entirely instead of spawning a server the init thread cannot
-  // initialize (pre-fix: NULL reached getLocalURI -> strncpy(NULL) segfault).
-  // Policy — skip, NOT a "/" fallback: LSP-09 confines server-originated
-  // targets to the workspace root, so a "/" root would confine to the whole
-  // filesystem (security regression). The editor stays fully usable; LSP
-  // features for this session no-op via LSP_isServerReady. getLSPServerForLanguage
-  // is called lazily per LSP feature, so the notification is latched once per
-  // session (main/UI thread only — same contract as recoverDeadLSPServer).
+  // LSP-17: no workspace path: SKIP the launch, NOT a "/" fallback — LSP-09
+  // confines server targets to the workspace; a "/" root would expose the whole fs.
   if (getLSPWorkspacePath() == NULL) {
     static bool workspace_path_missing_notified = false;
     if (!workspace_path_missing_notified) {

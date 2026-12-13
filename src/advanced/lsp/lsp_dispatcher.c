@@ -16,9 +16,7 @@
 void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
   // LSP-16: keep the request's id ITEM — the response must echo it verbatim
-  // (a server may originate the request with a STRING id; pre-fix the blind
-  // numeric conversion rewrote it into garbage and the server could never
-  // match our answer).
+  // (servers may originate requests with string ids; a numeric cast would garble them).
   cJSON* id_item = cJSON_GetObjectItem(packet, "id");
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
@@ -38,12 +36,8 @@ void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     gui_updateGUI(data->view_port.gui);
   }
   else {
-    // LSP-19: proper answers for every other server-originated request —
-    // result:null acks for window/showMessageRequest and
-    // client/(un)registerCapability, -32601 MethodNotFound for everything the
-    // editor does not implement. Pre-fix this branch answered ALL unknown
-    // requests with result:null (a success the editor never performed) and
-    // merely logged "NOT SUPPORTED" for the ack methods.
+    // LSP-19: per-method answers — result:null acks for showMessageRequest /
+    // (un)registerCapability, -32601 MethodNotFound for everything unimplemented.
     fprintf(stderr, "LSP-19: server request '%s' -> answering per-method\n", method);
     cJSON* answer = LSP_buildServerRequestAnswer(packet);
     if (answer != NULL) {

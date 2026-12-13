@@ -41,12 +41,8 @@ struct _LSP_PendingPacket {
   char* params;
   LSP_PACKET_TYPE type;
   LSP_PacketID id;
-  // LSP-07: pending-queue coalescing key (NULL = never coalesced). Packets
-  // carrying a key (textDocument/didChange, keyed by the document URI) are
-  // coalesced while queued before is_init_done: a newer packet with the same
-  // method + key supersedes the older queued entry in place instead of
-  // appending, so a big file typed during a slow init keeps exactly one
-  // (latest) full-text snapshot per URI pending.
+  // LSP-07: coalescing key (NULL = never coalesced): while queued pre-init, a newer
+  // packet with same method+key replaces the older entry in place (one snapshot per URI).
   char* coalesce_key;
   struct _LSP_PendingPacket* next;
 };
@@ -117,23 +113,15 @@ int LSP_sendPacketWithJSON(LSP_Server* server, char* method, cJSON* content, LSP
 LSP_PACKET_TYPE LSP_getPacketType(cJSON* content);
 
 void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, char* file_name, void* payload);
-// LSP-16: pop the pending request context matching the response's wire id
-// ITEM (canonical comparison — see lspCanonicalIdString in lsp_client.c):
-// numeric ids match numerically, a string-echoed id matches the numeric id
-// it echoes, anything else (or no match) → false → orphan-drop. The caller
-// must NOT hold pending_lock (the function takes it internally — LSP-08).
+// LSP-16: pop the context matching the response's id item (canonical comparison;
+// no match → false → orphan-drop). Caller must NOT hold pending_lock (taken internally).
 bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseContext* context);
 bool LSP_hasPendingRequest(LSP_Server* server, char* method);
-// LSP-04: like LSP_hasPendingRequest but also matches the request's target
-// file (exact strcmp on the stored file_name). Pure list scan: no
-// LSP_isServerReady gate, so a lingering context (server just died) still
-// counts as pending and keeps de-duplication conservative.
+// LSP-04: LSP_hasPendingRequest + exact file_name match. No isServerReady gate:
+// a lingering context still counts pending, keeping de-duplication conservative.
 bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const char* file_name);
-// LSP-04: unregister (unlink + free) every pending response context matching
-// `method` (exact) and `file_name` (NULL matches any file). The server may
-// still answer the dropped request: the late response then hits the
-// orphan-drop path in responseDispatcher (LSP-01) instead of being applied to
-// a buffer that moved on since. Returns the number of contexts dropped.
+// LSP-04: unlink + free contexts matching `method` (exact) and `file_name` (NULL = any);
+// late answers become orphan-drops. Returns the number dropped.
 int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name);
 void LSP_clearResponseContext(LSP_Server* server);
 
@@ -145,11 +133,8 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
 
 cJSON* LSP_extractPacketResult(cJSON* response_obj);
 
-// LSP-16: extract the packet's id as a NUMBER. JSON-RPC ids may be strings;
-// this returns 0 (the "no request" sentinel — no response context holds id
-// 0) for any non-numeric/unusable id, never the old UB NaN conversion. For
-// matching/echoing that must handle string ids, use the cJSON id item with
-// LSP_popResponseContext / LSP_sendResponse instead.
+// LSP-16: extract the id as a NUMBER; unusable ids return 0 (the "no request"
+// sentinel — no context holds id 0). For string ids use the cJSON item instead.
 LSP_PacketID LSP_getPacketID(cJSON* request_body);
 
 char* LSP_getPacketMethod(cJSON* request_body);
@@ -275,11 +260,8 @@ void LSP_destroyCodeAction(LSP_CodeAction* code_action);
 // "id" item, echoed verbatim (numeric or string) so the server matches it.
 void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result);
 
-// LSP-19: build the canonical answer to a server-originated REQUEST packet
-// (method+id): result:null acks for window/showMessageRequest and
-// client/(un)registerCapability, -32601 MethodNotFound for anything else;
-// the id item is echoed verbatim. workspace/applyEdit is NOT handled here.
-// Returns a NEW cJSON object the caller owns, or NULL on OOM.
+// LSP-19: canonical answer to a server-originated REQUEST (id echoed verbatim;
+// result:null ack / -32601 MethodNotFound; applyEdit NOT handled). Caller owns; NULL on OOM.
 cJSON* LSP_buildServerRequestAnswer(cJSON* packet);
 
 void LSP_requestExecuteCommand(LSP_Server* lsp, char* file_name, LSP_Command* command);

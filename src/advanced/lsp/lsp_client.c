@@ -193,20 +193,8 @@ static void freePendingPackets(LSP_Server* server) {
   server->pending_packets = NULL;
 }
 
-// LSP-08: full server-death handling, called from every path that detects a
-// dead or unresponsive server (pipe EOF/error, LSP-02 read deadline, failed
-// write, rejected initialize). Beyond the legacy flag/queue cleanup it now:
-//   1. frees every pending response context — hover/goto/completion payloads
-//      ride on those contexts and would otherwise leak for the rest of the
-//      session, since a dead server never answers them anymore,
-//   2. logs a greppable "LSP-08" death marker (stderr → alwide.log in debug
-//      builds),
-//   3. reaps the child (waitpid WNOHANG) so a crashed server never lingers as
-//      a zombie. A child that is still alive (the LSP-02 deadline path marks a
-//      wedged-but-running server dead) is left to the respawn path, which
-//      kills + reaps it via LSP_closeLSPServer. On a successful reap the pid
-//      is cleared so a later LSP_closeLSPServer can never signal a recycled
-//      pid.
+// LSP-08: full server-death handling: free pending response contexts (dead
+// servers never answer → leak), log, WNOHANG-reap + clear pid (no recycled-pid kill).
 static void markServerDead(LSP_Server* server) {
   if (!server->lock_initialized) {
     return;
@@ -328,15 +316,8 @@ bool LSP_getServerSyncState(LSP_Server* server, bool* is_init_done, LSP_Position
 
 void skipUntilContent(LSP_Server* server) {}
 
-// LSP-07: hard bound on the number of packets buffered while the server is
-// initializing. The pending queue used to grow without limit — one full-text
-// textDocument/didChange per keystroke on a big file (MB-scale buffers during
-// a slow rust-analyzer/jdtls cold-cache init) meant ~buffer-size growth per
-// keystroke (OOM) and a stale-snapshot flood at flush time. didChange
-// notifications are now coalesced per document URI (only the latest survives,
-// see lsp_sendPacketEx), and any enqueue past this cap is dropped with a
-// greppable "LSP-07" log line. 64 covers any realistic set of documents edited
-// before a slow init completes, while bounding worst-case queued memory.
+// LSP-07: cap on packets buffered while the server initializes: per-keystroke
+// didChange on big files would otherwise grow the queue toward OOM (drops are logged).
 #define LSP_MAX_PENDING_PACKETS 64
 
 #define LSP_MAX_PACKET_SIZE (64 * 1024 * 1024)
@@ -344,13 +325,8 @@ void skipUntilContent(LSP_Server* server) {}
 #define LSP_HEADER_POLL_TIMEOUT_MS 1000
 #define LSP_BODY_POLL_TIMEOUT_MS 2000
 
-// LSP-02: absolute deadline shared by ALL phases of one LSP_readPacket call
-// (header lines, oversized-body drain, brace scan, body read). The per-read
-// poll timeouts above reset on every successful read, so a server that keeps
-// trickling bytes (one byte inside each per-read window) would otherwise keep
-// the caller — the main/UI thread — inside the read loop for hours, freezing
-// the whole editor. Monotonic clock so system clock jumps can neither extend
-// the deadline nor fire it early.
+// LSP-02: absolute deadline (monotonic) shared by ALL read phases: per-read poll
+// timeouts reset per byte, so a trickling server could otherwise freeze the UI thread for hours.
 #define LSP_PACKET_READ_DEADLINE_MS 10000
 
 static long long lspMonotonicMs(void) {
@@ -396,18 +372,8 @@ static bool isContentLengthHeaderName(const char* name, size_t name_len) {
   return true;
 }
 
-// Read one LF-terminated line from the server pipe, one byte at a time so
-// that bytes belonging to the next packet are never consumed.
-// The stored line excludes the trailing '\n' (a preceding '\r' is kept);
-// bytes beyond bufsize - 1 are consumed but discarded so the stream stays
-// aligned. Short reads are retried (multi-write servers), never abandoned.
-// Every poll is capped by the absolute packet deadline (LSP-02).
-// Returns:
-//   >= 0 : number of bytes stored (buf is NUL-terminated)
-//   -1   : poll timeout waiting for data (nothing consumed)
-//   -2   : fatal read error or EOF (server marked dead)
-//   -3   : line exceeded bufsize - 1 (consumed through '\n', discarded)
-//   -4   : absolute packet deadline exceeded (server marked dead)
+// Read one LF-terminated line byte-at-a-time (stream-safe); oversized lines are discarded.
+// Returns: bytes stored | -1 timeout | -2 fatal/EOF | -3 oversized | -4 deadline (-2/-4: dead).
 static int readServerLine(LSP_Server* server, char* buf, size_t bufsize, long long deadline_ms) {
   size_t index = 0;
   bool overflow = false;
@@ -471,11 +437,8 @@ static int readServerLine(LSP_Server* server, char* buf, size_t bufsize, long lo
   }
 }
 
-// Consume and discard exactly content_length body bytes so the stream stays
-// aligned with the next packet. Returns true only if the whole body was
-// drained; on a hard pipe error the server is marked dead. All polls are
-// capped by the absolute packet deadline (LSP-02): an oversized body trickled
-// in by a malicious server must not keep the caller blocked indefinitely.
+// Consume and discard exactly content_length body bytes to keep the stream aligned
+// with the next packet; all polls are capped by the absolute deadline (LSP-02).
 static bool drainServerBody(LSP_Server* server, size_t content_length, long long deadline_ms) {
   char scratch[4096];
   size_t remaining = content_length;
@@ -495,9 +458,8 @@ static bool drainServerBody(LSP_Server* server, size_t content_length, long long
       return false;
     }
     if (pr == 0) {
-      // Not enough body available: the stream can't be trusted anymore. If
-      // the poll was capped by (and thus outlived) the absolute deadline,
-      // mark the server dead as well (LSP-02).
+      // Not enough body: stream untrusted. If the poll outlived the absolute
+      // deadline, mark the server dead too (LSP-02).
       if (lspDeadlineRemainingMs(deadline_ms) == 0) {
         fprintf(stderr, "LSP packet read deadline exceeded while draining an oversized body.\n");
         markServerDead(server);
@@ -523,9 +485,8 @@ static bool drainServerBody(LSP_Server* server, size_t content_length, long long
 }
 
 char* LSP_readPacket(LSP_Server* server) {
-  // LSP-02: all phases below share one absolute deadline; without it a server
-  // trickling bytes resets every per-read poll timeout and freezes the caller
-  // (the main/UI thread) inside this function indefinitely.
+  // LSP-02: one absolute deadline for all phases — per-read timeouts reset per
+  // byte, so a trickling server would otherwise pin the UI thread here forever.
   const long long deadline_ms = lspMonotonicMs() + LSP_PACKET_READ_DEADLINE_MS;
   char line[LSP_HEADER_LINE_MAX];
   bool first_line = true;
@@ -662,9 +623,8 @@ char* LSP_readPacket(LSP_Server* server) {
   content[0] = '{'; // We already read the first '{'
   size_t bytes_read = 0;
   while (bytes_read < content_length - 1) {
-    // LSP-02: the 2 s body timeout below is per read; without this cumulative
-    // check a server trickling one byte inside every 2 s window would keep
-    // the UI thread inside this loop for hours.
+    // LSP-02: cumulative deadline check — the 2 s per-read timeout below would
+    // otherwise reset on each trickled byte, pinning the UI thread here for hours.
     int ms_left = lspDeadlineRemainingMs(deadline_ms);
     if (ms_left == 0) {
       fprintf(stderr, "LSP packet read deadline exceeded while reading the body.\n");
@@ -712,9 +672,8 @@ char* LSP_readPacket(LSP_Server* server) {
 }
 
 cJSON* LSP_readPacketAsJSON(LSP_Server* server, bool block) {
-  // LSP-06: window/logMessage packets are drained iteratively. The previous
-  // self-call kept one stack frame per queued log message, so a chatty (or
-  // malicious) server could overflow the stack with a long burst.
+  // LSP-06: drain window/logMessage iteratively — a self-call per message would
+  // let a chatty server overflow the stack with a long burst.
   while (true) {
     if (block == false) {
       struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
@@ -846,9 +805,8 @@ static int _LSP_sendPacketInternal(LSP_Server* server, char* method, char* param
   return 0;
 }
 
-// LSP-07: internal send core. `coalesce_key` (NULL for every caller except
-// LSP_notifyLspFileDidChange) marks a packet as coalescable while it waits in
-// the pending queue: see the queueing branch below.
+// LSP-07: internal send core. `coalesce_key` (non-NULL only for didChange) marks
+// a packet coalescable while it waits in the pending queue (see queueing branch).
 static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_PACKET_TYPE type,
                             const char* coalesce_key) {
   if (server == NULL || !server->lock_initialized) {
@@ -870,11 +828,8 @@ static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_
 
   // Buffer packets until the initialize handshake and pending queue flush complete.
   if (!is_initialize && !server->is_init_done) {
-    // LSP-07: coalesce per-key (per-URI) notifications. A newer change for a
-    // document that already has one pending supersedes the older queued entry
-    // IN PLACE (order relative to an earlier didOpen for the same URI is
-    // preserved): only the latest full-text snapshot can matter to the server,
-    // and one entry per URI is what bounds the queue during a slow init.
+    // LSP-07: coalesce per key (URI): a newer notification with the same
+    // method+key replaces the queued one in place — only the latest snapshot matters.
     if (coalesce_key != NULL && method != NULL) {
       for (LSP_PendingPacket* curr = server->pending_packets; curr != NULL; curr = curr->next) {
         if (curr->coalesce_key != NULL && curr->method != NULL && strcmp(curr->method, method) == 0 &&
@@ -892,12 +847,8 @@ static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_
       }
     }
 
-    // LSP-07: cap the queue. Overflow policy: REFUSE-NEW (drop the incoming
-    // packet, keep the queued ones). FIFO order is preserved — a dropped
-    // didChange can never slip ahead of a still-queued didOpen it depends on —
-    // and a refused request returns id 0, so its caller registers no response
-    // context for a packet that was never sent. The drop is logged with an
-    // "LSP-07" marker so it is greppable.
+    // LSP-07: queue cap, REFUSE-NEW policy (keep queued, drop incoming — FIFO
+    // preserved). A refused request returns id 0, so no response context is registered.
     int pending_count = 0;
     for (LSP_PendingPacket* curr = server->pending_packets; curr != NULL; curr = curr->next) {
       pending_count++;
@@ -984,29 +935,8 @@ static int lsp_sendPacketWithJSONKey(LSP_Server* server, char* method, cJSON* co
 
 //////// ---------------- JSON-RPC ID MATCHING (LSP-16) ----------------
 
-/* LSP-16: JSON-RPC request ids are numbers OR strings (both spec-legal).
- * Alwide only ever SENDS numeric ids, but:
- *   - a server MAY answer a request with the id echoed as a string,
- *   - a server MAY originate requests (window/workDoneProgress/create, ...)
- *     with string ids of its own.
- * The internal model keeps numeric ids (LSP_PacketID), so matching and
- * echoing go through the id's cJSON item, never through a blind numeric
- * conversion: cJSON_GetNumberValue() returns NaN for non-numbers and
- * (unsigned long)NaN is undefined behavior (0x8000000000000000 on x86-64).
- * Pre-fix that garbage never matched a string id: the init loop spun on a
- * string-echoed initialize answer until the read deadline marked the server
- * dead, and string-echoed feature responses fell to the orphan-drop path.
- *
- * Mechanism — canonical decimal-string comparison on both sides: a numeric
- * id item renders as its unsigned integer value, a string id item renders
- * as-is, and a pending context's numeric id renders the same way. So
- * numeric 5 matches internal id 5, string "5" matches internal id 5 (the
- * spec-legal echo case), string "abc" matches no numeric internal id (it
- * falls to the orphan-drop path), and ids with no canonical form (null /
- * bool / object / array, negative or out-of-range numbers, strings too long
- * to hold — a truncated comparison must never match) never match anything.
- * Server-originated requests are answered by echoing their id ITEM verbatim
- * (type preserved), so the server can match its own request. */
+/* LSP-16: JSON-RPC ids are numbers OR strings; match/echo via the id item's canonical
+ * decimal string — never a blind numeric cast ((unsigned long)NaN is UB). */
 #define LSP_CANONICAL_ID_BUF 32
 
 static bool lspCanonicalIdString(cJSON* id_item, char* buf, size_t bufsize) {
@@ -1032,9 +962,8 @@ static bool lspCanonicalIdString(cJSON* id_item, char* buf, size_t bufsize) {
   return false;
 }
 
-// LSP-16: true iff the packet's "id" item canonically equals `expected` — a
-// numeric id Alwide sent. Covers the string-echo case (server answers id N
-// as "N").
+// LSP-16: true iff the packet's "id" item canonically equals `expected`
+// (a numeric id; covers a server answering it as the string "N").
 static bool lspPacketIdMatches(cJSON* packet, LSP_PacketID expected) {
   char wire_id[LSP_CANONICAL_ID_BUF];
   if (!lspCanonicalIdString(cJSON_GetObjectItem(packet, "id"), wire_id, sizeof(wire_id))) {
@@ -1089,13 +1018,8 @@ void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, c
 }
 
 
-// LSP-16: pop by the response's id ITEM (canonical comparison — see
-// lspCanonicalIdString): a numeric id matches a numeric context, a
-// string-echoed id matches the numeric id it echoes, anything else (or no
-// match) → false → the caller's orphan-drop path. Ownership contract
-// unchanged: the popped node's payload pointer is copied into *context and
-// only the list node is freed here (the caller/dispatcher consumes or frees
-// the payload — LSP-15).
+// LSP-16: pop by canonical id item; no match → false → orphan-drop. The payload
+// pointer is copied into *context; only the list node is freed (caller owns payload).
 bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseContext* context) {
   char wire_id[LSP_CANONICAL_ID_BUF];
   if (!lspCanonicalIdString(id_item, wire_id, sizeof(wire_id))) {
@@ -1176,10 +1100,8 @@ bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const 
   return pending;
 }
 
-// LSP-04: unregister matching pending contexts so a late server response for
-// them is dropped as an orphan (LSP-01) instead of being applied to a buffer
-// that changed since the request was sent. Frees each context's payload too
-// (NULL for formatting contexts; free(NULL) is safe).
+// LSP-04: unregister matching contexts so late responses are orphan-dropped
+// instead of applied to a changed buffer; frees each payload (free(NULL) safe).
 int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name) {
   if (server == NULL || method == NULL) {
     return 0;
@@ -1210,11 +1132,8 @@ int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char*
   return dropped;
 }
 
-// LSP-08: caller contract — either hold pending_lock (markServerDead does, the
-// lock may otherwise be taken concurrently by the init thread) or be in a
-// single-threaded context (LSP_closeLSPServer calls this only after joining
-// the init thread). The function itself must NOT take the lock (non-recursive
-// mutex; markServerDead calls it while holding it).
+// LSP-08: caller must hold pending_lock or be single-threaded (post-join); the
+// function must NOT lock itself — the mutex is non-recursive (markServerDead holds it).
 void LSP_clearResponseContext(LSP_Server* server) {
   LSP_ResponseContext* current = server->response_contexts;
   while (current != NULL) {
@@ -1415,20 +1334,13 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
       return;
     }
     LSP_PACKET_TYPE type = LSP_getPacketType(content);
-    // LSP-16: canonical id match — a server answering `initialize` with the
-    // id echoed as a STRING (spec-legal) matches the numeric id we sent;
-    // pre-fix the blind numeric conversion never matched it and the loop
-    // spun until the read deadline marked the server dead.
+    // LSP-16: canonical id match — a string-echoed `initialize` answer (spec-legal)
+    // matches the numeric id we sent; a blind numeric cast would miss it and spin.
     if (type == LSP_RESPONSE && lspPacketIdMatches(content, (LSP_PacketID)tmp_id)) {
       break;
     }
-    // LSP-19: proper per-method answers for server-originated requests —
-    // upgrades LSP-06's blanket result:null stop-gap: null acks for
-    // window/showMessageRequest and client/(un)registerCapability, -32601
-    // MethodNotFound for everything else (id echoed verbatim, LSP-16).
-    // Still sent DIRECTLY via _LSP_sendPacketInternal: LSP_sendPacket()
-    // would queue the answer until is_init_done — precisely the stall LSP-06
-    // removed and a chatty server could die waiting on.
+    // LSP-19: per-method answers for server-originated requests, sent DIRECTLY
+    // via _LSP_sendPacketInternal — LSP_sendPacket would queue them until is_init_done.
     if (type == LSP_REQUEST) {
       cJSON* answer = LSP_buildServerRequestAnswer(content);
       if (answer != NULL) {
@@ -1530,14 +1442,8 @@ LSP_PacketID LSP_getPacketID(cJSON* request_body) {
   assert(LSP_getPacketType(request_body) == LSP_REQUEST || LSP_getPacketType(request_body) == LSP_RESPONSE);
   cJSON* id_obj = cJSON_GetObjectItem(request_body, "id");
   assert(id_obj != NULL);
-  // LSP-16: never convert a non-numeric id blindly — cJSON_GetNumberValue()
-  // returns NaN for non-numbers and (unsigned long)NaN is undefined behavior.
-  // Numeric ids convert exactly within the range guards; string (or otherwise
-  // unusable) ids have no numeric representation in the internal model and
-  // return 0, the LSP-07 "no request was sent" sentinel — no response context
-  // ever holds id 0, so such a packet can never match a context. Callers that
-  // must handle string ids (response matching, request echoing) pass the
-  // cJSON id item instead of using this numeric extraction.
+  // LSP-16: unusable ids (string/null/..., or out-of-range) return 0 — the
+  // "no request" sentinel no context holds. Never blind-cast: (unsigned long)NaN is UB.
   if (!cJSON_IsNumber(id_obj)) {
     return 0;
   }
@@ -1705,10 +1611,8 @@ void LSP_destroyTextDocumentPositionParams(LSP_TextDocumentPositionParams text_d
 LSP_TextEdit LSP_getTextEditOf(LSP_Range range, char* new_text) {
   LSP_TextEdit text_edit;
   text_edit.range = range;
-  /* LSP-10: strdup(NULL) dereferences the pointer and kills the process. A
-     NULL new_text marks the edit as malformed (server payload without a usable
-     "newText"); consumers skip such edits instead of applying an unintended
-     empty replacement (see applyTextEdit / applyTextEditsArray). */
+  /* LSP-10: NULL new_text marks a malformed edit — strdup(NULL) would crash;
+     consumers skip it instead of applying an unintended empty replacement. */
   text_edit.new_text = new_text ? strdup(new_text) : NULL;
   return text_edit;
 }
@@ -1725,16 +1629,8 @@ cJSON* LSP_getJSONTextEdit(LSP_Range range, char* new_text) {
   return text_edit;
 }
 
-/*
- * LSP-10: only a TextEdit carrying a string "newText" and a well-formed
- * "range" (numeric start/end positions) can be applied to the document.
- * Malformed payloads — a missing "newText" (the {"range": ...} placeholder
- * shape seen in the wild), a non-string "newText", or a missing/broken range —
- * used to reach strdup(NULL) (SIGSEGV, one packet kills the editor) or a
- * range-less edit degrading to a write at (0, 0). Parse them into a skip
- * marker instead: new_text == NULL with a zeroed range; applyTextEdit /
- * applyTextEditsArray then leave the document untouched for such edits.
- */
+/* LSP-10: only string "newText" + well-formed "range" edits are applicable;
+ * malformed payloads parse into skip markers (new_text == NULL) and are left untouched. */
 static bool lspTextEditRangeIsValid(cJSON* range) {
   if (!cJSON_IsObject(range)) {
     return false;
@@ -1932,23 +1828,8 @@ void LSP_destroyCodeActionList(LSP_CodeActionList* list) {
   list->size = 0;
 }
 
-// LSP-19: build the canonical answer to a server-originated REQUEST (the
-// packet must carry method+id; workspace/applyEdit is NOT handled here — the
-// dispatcher answers it with the module context). Returns a NEW cJSON
-// response object the caller owns (print / send / delete):
-//   - "id": the request's id item echoed verbatim (LSP-16 contract — string
-//     and numeric ids both survive the echo, so the server can match its own
-//     request);
-//   - window/showMessageRequest -> "result": null: the sanctioned minimal ack
-//     (the editor has no modal choice-prompt infrastructure; answering with an
-//     error instead would stall servers that await a pick);
-//   - client/registerCapability / client/unregisterCapability -> "result":
-//     null: ack-and-ignore — the editor implements no dynamic capability
-//     registration, so there is no bookkeeping to do;
-//   - anything else -> "error": {"code": -32601, "message": "MethodNotFound"}
-//     per JSON-RPC 2.0. Pre-fix unknown requests got "result": null, which
-//     tells a well-behaved server the call SUCCEEDED.
-// Returns NULL only on OOM.
+// LSP-19: canonical answer to a server-originated REQUEST: id echoed verbatim, result:null
+// ack for showMessageRequest/(un)registerCapability, else -32601. Caller owns; NULL on OOM.
 cJSON* LSP_buildServerRequestAnswer(cJSON* packet) {
   char* method = LSP_getPacketMethod(packet);
   cJSON* id_item = cJSON_GetObjectItem(packet, "id");
@@ -1980,11 +1861,8 @@ cJSON* LSP_buildServerRequestAnswer(cJSON* packet) {
   return response;
 }
 
-// LSP-16: `id_item` is the REQUEST's "id" item, echoed verbatim (type
-// preserved) so the server can match its own request — servers may originate
-// requests with string ids; a blind numeric conversion rewrote them into
-// garbage. NULL id_item (unreachable from the wire: REQUEST packets always
-// carry an id) sends an id-less response.
+// LSP-16: `id_item` is echoed verbatim (type preserved) so the server matches
+// its own request; NULL sends an id-less response (unreachable from the wire).
 void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result) {
   cJSON* response = cJSON_CreateObject();
   cJSON_AddStringToObject(response, "jsonrpc", "2.0");
@@ -2247,18 +2125,14 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
       snprintf(item->detail, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item_2));
     }
     if ((tmp_item_2 = cJSON_GetObjectItem(tmp_item, "description")) != NULL) {
-      // LSP-12: "description" is char[MESSAGE_LENGTH] (4092) — bound the copy by
-      // the field's real size, not METHOD_MAX_LENGTH (200), to stop gratuitously
-      // truncating long server descriptions.
+      // LSP-12: bound by the field's real size (MESSAGE_LENGTH), not METHOD_MAX_LENGTH —
+      // the latter gratuitously truncates long server descriptions.
       snprintf(item->description, sizeof(item->description), "%s", cJSON_GetStringValue(tmp_item_2));
     }
   }
 
-  // fill if present detail
-  // LSP-12: query the completion item ROOT object — mainstream servers (gopls,
-  // rust-analyzer, pyright) put "detail" at the top level of the item. Pre-fix
-  // this block re-queried tmp_item (the "labelDetails" sub-object, or NULL when
-  // absent), double-copying labelDetails.detail and never reading the root one.
+  // fill if present detail — query the item ROOT: mainstream servers (gopls,
+  // rust-analyzer, pyright) put "detail" at the top level, not in "labelDetails".
   if ((tmp_item = cJSON_GetObjectItem(json, "detail")) != NULL) {
     snprintf(item->detail, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
   }
@@ -2306,10 +2180,8 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
   // fill if present textEdit
   if ((tmp_item = cJSON_GetObjectItem(json, "textEdit"))) {
     item->text_edit = LSP_getTextEditFromJSON(tmp_item);
-    // LSP-10: a malformed textEdit (no usable "newText"/"range") parses into a
-    // skip marker (new_text == NULL); do not mark the item editable so
-    // executeLSPCompletion falls back to the plain insertText replacement
-    // instead of applying the broken edit.
+    // LSP-10: a malformed textEdit parses into a skip marker (new_text == NULL);
+    // leave is_text_edit false so completion falls back to the plain insertText.
     item->is_text_edit = (item->text_edit.new_text != NULL);
   }
 
@@ -2561,10 +2433,8 @@ void LSP_notifyLspFileDidOpen(LSP_Server* lsp, char* file_name, char* file_conte
   }
   cJSON* request_content = cJSON_CreateObject();
 
-  // LSP-14: take the version from the shared monotonic counter instead of a
-  // hardcoded 1: a document reopened after didClose never regresses below a
-  // version the server already saw for that URI (the counter is bumped on
-  // every didChange, so reopen versions keep increasing across the session).
+  // LSP-14: version from the shared monotonic counter (not hardcoded 1): a reopen
+  // after didClose never regresses below a version the server already saw for the URI.
   cJSON* text_document = LSP_getJSONTextDocumentItem(file_name, lsp->language, global_version++, file_content);
   cJSON_AddItemToObject(request_content, "textDocument", text_document);
 
@@ -2601,10 +2471,8 @@ void LSP_notifyLspFileDidChange(LSP_Server* lsp, char* file_name, cJSON* array_o
   cJSON_AddItemToObject(request_content, "textDocument", text_document);
   cJSON_AddItemToObject(request_content, "contentChanges", array_of_changes);
 
-  // LSP-07: coalescing key = the document URI. While the server initializes,
-  // every keystroke on a big file queues a full-text didChange; with this key
-  // only the latest change per URI stays queued instead of one entry (and one
-  // full-text snapshot) per keystroke.
+  // LSP-07: coalescing key = document URI — during a slow init only the latest
+  // didChange per URI stays queued, instead of one full-text snapshot per keystroke.
   char uri[URI_MAX];
   getLocalURI(file_name, uri);
   lsp_sendPacketWithJSONKey(lsp, "textDocument/didChange", request_content, LSP_NOTIFICATION, uri);

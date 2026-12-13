@@ -19,11 +19,8 @@ bool getThemeFromFile(char* file_name, HighlightThemeList* list) {
   int scan_res = 8;
   while (scan_res == 8) {
     HighlightTheme theme;
-    // TS-10: the theme file is user-editable, so the two %s conversions must be
-    // bounded by their destination sizes (group[256], attr[10] per theme.h) —
-    // an over-long token used to overflow this stack struct. A line that does
-    // not match the 8-field pattern used to end the loop silently (the rest of
-    // the theme ignored with no diagnostic); now warn once and stop.
+    // TS-10: the theme file is user-editable — both %s conversions must stay
+    // bounded by their destinations (group[256], attr[10]); over-long tokens overflowed this struct.
     scan_res =
       fscanf(f, " @%255s ( %hd , %hd , %hd ) ( %hd , %hd , %hd ) \"%9s\"", theme.group, &theme.color.r, &theme.color.g,
              &theme.color.b, &theme.color_hover.r, &theme.color_hover.g, &theme.color_hover.b, theme.attr);
@@ -90,12 +87,8 @@ attr_t getAttrForTheme(HighlightTheme theme) {
       case '"':
         break;
       default:
-        // TS-09: the theme file is user-editable (loadNewParser's notify tells
-        // users so) — an unknown attribute char must never be fatal. The old
-        // exit(0) killed the editor instantly, looking like a clean exit while
-        // unsaved work in other buffers was lost. Warn naming the bad char and
-        // its group, then skip it: the attribute chars parsed before it stay
-        // applied and the remaining groups still load.
+        // TS-09: the theme file is user-editable — an unknown attribute char must
+        // never be fatal: warn and skip, keeping the chars parsed so far.
         notifyUser(NULL, LOG_WARNING, "Unsupported theme attribute '%c' in group '%s'; skipping.",
                    theme.attr[i], theme.group);
         break;

@@ -13,9 +13,8 @@
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
                    PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
-  // LSP-10: malformed server edits (payload without a usable "newText") carry
-  // new_text == NULL. Skip them entirely: inserting "" would silently delete
-  // the range, and there is no valid text to insert anyway.
+  // LSP-10: malformed edits carry new_text == NULL — skip them; inserting ""
+  // would silently delete the range.
   if (text_edit->new_text == NULL) {
     return;
   }
@@ -240,14 +239,8 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
 int compareTextEdit(const void* e1_p, const void* e2_p) {
   LSP_TextEdit* e1 = (LSP_TextEdit*)e1_p;
   LSP_TextEdit* e2 = (LSP_TextEdit*)e2_p;
-  // LSP-13: qsort requires a strict weak ordering — return 0 ONLY for fully
-  // equal edits. The old comparator returned 1 for equal start positions
-  // (cmp(a,b) == cmp(b,a) == 1): undefined behavior for qsort, and
-  // applyTextEditsArray applies bottom-to-top relying on this order, so two
-  // same-position edits (servers emit these in refactors) could apply in
-  // either order -> corrupted result. Bottom-to-top: larger position first;
-  // equal start positions fall through to a stable secondary key (end
-  // position), so the sort order is deterministic for any input permutation.
+  // LSP-13: qsort needs a strict weak ordering — 0 only for fully equal edits;
+  // bottom-to-top, end position as stable secondary key (deterministic for same-position edits).
   if (e1->range.pos1.row < e2->range.pos1.row) {
     return 1;
   }
