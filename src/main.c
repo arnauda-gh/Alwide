@@ -33,14 +33,9 @@ Workspace workspace_settings;
 int main(int argc, char** argv) {
   CliOptions cli = cli_parseArgs(argc, argv);
   // CO-02: usage errors and --help are handled before any terminal/config setup.
-  if (cli.show_help) {
-    cli_printUsage(stdout);
-    return 0;
-  }
-  if (cli.cli_error) {
-    fprintf(stderr, "al: %s\n", cli.error_msg);
-    cli_printUsage(stderr);
-    return 2;
+  int usage_exit = cli_handleUsage(&cli);
+  if (usage_exit >= 0) {
+    return usage_exit;
   }
   /// --- Setup Program ---
   setupProgramEnvironnemnt();
