@@ -321,15 +321,18 @@ void gui_repaintEDW(gui_EDW* context, FileContainer* fc, WindowHighlightDescript
   }
 
   // ===============  Print Cursor  ===============
-#ifdef SIMULATED_CURSOR
+  // SC-01: value test, not #ifdef — constants.h guards the define so
+  // -DSIMULATED_CURSOR=0 (Makefile knob SIMULATED=0) selects the physical
+  // branch; the dual probes tests/c/test_sc_cursor_modes.c compile-verify both.
+#if SIMULATED_CURSOR
   printEditor_printCursor(context, fc->cursor, fc->screen_x, fc->screen_y, highlight_descriptor, line_count,
                           column_count, LF_tab_size(fc->feature));
 #else
   // TM-10: the bare cursor/screen_x/screen_y/tab_size identifiers never
   // existed in this scope — the branch was a dormant compile landmine, only
-  // unreachable because SIMULATED_CURSOR is defined unconditionally in
+  // unreachable because SIMULATED_CURSOR was defined unconditionally in
   // constants.h. Use the FileContainer's fields (same values the simulated
-  // branch above passes) so undefining SIMULATED_CURSOR builds again.
+  // branch above passes) so a SIMULATED_CURSOR=0 build exercises it again.
   move_physical_cursor(context, fc->cursor, fc->screen_x, fc->screen_y, line_count, column_count,
                        LF_tab_size(fc->feature));
 #endif

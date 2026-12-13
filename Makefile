@@ -58,6 +58,17 @@ endif
 
 CFLAGS = $(MODE_CFLAGS) $(CJSON_CFLAGS) $(TREESITTER_CFLAGS) -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=600 $(NCURSES_CFLAGS) -DDATADIR=\"$(DATADIR)\"
 
+# SC-01: SIMULATED_CURSOR build variant. Default 1 = the EDW draws its own
+# cursor cell (printEditor_printCursor, A_STANDOUT); 0 = the hardware cursor is
+# positioned/shown instead (move_physical_cursor). SIMULATED=0 appends
+# -DSIMULATED_CURSOR=0; the value guard in constants.h keeps the default build
+# identical to the old unconditional #define. Flipping the knob changes CFLAGS,
+# so build/.cflags tracking (below) rebuilds the objects automatically.
+SIMULATED ?= 1
+ifeq ($(SIMULATED),0)
+CFLAGS += -DSIMULATED_CURSOR=0
+endif
+
 # Write the mode and CFLAGS tracking files at parse time if they have changed
 $(shell mkdir -p $(BUILD_DIR))
 $(shell echo '$(MODE)' | cmp -s - $(MODE_FILE) || echo '$(MODE)' > $(MODE_FILE))
@@ -305,9 +316,28 @@ test_tm14: tests/c/test_tm14_side_buttons.c $(OBJECTS) $(RUST_MODULES)
 test_tm18: tests/c/test_tm18_popup_geometry.c $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
 
+# SC-01 dual cursor-mode probes: ONE source compiled twice. test_sc_sim links
+# the default (simulated-cell) objects; test_sc_real links an edw.o compiled
+# with -DSIMULATED_CURSOR=0 (edw.c is the SIMULATED_CURSOR consumer, so only
+# that one object needs the real variant) and compiles the probe with the same
+# flag so its #if picks the real-mode assertions. A mode-mismatched build MUST
+# fail the probe — that is the discrimination (see the probe header).
+EDW_OBJ = $(BUILD_DIR)/src/terminal/windows/edw.o
+EDW_REAL_OBJ = $(BUILD_DIR)/src/terminal/windows/edw.real.o
+
+$(EDW_REAL_OBJ): src/terminal/windows/edw.c $(MODE_FILE) $(TRACK_FILE)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DSIMULATED_CURSOR=0 -MMD -MP -c $< -o $@
+
+test_sc_sim: tests/c/test_sc_cursor_modes.c $(OBJECTS) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
+
+test_sc_real: tests/c/test_sc_cursor_modes.c $(filter-out $(EDW_OBJ),$(OBJECTS)) $(EDW_REAL_OBJ) $(RUST_MODULES)
+	$(CC) $(CFLAGS) -DSIMULATED_CURSOR=0 -Isrc $^ -o $(BUILD_DIR)/$@ $(SHARED_LIBS)
+
 # Build and run every C-probe discriminator (fail-fast).
-test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18
-	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03 && $(BUILD_DIR)/test_dm04 && $(BUILD_DIR)/test_dm06 && $(BUILD_DIR)/test_dm07 && $(BUILD_DIR)/test_dm08 && $(BUILD_DIR)/test_dm09 && $(BUILD_DIR)/test_dm10 && $(BUILD_DIR)/test_dm11 && $(BUILD_DIR)/test_dm12 && $(BUILD_DIR)/test_dm14 && $(BUILD_DIR)/test_dm15 && $(BUILD_DIR)/test_dm17 && $(BUILD_DIR)/test_tm09 && $(BUILD_DIR)/test_tm01 && $(BUILD_DIR)/test_tm11 && $(BUILD_DIR)/test_tm12 && $(BUILD_DIR)/test_tm06 && $(BUILD_DIR)/test_tm07 && $(BUILD_DIR)/test_tm17 && $(BUILD_DIR)/test_tm14 && $(BUILD_DIR)/test_tm18
+test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 test_sc_sim test_sc_real
+	$(BUILD_DIR)/test_ts14 && $(BUILD_DIR)/test_ts15 && $(BUILD_DIR)/test_ts18 && $(BUILD_DIR)/test_ts19 && $(BUILD_DIR)/test_dm03 && $(BUILD_DIR)/test_dm04 && $(BUILD_DIR)/test_dm06 && $(BUILD_DIR)/test_dm07 && $(BUILD_DIR)/test_dm08 && $(BUILD_DIR)/test_dm09 && $(BUILD_DIR)/test_dm10 && $(BUILD_DIR)/test_dm11 && $(BUILD_DIR)/test_dm12 && $(BUILD_DIR)/test_dm14 && $(BUILD_DIR)/test_dm15 && $(BUILD_DIR)/test_dm17 && $(BUILD_DIR)/test_tm09 && $(BUILD_DIR)/test_tm01 && $(BUILD_DIR)/test_tm11 && $(BUILD_DIR)/test_tm12 && $(BUILD_DIR)/test_tm06 && $(BUILD_DIR)/test_tm07 && $(BUILD_DIR)/test_tm17 && $(BUILD_DIR)/test_tm14 && $(BUILD_DIR)/test_tm18 && $(BUILD_DIR)/test_sc_sim && $(BUILD_DIR)/test_sc_real
 
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
@@ -353,4 +383,4 @@ install-config:
 	mkdir -p $(HOME)/.config/alwide
 	cp -rv assets/* $(HOME)/.config/alwide
 
-.PHONY: all release clean clean_all install install-bin install-data install-config test test-serial test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18
+.PHONY: all release clean clean_all install install-bin install-data install-config test test-serial test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18 test_sc_sim test_sc_real

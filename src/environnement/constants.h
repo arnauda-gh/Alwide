@@ -4,7 +4,17 @@
 #define LANG_ID_LENGTH 100
 
 // #define PARSE_PRINT
-#define SIMULATED_CURSOR
+// SC-01: SIMULATED_CURSOR is a build-time switch, not an unconditional define.
+//   1 (default) — the EDW draws its own cursor cell (printEditor_printCursor,
+//     A_STANDOUT via wchgat) and the hardware cursor stays hidden.
+//   0 — no cell is drawn; move_physical_cursor positions/shows the hardware
+//     cursor instead (edw.c gui_repaintEDW).
+// The value guard lets a build override the mode from the command line
+// (-DSIMULATED_CURSOR=0, see the SIMULATED=0 Makefile knob) without editing
+// this header; the default is identical to the old valueless #define.
+#ifndef SIMULATED_CURSOR
+#define SIMULATED_CURSOR 1
+#endif
 
 #define SCROLL_SPEED   2
 #define NO_EVENT_MOUSE 268435456
