@@ -123,23 +123,9 @@ void detectComplexMouseEvents(MEVENT* event) {
     // lastClick = 0;
   }
 
-  if (event->bstate & BUTTON4_PRESSED) {
-    MEVENT tmp_event;
-    tmp_event.bstate = BUTTON4_RELEASED;
-    tmp_event.x = event->x;
-    tmp_event.y = event->y;
-    tmp_event.z = event->z;
-  }
-
-  #ifdef BUTTON5_PRESSED
-    if (event->bstate & BUTTON5_PRESSED) {
-      MEVENT tmp_event;
-      tmp_event.bstate = BUTTON5_RELEASED;
-      tmp_event.x = event->x;
-      tmp_event.y = event->y;
-      tmp_event.z = event->z;
-    }
-  #endif
+  // TM-17(a): the synthesized BUTTON4/5 release events that used to be built
+  // into a local `tmp_event` here were never dispatched (dead code — every
+  // scroll handler only tests *_PRESSED), so they are removed.
 }
 
 int normalize_legacy(int c) {

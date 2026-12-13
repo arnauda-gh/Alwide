@@ -292,14 +292,18 @@ root-cause only; (c) trust-boundary rulings already made by the user. **Refusal 
 documented rationale is a VALID outcome** (TS-13 / TS-15 precedents). Per-item verdict:
 FIXED / PARTIAL / REFUSED / BLOCKED — reported in the fixlog + batch-end table.
 
-### 12.3 Branch & merge strategy for this run
+### 12.3 Branch & merge strategy — REVISED by user directive (2026-12-11)
 
-Sequence **C → E → F**. Each batch: cut `fix/<slug>` off the current `deep-bug-analysis`
-tip → run clusters sequentially → batch-end docs commit → **merge back into
-`deep-bug-analysis` (fast-forward)** as part of this run (user directive "run all missing
-batches sequentially" + batch-D merge precedent; flagged here for veto) → next batch cuts
-from the updated tip. Linear history. **No push** (D6). Suite baseline carries forward
-(84/84 at plan time) and grows per batch.
+**STANDING ORDER: NO merges into `deep-bug-analysis` without the user's personal review**
+(batches A/B were user-reviewed; batch C's fast-forward merge was CANCELLED the same day —
+`deep-bug-analysis` reset back to `dfbea9e`, `fix/buffer-dm` kept intact @ `3fabfeb` for
+review). Sequence **C → E → F**. Each batch: cut `fix/<slug>` → run clusters sequentially →
+batch-end docs commit → **leave the branch UNMERGED for user review**. Future batches MAY
+be cut **stacked from an unmerged batch branch** when file overlaps exist (user directive:
+permitted — keep overlaps small and non-feature-stacking; a subagent may be spawned later
+to resolve small merge conflicts). Review isolation for a stacked batch:
+`git diff <parent-batch-tip>..fix/<batch>`. **No push** (D6). Suite baseline carries
+forward across stacked branches (84 → 89 with C) and grows per batch.
 
 ### 12.4 Cluster plan (14 agents, ~51 items)
 

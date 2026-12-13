@@ -35,6 +35,15 @@
 #include "features/navigation_history.h"
 #include "editor_actions.h"
 
+/* TM-13: per-byte wait for the BODY of a sequence in assembly (CSI/SS3
+ * parameters, SGR mouse bytes, UTF-8 continuations). The global
+ * TIME_OUT_DELAY (20 ms, term_handler.h) is for idle polling; a fragmented
+ * link (high-latency SSH/multiplexers) can split a sequence by more than
+ * 20 ms, which used to abort manualUtf8Decode mid-sequence (normalize_legacy
+ * then re-inserted the raw bytes as Latin-1 mojibake) and swallow split CSI
+ * bodies in kitty_parse_sequence — whose comments already claimed "100ms". */
+#define SEQUENCE_ASSEMBLY_TIMEOUT 100
+
 EventLoopAction dispatchInput(EditorContext* ctx, int key) {
   if (ctx->force_quit) {
     return EVENT_QUIT;
@@ -145,7 +154,13 @@ static int parseEscapeSequence(EditorContext* ctx, int first_char) {
   int unread = ERR;
   int key = ERR;
 
-  if (kitty_parse_sequence(first_char, &kitty_event, &ctx->m_event, &unread)) {
+  /* TM-13: wait up to SEQUENCE_ASSEMBLY_TIMEOUT per byte DURING assembly —
+   * the idle TIME_OUT_DELAY would split sequences on fragmented links. */
+  timeout(SEQUENCE_ASSEMBLY_TIMEOUT);
+  bool parsed = kitty_parse_sequence(first_char, &kitty_event, &ctx->m_event, &unread);
+  timeout(TIME_OUT_DELAY);
+
+  if (parsed) {
     if (unread != ERR) {
       ctx->peek_c = unread;
     }
@@ -176,6 +191,11 @@ static int manualUtf8Decode(int first_byte) {
 
   if (bytes_to_read > 0) {
     bool valid = true;
+    /* TM-13: the continuation reads are part of sequence assembly — a
+     * fragmented link can split a multibyte char by more than the idle
+     * TIME_OUT_DELAY (20 ms), which used to fail the decode and let
+     * normalize_legacy re-insert the raw bytes as Latin-1 mojibake. */
+    timeout(SEQUENCE_ASSEMBLY_TIMEOUT);
     for (int i = 0; i < bytes_to_read; i++) {
       int next_byte = getch();
       if (next_byte == ERR || (next_byte & 0xC0) != 0x80) {
@@ -184,6 +204,7 @@ static int manualUtf8Decode(int first_byte) {
       }
       codepoint = (codepoint << 6) | (next_byte & 0x3F);
     }
+    timeout(TIME_OUT_DELAY);
     if (valid) {
       /* DM-07: value-level rejection. Lead 0xF0-0xF7 with overflow continuations
          decoded past U+10FFFF (e.g. F7 BF BF BF -> 0x1FFFFF) and surrogates /

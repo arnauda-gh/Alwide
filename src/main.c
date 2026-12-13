@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
 
     // if a background process ask to refresh local_vars we have to execute post processing
     if (ctx.refresh_local_vars) {
-      // !! WARNING !!: careful we may drop an input doing this jump. We consider this drop non important.
+      // Drop the key on purpose: refresh_local_vars means the buffer changed under it (e.g. an LSP goto), so it no longer applies.
       continue;
     }
 

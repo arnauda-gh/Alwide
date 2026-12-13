@@ -147,7 +147,16 @@ void printEditor_printFileContent(gui_EDW* context, Cursor cursor, Cursor select
     // If a char of size 2 is at the end of the line replace it by '_' to avoid line overflow.
     if (size >= 2 && screen_x + column_count - 4 < column) {
       ch = readChar_U8FromCharArray("_");
-      // size = 1;
+      // TM-16: the '_' replacement occupies ONE cell — advance the column
+      // counter by the cells actually printed, not by the replaced char's
+      // size. Inert in the current geometry (the loop cap
+      // screen_x + column_count - 3 >= column already forces the exit for any
+      // column >= screen_x + column_count - 2, the '_' prints as 1 cell
+      // regardless of `size`, and the '>' marker lands at the ncurses cursor
+      // position, not at `column`; printEditor_printCursor's wchgat size comes
+      // from charPrintSize, a different variable), but the accounting is now
+      // correct by invariant instead of relying on the cap constant.
+      size = 1;
     }
 
     // determine if the char is selected or not.
@@ -316,7 +325,13 @@ void gui_repaintEDW(gui_EDW* context, FileContainer* fc, WindowHighlightDescript
   printEditor_printCursor(context, fc->cursor, fc->screen_x, fc->screen_y, highlight_descriptor, line_count,
                           column_count, LF_tab_size(fc->feature));
 #else
-  move_physical_cursor(context, cursor, screen_x, screen_y, line_count, column_count, tab_size);
+  // TM-10: the bare cursor/screen_x/screen_y/tab_size identifiers never
+  // existed in this scope — the branch was a dormant compile landmine, only
+  // unreachable because SIMULATED_CURSOR is defined unconditionally in
+  // constants.h. Use the FileContainer's fields (same values the simulated
+  // branch above passes) so undefining SIMULATED_CURSOR builds again.
+  move_physical_cursor(context, fc->cursor, fc->screen_x, fc->screen_y, line_count, column_count,
+                       LF_tab_size(fc->feature));
 #endif
 
   wnoutrefresh(context->lnw);
@@ -337,8 +352,25 @@ int getEDW_LengthLineNumber(gui_Context* gui_context) { return gui_context->edw_
 
 bool gui_showEDWPopup(gui_Context* gui_context, int y, int x, int height, int width, PopupOwner owner) {
   delwin(gui_context->edw_context.pow);
-  gui_context->edw_context.pow = newwin(height, width, y - height + getbegy(gui_context->edw_context.ftw),
-                                        x + getbegx(gui_context->edw_context.ftw) + 2);
+  // TM-18: ncurses 6.6 silently returns NULL for negative begy/begx (and for
+  // degenerate sizes at the screen edge), which drops the popup without a
+  // trace — the LSP feature just vanishes. Clamp the anchors into the screen
+  // and keep the window minimal so a failed layout degrades visibly instead.
+  if (height < 1) {
+    height = 1;
+  }
+  if (width < 1) {
+    width = 1;
+  }
+  int begy = y - height + getbegy(gui_context->edw_context.ftw);
+  int begx = x + getbegx(gui_context->edw_context.ftw) + 2;
+  if (begy < 0) {
+    begy = 0;
+  }
+  if (begx < 0) {
+    begx = 0;
+  }
+  gui_context->edw_context.pow = newwin(height, width, begy, begx);
 
   gui_context->edw_context.show_pow = gui_context->edw_context.pow != NULL;
   if (gui_context->edw_context.show_pow) {
@@ -511,11 +543,45 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
     mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
   }
 
-  // Print left-aligned text (file name) starting at x = button_cols + 1
-  mvwprintw(context->sbw, 0, button_cols + 1, "%s%s", left_str, isFileEdited(fc) ? " *" : "");
+  // TM-12: clamp the right-aligned status start column — width - str_len goes
+  // negative on narrow terminals (the status alone is ~53 cells): wmove then
+  // returns ERR and leaves the cursor at the clipped end of the left string,
+  // so the status prints at the stuck cursor and the whole status line is
+  // lost. Clamp to 0: on narrow terminals the status wins over the button and
+  // the left text (render-only trade-off, per the catalog's "clamp the target
+  // column").
+  int x_right = width - str_len;
+  if (x_right < 0) {
+    x_right = 0;
+  }
+
+  // TM-12: truncate left_str (+ the " *" edited marker) to the cells left of
+  // the status so a long path never paints under it — and the marker never
+  // disappears under it either. Bytes >= display cells (ASCII 1:1; a wide char
+  // is 3-4 bytes for 1-2 cells), so a byte budget can never overflow the cell
+  // budget; walk back over continuation bytes so the cut never splits a UTF-8
+  // sequence. Paths are arbitrary bytes — on invalid UTF-8 the walk-back
+  // degrades to an empty string, still safe.
+  const int left_start = button_cols + 1;
+  const int left_budget = x_right - left_start;
+  if (left_budget > 0) {
+    const char* edited = isFileEdited(fc) ? " *" : "";
+    if ((int)strlen(edited) > left_budget) {
+      edited = ""; // marker does not fit — drop it before eating path cells
+    }
+    const int path_budget = left_budget - (int)strlen(edited);
+    if ((int)strlen(left_str) > path_budget) {
+      int len = path_budget;
+      while (len > 0 && ((unsigned char)left_str[len] & 0xC0) == 0x80) {
+        len--; // first dropped byte continues a sequence — back up to its lead
+      }
+      left_str[len] = '\0';
+    }
+    mvwprintw(context->sbw, 0, left_start, "%s%s", left_str, edited);
+  }
 
   // print the right-aligned text
-  wmove(context->sbw, 0, width - str_len);
+  wmove(context->sbw, 0, x_right);
   waddstr(context->sbw, status_str);
 
   wattroff(context->sbw, COLOR_PAIR(STATUS_BAR_COLOR_PAIR));

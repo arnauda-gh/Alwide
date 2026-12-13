@@ -148,12 +148,34 @@
 #ifndef BUTTON7_PRESSED
 #define BUTTON7_PRESSED 0x80000000
 #endif
-#ifndef BUTTON8_PRESSED
-#define BUTTON8_PRESSED 0x100000000ULL
+/*
+ * TM-14: side mouse buttons 8/9.
+ *
+ * ncurses here is NCURSES_MOUSE_VERSION 2 with mmask_t = uint32_t, and the
+ * BUTTON6-10 stanza is behind `#if NCURSES_MOUSE_VERSION > 2` — ncurses does
+ * NOT define BUTTON8/9_PRESSED, so the old 64-bit fallbacks below fired and
+ * TRUNCATED TO 0 in the 32-bit bstate (clang: -Wconstant-conversion): the
+ * side-button feature was dead on this platform. On ncurses builds that DO
+ * define them (MOUSE_VERSION > 2), BUTTON8_PRESSED = 2 << 35 is itself UB
+ * (shift >= type width; x86 masks the shift count, other toolchains do not).
+ *
+ * Fix: define the two bits that are free in the 32-bit layout — 29 (the
+ * BUTTON6_TRIPLE_CLICKED slot, unnamed at version 2) and 24 (the
+ * BUTTON5_TRIPLE_CLICKED slot; defined by ncurses but never set or tested:
+ * the app runs mousemask(0) and parses SGR/X10 events itself) — so the
+ * feature is deterministic on every toolchain. Parsers (kitty_protocol.c)
+ * and click_handler.c keep using the macro names unchanged; buttons 8/9 are
+ * gated to PRESS events there (SGR also reports releases; acting on both
+ * would navigate twice per click).
+ */
+#ifdef BUTTON8_PRESSED
+#undef BUTTON8_PRESSED
 #endif
-#ifndef BUTTON9_PRESSED
-#define BUTTON9_PRESSED 0x200000000ULL
+#ifdef BUTTON9_PRESSED
+#undef BUTTON9_PRESSED
 #endif
+#define BUTTON8_PRESSED (1u << 29)
+#define BUTTON9_PRESSED (1u << 24)
 
 
 void detectComplexMouseEvents(MEVENT* event);

@@ -30,15 +30,22 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
       Char_U8 tmp_ch =
         readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
       current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
-      (*current_column)++;
-      if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
+      // TM-09: track display CELLS (charPrintSize), not characters, and reset
+      // the column on SOFT WRAP too — otherwise *current_column holds the total
+      // char count since the last newline instead of the last-row column, and
+      // consumers using it as an X offset (signature-help highlight/suffix in
+      // pow.c) print at a stuck/wrong cursor.
+      const int cells = charPrintSize(tmp_ch, tab_size);
+      if (current_line_length + cells > line_length) {
         if (current_line_length > max_line) {
           max_line = current_line_length;
         }
         current_line_length = 0;
         (*current_row)++;
+        *current_column = 0;
       }
-      current_line_length += charPrintSize(tmp_ch, tab_size);
+      current_line_length += cells;
+      *current_column += cells;
     }
     current_ch_index++;
   }
@@ -63,12 +70,21 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
   if (length == -1) {
     length = strlen(ch);
   }
-  if (max_line_number == 0) {
-    max_line_number = INT_MAX;
+  // TM-01: max_line_number is the TRUE number of rows available from offset_y
+  // (caller-computed). Rows <= 0 mean nothing fits: print nothing. The old
+  // 0 -> INT_MAX sentinel made the loop unbounded over server-controlled
+  // strings, and wmove failures past the window bottom were SILENT: the cursor
+  // stayed stuck and ncurses kept writing at it (corner-clipped on ncurses 6.6,
+  // but content-corrupting and unstoppable). Every wmove is now checked and
+  // printing aborts on the first failure.
+  if (max_line_number <= 0) {
+    return;
   }
   const Char_U8 space = readChar_U8FromCharArray(" ");
 
-  wmove(w, offset_y, offset_x);
+  if (wmove(w, offset_y, offset_x) == ERR) {
+    return;
+  }
 
   int current_row = 0;
   int current_ch_index = 0;
@@ -78,7 +94,12 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
     if (ch[current_ch_index] == '\n') {
       current_line_length = 0;
       current_row++;
-      wmove(w, offset_y + current_row, offset_x);
+      if (current_row >= max_line_number) {
+        break;
+      }
+      if (wmove(w, offset_y + current_row, offset_x) == ERR) {
+        break;
+      }
     }
     else {
       size_t consumed = 0;
@@ -89,8 +110,10 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
       if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
         current_line_length = 0;
         current_row++;
-        wmove(w, offset_y + current_row, offset_x);
         if (current_row >= max_line_number) {
+          break;
+        }
+        if (wmove(w, offset_y + current_row, offset_x) == ERR) {
           break;
         }
       }

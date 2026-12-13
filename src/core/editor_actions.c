@@ -18,6 +18,7 @@
 #include "../data-management/file_management.h"
 #include "../data-management/state_control.h"
 #include "../data-management/utf_8_extractor.h"
+#include "../environnement/constants.h"
 #include "../environnement/global_variables.h"
 #include "../io-management/io_manager.h"
 #include "../io-management/viewport_history.h"
@@ -336,6 +337,13 @@ void act_BracketedPaste(EditorContext* ctx) {
 }
 
 void act_Resize(EditorContext* ctx) {
+  // TM-07: a terminal shrink can leave few_width >= COLS, which pushes the
+  // editor windows (placed right of few_width) fully off-screen. Re-clamp via
+  // gui_resizeFEW(-1), which also re-lays out OFW/EDW as part of its work.
+  gui_FEW* few = &ctx->gui_context.few_context;
+  if (few->few != NULL && few->few_width > COLS - FILE_EXPLORER_WIDTH_RESERVE) {
+    gui_resizeFEW(&ctx->gui_context, -1);
+  }
   gui_resizeOFW(&ctx->gui_context);
   gui_resizeEDW(&ctx->gui_context, -1);
   gui_updateNotificationsPosition(&ctx->gui_context);

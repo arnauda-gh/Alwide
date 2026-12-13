@@ -59,8 +59,18 @@ each completed batch fast-forward-merged into `deep-bug-analysis`). Clusters: C1
 `fixlog/FIXLOG.md` §"Pipeline C/E/F".
 **Batch C COMPLETE (2026-12-11):** `fix/buffer-dm` — **15 commits** (C1 DM-03/04/10/15 ·
 C2 DM-06/07/17 · C3 DM-05/08/09/11/12/13/14/16), all 15 FIXED (zero refusals), suite
-84→**89/89**, `make test-c` **16/16**, merged into `deep-bug-analysis` (fast-forward).
-**Batch E (`fix/terminal-ui`) launching** (E1 TM-09+TM-01 first).
+84→**89/89**, `make test-c` **16/16**. **NOT MERGED — kept for user review** (standing
+order 2026-12-11: `deep-bug-analysis` stays at `dfbea9e`; merges only on the user's
+personal review — an accidental fast-forward was cancelled same-day). **Batch E
+(`fix/terminal-ui`) launching**, cut STACKED on `fix/buffer-dm`@`3fabfeb` (user permits
+stacking for overlapping batches; E's own diff = `git diff fix/buffer-dm..fix/terminal-ui`;
+only overlap is main.c, small). E1 TM-09+TM-01 first.
+**Batch E COMPLETE (2026-12-12):** `fix/terminal-ui` — **16 commits** (E1 TM-09/01 · E2
+TM-16/10/12 + TM-11 canary · E3 TM-06/07/15/17 · E4 TM-08/03/13/14 · E5 TM-04/18), suite
+89→**99/99**, `make test-c` **25/25**, ASAN-clean. **15 FIXED + 1 REFUSED** (TM-11
+ghost-text DISPROVEN on ncurses 6.6 — canary guard committed). **NOT MERGED — kept for
+user review** (`git diff fix/buffer-dm..fix/terminal-ui`). **Batch F (`fix/core-cli`)
+cut STACKED on `fix/terminal-ui`** (F1 CO-05+CO-12 running).
 **STANDING ORDERS (user, 2026-12-09):** (1) every fix-subagent prompt MUST carry the
 WORKING STYLE block (canonical template: `PIPELINE_PLAN.md` §7): batch-read tools to load
 whole files/fixlogs in one round, never re-read; straight to the point; minimal, non-redundant
