@@ -45,7 +45,12 @@ def summarize(worker_output):
     m = re.search(r"^Ran (\d+) tests?", worker_output, re.M)
     if m:
         ran = int(m.group(1))
-    ok = re.search(r"^OK$", worker_output, re.M) is not None
+    ok = re.search(r"^OK(?:\s|$)", worker_output, re.M) is not None
+    # `OK` alone (all ran) OR `OK (skipped=N)` / `OK (expected failures=N)`:
+    # unittest appends the parenthetical when tests are skipped — release
+    # builds skip log-assertion tests, so a strict ^OK$ false-FAILED every
+    # skipped worker (CI run 49148977673, 2026-12-13: ~20 exit=0 OK modules
+    # reported as FAIL).
     tail = worker_output[-4000:] if not ok else ""
     return ran, ok, tail
 
