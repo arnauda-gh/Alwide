@@ -95,16 +95,8 @@ int main(int argc, char** argv) {
 
     // if a background process ask to refresh local_vars we have to execute post processing
     if (ctx.refresh_local_vars) {
-      // TM-03: run the post-processing pass NOW and FALL THROUGH to dispatch
-      // the key that was already read below. The old `continue` jumped to the
-      // top of the loop without re-queueing the key, silently eating it
-      // whenever a background LSP response landed in the same iteration as a
-      // keystroke (goto/refactor -> jumpToLocation -> openNewFile sets
-      // refresh_local_vars even for an already-open file). runPostProcessing
-      // is idempotent, so the next iteration's top-of-loop pass is a no-op;
-      // dispatching here against the refreshed state is exactly what the
-      // post-jump iteration would have done — minus the blocked re-read.
-      runPostProcessing(&ctx);
+      // Drop the key on purpose: refresh_local_vars means the buffer changed under it (e.g. an LSP goto), so it no longer applies.
+      continue;
     }
 
     //// ---- END background / delayed operations BLOCK ----
