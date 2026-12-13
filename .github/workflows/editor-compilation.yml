@@ -56,6 +56,9 @@ jobs:
     - name: Run E2E tests
       run: make test
 
+    - name: Run C probe tests (discriminators)
+      run: make test-c
+
     - name: Executing installation script
       run: |
         make install-config
