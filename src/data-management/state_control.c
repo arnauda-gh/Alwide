@@ -109,30 +109,6 @@ void saveAction(History** history_p, Action action,
   }
 }
 
-/*
- * DM-05: moduloLineIdentifierR TRUSTS its column — an out-of-range column
- * walks off the line chain (assert(line->next != NULL) aborts debug/ASAN,
- * release derefs NULL). Restored undo descriptors come from a state file
- * that authenticates only by filename hash + mtime, so a tampered column
- * can reach it. Clamp every replayed position into the LIVE line's bounds
- * first: for a legitimate history this is a no-op (each action's descriptor
- * is valid on the buffer state its undo operates on — an insert's range
- * exists in the post-insert buffer, a delete's start column survives the
- * deletion), while a tampered descriptor misapplies a bounded edit instead
- * of crashing. Rows are already clamped by tryToReachAbsRow.
- */
-static LineIdentifier clampedLineIdentifierFor(FileIdentifier file_id, int column) {
-  LineNode* line = getLineForFileIdentifier(file_id);
-  if (column < 0) {
-    column = 0;
-  }
-  int length = sizeLineNode(line);
-  if (column > length) {
-    column = length;
-  }
-  return moduloLineIdentifierR(line, column);
-}
-
 Cursor doReverseAction(Action* action_p, Cursor cursor,
                        void (*onEachStateChange)(Action action, Cursor* cursor, void* payload), void* payload,
                        LF_Tabulation* tabulation) {
@@ -143,7 +119,8 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
   switch (type) {
     case DELETE_ONE:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = clampedLineIdentifierFor(tmp.file_id, action.cur.column);
+      tmp.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), 0), action.cur.column);
       if (action.unique_ch == '\n') {
         cursor = insertNewLineInLineC(tmp);
         destroyAction(action);
@@ -162,7 +139,8 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
       return cursor;
     case DELETE:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = clampedLineIdentifierFor(tmp.file_id, action.cur.column);
+      tmp.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), 0), action.cur.column);
       cursor = insertCharArrayAtCursor(tmp, action.ch, tabulation);
       destroyAction(action);
       *action_p = createInsertAction(cursor, cursor_to_desc(tmp));
@@ -172,9 +150,11 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
       return cursor;
     case INSERT:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = clampedLineIdentifierFor(tmp.file_id, action.cur.column);
+      tmp.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), 0), action.cur.column);
       tmp_end.file_id = tryToReachAbsRow(cursor.file_id, action.cur_end.row);
-      tmp_end.line_id = clampedLineIdentifierFor(tmp_end.file_id, action.cur_end.column);
+      tmp_end.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp_end.file_id), 0), action.cur_end.column);
 
       destroyAction(action);
       *action_p = createDeleteAction(tmp, cursor_to_desc(tmp_end));
@@ -393,8 +373,7 @@ static bool action_descriptors_sane(const Action* action) {
     case DELETE_ONE:
       return action->cur.row >= 1 && action->cur.column >= 0;
     case INSERT:
-      return action->cur.row >= 1 && action->cur.column >= 0 && action->cur_end.row >= 1 &&
-             action->cur_end.column >= 0;
+      return action->cur.row >= 1 && action->cur.column >= 0 && action->cur_end.row >= 1 && action->cur_end.column >= 0;
     case ACTION_NONE:
       return true;
     default:
@@ -461,8 +440,8 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
     action.ch = NULL;
     action.unique_ch = '\0';
     char tmp_ch_action_read = '\0';
-    if (fscanf(f, "%c%c%c%lld%c", &scan_separtor, &tmp_ch_action_read, &scan_separtor, &action.time,
-               &scan_separtor) != 5) {
+    if (fscanf(f, "%c%c%c%lld%c", &scan_separtor, &tmp_ch_action_read, &scan_separtor, &action.time, &scan_separtor) !=
+        5) {
       goto corrupt;
     }
     action.action = tmp_ch_action_read;
