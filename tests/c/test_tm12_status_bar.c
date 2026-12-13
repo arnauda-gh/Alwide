@@ -1,66 +1,75 @@
 // TM-12 discrimination probe (C-probe level — the REAL gui_repaintSBW on a
-// headless newterm screen, the pattern of tests/c/test_tm01_print_bounds.c).
+// headless newterm screen, the pattern of tests/c/test_tm01_print_bounds.c),
+// EXTENDED for the TM-12 user-review follow-up (REVIEW-TM12-REVIEW.md; three
+// defects found in TM-12's commit b86431e):
 //
-// TM-12 (analysis/02_bugs.md Rev.6 :568, LOW) claimed three things about the
-// status bar (edw.c gui_repaintSBW):
-//   (a) countStringFrame with NULL width counts CHARS, wide chars count 1;
-//   (b) wmove(sbw, 0, width - str_len) can go negative on narrow terminals ->
-//       the status overwrites the left text at the stuck cursor;
-//   (c) the left path string is unbounded -> long filenames overwrite the
-//       right-aligned status.
+// TM-12 original claims (analysis/02_bugs.md Rev.6 :568, LOW) and verdicts
+// (verified 2026-12-11, kept for the record):
+//   (a) countStringFrame with NULL width counts CHARS — STALE: the TM-09 fix
+//       made it count display CELLS (charPrintSize); exactly what the
+//       right-aligned wmove needs. No change.
+//   (b) wmove(sbw, 0, width - str_len) goes negative on narrow terminals ->
+//       status lost at the stuck cursor — REAL. TM-12 clamped x_right to 0.
+//   (c) the left path string is unbounded -> overflows the status — fixed by
+//       TM-12 with clamp + truncate; the " *" edited marker disappearing
+//       under the status was the companion defect scenario C discriminates.
 //
-// VERDICTS (verified against current code, 2026-12-11):
-//   (a) STALE — E1's TM-09 fix (graphics_tools.c, commit 143e2e9) made
-//       countStringFrame count display CELLS (charPrintSize); with
-//       screen_max_width == NULL there is no soft wrap, so str_len is now the
-//       cell count — exactly what the right-aligned wmove needs. REVIEW-TM-E1.md
-//       explicitly hands the status-bar side to E2: "the new cell semantics are
-//       the MORE correct input ... do not restore char counting". No change.
-//   (b) REAL — isolation scratch (/tmp/opencode/tm12_wmove_scratch.c, ncurses
-//       6.6.20251230): wmove(w, 0, -34) returns ERR (-1) and leaves the cursor
-//       UNCHANGED (at the clipped end of the left string); the following
-//       waddstr prints the status AT THE STUCK CURSOR, so the whole status line
-//       is lost on narrow terminals (row0 read back " <  /tmp/opencode/tP").
-//       Scenario A below discriminates this.
-//   (c) NOT independently observable pre-fix — the status is drawn AFTER the
-//       left string and (when its wmove succeeds) covers every column right of
-//       x_right, so left overflow is always painted over. Fixed anyway as
-//       hygiene per the catalog (clamp + truncate); scenario C discriminates
-//       the companion defect it exposes: the " *" edited marker is drawn as
-//       part of the unbounded left string and lands UNDER the status whenever
-//       the budget is tight, i.e. the marker silently disappears pre-fix.
+// TM-12-REVIEW defects in b86431e (what this extension discriminates):
+//   #1 the left text (path + " *") could end FLUSH against the status — no
+//       guaranteed gap cell between the "*" marker and the language.
+//   #2 x_right clamped to 0 let the status OVERPAINT the still-clickable
+//       " < " button at narrow widths.
+//   #3 waddstr could RAW-CLIP at the window edge when the status did not fit
+//       (no truncation check at all).
+//
+// Approved design — status priority ladder (drop order tab -> size -> lines;
+// keep priority R:C > lang > lines > size > tab; separators exact):
+//   full (lang+tab+size+lines+R:C, 53 cells at probe defaults) -> drop tab
+//   (44) -> drop size (37) -> minimum keep-set lang+R:C (23); a dropped result
+//   that fits is marked with a trailing "…" when a spare cell allows; when even
+//   the minimum keep-set exceeds the budget, a cell-aware LEADING-"…" clip
+//   (charPrintSize cells, char-boundary safe). x_right floor = left_start keeps
+//   the button cells [0, button_cols) inviolable for width >= left_start; the
+//   left budget is x_right - left_start - 1 (guaranteed gap cell). Extreme
+//   narrow (width < left_start): status-only from column 0, button sacrificed.
 //
 // Scenarios (status_str is 53 CELLS — "Plain Text  •  2 sp  •  0 B  •   0
-// lines  •   0:0  ", the separators after the size segment are "  • " = 4
-// cells, and countStringFrame counts '•' as 1 cell via charPrintSize; button
-// " < " = 3 cells; left_str from the 63-char path truncates to
-// ".../nested/some_file_with_a_long_name.rb", 41 chars):
-//   A width 20 (x_right = 20-53 < 0), unedited — THE DISCRIMINATOR:
-//       post-fix: x_right clamped to 0, left skipped -> row0 starts with
-//       "Plain Text".  pre-fix: FAIL (wmove ERR -> status lost at the stuck
-//       cursor; observed row0 " <  .../nested/someP").
-//   B width 60 (x_right = 7), unedited — NON-DISCRIMINATING GUARD:
-//       post-fix budget 3 truncates left to "..." at columns 4-6; pre-fix the
-//       status overwrites column 7+, leaving the same "..." visible -> row0
-//       byte-identical pre/post. Proves the fix does not change wide-terminal
-//       rendering for the unedited case.
-//   C width 62 (x_right = 9), EDITED (history state_id 7 != saved 0):
-//       post-fix: budget 5 -> " *" marker kept after a 3-char path -> row0
-//       "... *" at columns 4-8, status from column 9.  pre-fix: FAIL (marker
-//       drawn under the status; observed row0 " <  .../nPlain Text...").
-//   D width 70, SHORT path "/tmp/a.c" (8 chars, no 45-char truncation),
-//       unedited — NON-DISCRIMINATING GUARD: x_right = 17, budget 13 >= 8 ->
-//       the left string fits entirely, no truncation pre- or post-fix -> row0
-//       byte-identical. Covers the common real-world case (fix is a no-op).
+// lines  •   0:0  "; button " < " = 3 cells; left_str from the 63-char path
+// truncates to ".../nested/some_file_with_a_long_name.rb", 41 chars):
+//   A width 20, unedited — narrow ladder + button inviolability (REVIEW #2):
+//       post-fix: x_right = left_start = 4, budget 16 < 23 -> leading-"…"
+//       clip: row0 = " <  " + "…Plain Text  •  " (button cells visible).
+//       pre-fix FAIL: status overpainted the button at clamped x_right=0.
+//   B width 60, unedited — gap guarantee (REVIEW #1): post-fix left_budget =
+//       7-4-1 = 2 -> ".." at columns 4-5, gap at 6, status at 7. pre-fix
+//       FAIL: "..." ate the gap cell (buf[6] == '.').
+//   C width 62, EDITED (history state_id 7 != saved 0) — marker + gap:
+//       post-fix: left_budget 4 -> ".." + " *" at columns 4-7, GAP at 8,
+//       status at 9. pre-fix FAIL: "... *" put the "*" flush at column 8
+//       (no cell between "*" and the language).
+//   D width 70, short path "/tmp/a.c" — NON-DISCRIMINATING GUARD: budget 12
+//       >= 8, left string fits entirely -> row0 byte-identical pre/post-fix
+//       (normal widths are untouched by the fix).
+//   E width 44 — priority-drop ladder (REVIEW #3): budget 40 drops tab (44>40)
+//       then size (44-7... drop size -> 37 <= 40) -> "Plain Text  •    0
+//       lines  •   0:0  " + trailing "…" (spare cell). Assertions: "…"
+//       present, lang + R:C present, size and tab ABSENT. pre-fix FAIL:
+//       button overpainted, "0 B" visible, no "…".
+//   F width 3 — extreme-narrow ladder: width < left_start -> status-only from
+//       column 0 (button sacrificed), budget 3 < 23 -> leading-"…" clip:
+//       row0 = "…Pl". pre-fix FAIL: no "…", raw-clipped status, no button.
 //
 // Build/run: make test_tm12 && ./build/test_tm12   (exit 0 = PASS)
 
+#include <langinfo.h>
+#include <locale.h>
 #include <ncurses.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 #include "advanced/lsp/lsp_handler.h"
@@ -104,11 +113,13 @@ static const char* TM12_SHORT_PATH = "/tmp/a.c";
 
 // Build an editor context mirroring gui_resizeEDW's window stack: lnw (6 cols)
 // + ftw (width-6 cols) so gui_repaintSBW's `width = getmaxx(ftw)+getmaxx(lnw)`
-// equals the sbw width; sbw is a 1-row window of exactly that width.
+// equals the sbw width; sbw is a 1-row window of exactly that width. Narrower
+// probes (extreme-narrow ladder) split the row so both windows stay valid.
 static void make_context(gui_EDW* context, int y, int width) {
   gui_initEDWContext(context);
-  context->lnw = newwin(1, 6, y, 0);
-  context->ftw = newwin(1, width - 6, y, 6);
+  int lnw_cols = (width >= 6) ? 6 : width - 1;
+  context->lnw = newwin(1, lnw_cols, y, 0);
+  context->ftw = newwin(1, width - lnw_cols, y, lnw_cols);
   context->sbw = newwin(1, width, y, 0);
   context->show_sbw = true;
 }
@@ -170,6 +181,16 @@ int main(void) {
   if (getenv("TERM") == NULL) {
     setenv("TERM", "xterm-256color", 1);
   }
+  // Production mirror (src/environnement/setup.c:44): the multibyte separator
+  // "•" and the truncation marker "…" must be ONE cell each (wcwidth). Under
+  // the C locale ncurses treats every byte as a cell, so the ladder geometry
+  // and the winnstr read-back below no longer hold — SKIP without UTF-8.
+  setlocale(LC_ALL, "");
+  const char* codeset = nl_langinfo(CODESET);
+  if (codeset == NULL || strcasecmp(codeset, "UTF-8") != 0) {
+    printf("SKIP: no UTF-8 locale (codeset=%s) — the '…' ladder needs wcwidth cells\n", codeset ? codeset : "?");
+    return 0;
+  }
   SCREEN* sp = newterm(getenv("TERM"), of, inf);
   if (sp == NULL) {
     printf("SKIP: newterm failed (no usable terminfo for %s)\n", getenv("TERM"));
@@ -187,34 +208,52 @@ int main(void) {
 
   char buf[128];
 
-  // ---- Scenario A: width 20 — THE DISCRIMINATOR (negative x_right). ----
+  // ---- Scenario A: width 20 — button inviolability + "…"-degraded status. ----
   run_scenario("A", 1, 20, TM12_LONG_PATH, 0, buf, sizeof(buf));
   printf("A row0=[%s]\n", buf);
-  check(strncmp(buf, "Plain Text", 10) == 0,
-        "A: row0 starts with the status 'Plain Text' (x_right clamped to 0; "
-        "pre-fix wmove(0,-33) fails and the status is lost at the stuck cursor)");
+  check(buf[0] == ' ' && buf[1] == '<' && buf[2] == ' ' && buf[3] == ' ',
+        "A: button ' < ' + gap cells intact at width 20 (pre-fix: status overpainted the button at clamped x_right=0)");
+  check(strncmp(buf + 4, "\xe2\x80\xa6", 3) == 0,
+        "A: status '…'-degraded from column 4 (leading-ellipsis clip of the minimum keep-set; pre-fix: raw-clipped full status over the button)");
+  check(strstr(buf + 7, "Plain Text") != NULL, "A: lang survives the clip");
 
-  // ---- Scenario B: width 60, unedited — NON-DISCRIMINATING GUARD. ----
+  // ---- Scenario B: width 60, unedited — gap guarantee. ----
   run_scenario("B", 6, 60, TM12_LONG_PATH, 0, buf, sizeof(buf));
   printf("B row0=[%s]\n", buf);
   check(buf[0] == ' ' && buf[1] == '<' && buf[2] == ' ', "B: switch button ' < ' intact");
-  check(buf[4] == '.' && buf[5] == '.' && buf[6] == '.',
-        "B: '...' path remnant at columns 4-6 (post-fix budget-3 truncation; pre-fix the same bytes survive under the status overwrite)");
-  check(strncmp(buf + 7, "Plain Text", 10) == 0, "B: status starts at column 7 (width - str_len = 60 - 53)");
+  check(buf[4] == '.' && buf[5] == '.' && buf[6] == ' ',
+        "B: '..' path remnant at columns 4-5 + guaranteed gap at column 6 (left_budget = x_right - left_start - 1; pre-fix '...' ate the gap)");
+  check(strncmp(buf + 7, "Plain Text", 10) == 0, "B: status starts at column 7 (width - str_len = 60 - 53; unchanged by the fix)");
 
-  // ---- Scenario C: width 62 + EDITED — marker-placement discriminator. ----
+  // ---- Scenario C: width 62 + EDITED — marker kept, gap before the status. ----
   run_scenario("C", 11, 62, TM12_LONG_PATH, 7, buf, sizeof(buf));
   printf("C row0=[%s]\n", buf);
-  check(buf[4] == '.' && buf[5] == '.' && buf[6] == '.' && buf[7] == ' ' && buf[8] == '*',
-        "C: 3-char path + kept edited marker ' *' at columns 4-8 (budget 5; pre-fix the marker lands under the status)");
+  check(buf[4] == '.' && buf[5] == '.' && buf[6] == ' ' && buf[7] == '*' && buf[8] == ' ',
+        "C: '..' path + kept ' *' marker at columns 4-7, GAP cell at 8 between '*' and lang (pre-fix: '... *' put '*' flush against the status)");
   check(strncmp(buf + 9, "Plain Text", 10) == 0, "C: status starts at column 9 (width - str_len = 62 - 53)");
 
   // ---- Scenario D: width 70, short path — NON-DISCRIMINATING GUARD. ----
   run_scenario("D", 16, 70, TM12_SHORT_PATH, 0, buf, sizeof(buf));
   printf("D row0=[%s]\n", buf);
-  check(strncmp(buf + 4, "/tmp/a.c", 8) == 0, "D: full short path kept at columns 4-11 (budget 13 >= 8, no truncation)");
+  check(strncmp(buf + 4, "/tmp/a.c", 8) == 0, "D: full short path kept at columns 4-11 (budget 12 >= 8, no truncation)");
   check(buf[12] == ' ' && buf[16] == ' ', "D: gap between path and status stays blank");
   check(strncmp(buf + 17, "Plain Text", 10) == 0, "D: status starts at column 17 (width - str_len = 70 - 53)");
+
+  // ---- Scenario E: width 44 — priority-drop ladder (size drops before lang/R:C). ----
+  run_scenario("E", 6, 44, TM12_LONG_PATH, 0, buf, sizeof(buf));
+  printf("E row0=[%s]\n", buf);
+  check(buf[0] == ' ' && buf[1] == '<' && buf[2] == ' ', "E: button intact (status floored at left_start = 4)");
+  check(strstr(buf, "\xe2\x80\xa6") != NULL, "E: cut marker '…' present (drop ladder fired; pre-fix: no truncation marker)");
+  check(strstr(buf, "Plain Text") != NULL, "E: lang kept (highest keep priority next to R:C)");
+  check(strstr(buf, "0:0") != NULL, "E: R:C kept (highest keep priority)");
+  check(strstr(buf, "0 B") == NULL, "E: size dropped before lang/R:C (budget 40: 53 -> drop tab 44 -> drop size 37)");
+  check(strstr(buf, "2 sp") == NULL, "E: tab dropped first (lowest keep priority)");
+
+  // ---- Scenario F: width 3 — extreme-narrow ladder (button sacrificed). ----
+  run_scenario("F", 11, 3, TM12_LONG_PATH, 0, buf, sizeof(buf));
+  printf("F row0=[%s]\n", buf);
+  check(strncmp(buf, "\xe2\x80\xa6Pl", 5) == 0 && buf[5] == '\0',
+        "F: status-only from column 0, leading-'…' clip '…Pl' (width < left_start: button sacrificed, documented in-code)");
 
   endwin();
   remove(out_path);

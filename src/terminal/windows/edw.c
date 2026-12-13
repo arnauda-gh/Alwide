@@ -536,26 +536,108 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
   int button_cols = 0;
   countStringFrame(STATUS_BAR_BUTTON_TEXT, strlen(STATUS_BAR_BUTTON_TEXT), &button_rows, &button_cols, NULL, tab_size);
 
-  // Print the switch button with hover animation
-  if (context->sbw_button_hovered) {
-    wattron(context->sbw, A_REVERSE | A_BOLD);
-    mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
-    wattroff(context->sbw, A_REVERSE | A_BOLD);
-  }
-  else {
-    mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
+  // REVIEW-TM12-REVIEW (defect #2): the button cells [0, button_cols) are
+  // inviolable for every width >= button_cols + 1 — neither the status nor the
+  // left text may paint over them (they stay clickable). Only below that width
+  // does the extreme-narrow ladder sacrifice the button (see x_right below).
+  const int left_start = button_cols + 1;
+  if (width >= left_start) {
+    // Print the switch button with hover animation
+    if (context->sbw_button_hovered) {
+      wattron(context->sbw, A_REVERSE | A_BOLD);
+      mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
+      wattroff(context->sbw, A_REVERSE | A_BOLD);
+    }
+    else {
+      mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
+    }
   }
 
-  // TM-12: clamp the right-aligned status start column — width - str_len goes
-  // negative on narrow terminals (the status alone is ~53 cells): wmove then
-  // returns ERR and leaves the cursor at the clipped end of the left string,
-  // so the status prints at the stuck cursor and the whole status line is
-  // lost. Clamp to 0: on narrow terminals the status wins over the button and
-  // the left text (render-only trade-off, per the catalog's "clamp the target
-  // column").
-  int x_right = width - str_len;
-  if (x_right < 0) {
+  // REVIEW-TM12-REVIEW (defect #3): segment-aware status truncation — waddstr
+  // must NEVER raw-clip at the window edge. Ladder (keep priority
+  // R:C > lang > lines > size > tab, i.e. drop order tab -> size -> lines;
+  // each drop removes the segment and its following separator, the remaining
+  // separators stay exact):
+  //   full (lang+tab+size+lines+R:C) -> drop tab -> drop size -> minimum
+  //   keep-set (lang + R:C). While cols > budget, drop the lowest-priority
+  //   segment; a dropped result that fits is marked with a trailing "…" when a
+  //   spare cell allows; when even the minimum keep-set exceeds the budget, do
+  //   a cell-aware leading-"…" clip (charPrintSize cells — TM-09 precedent —
+  //   cut at character boundaries via readChar_U8FromUntrustedArray, TM-12's
+  //   walk-back pattern).
+  char status_no_tab[512];
+  snprintf(status_no_tab, sizeof(status_no_tab), "%s  •  %s  • %4d lines  • %4d:%-3d", lang ? lang : "Plain Text", size_str,
+           total_lines, cursor_row(fc->cursor), cursor_col(fc->cursor));
+  char status_no_tab_size[512];
+  snprintf(status_no_tab_size, sizeof(status_no_tab_size), "%s  •  %4d lines  • %4d:%-3d", lang ? lang : "Plain Text", total_lines,
+           cursor_row(fc->cursor), cursor_col(fc->cursor));
+  char status_min_keep[512];
+  snprintf(status_min_keep, sizeof(status_min_keep), "%s  •  %4d:%-3d", lang ? lang : "Plain Text", cursor_row(fc->cursor),
+           cursor_col(fc->cursor));
+
+  char* ladder[4] = {status_str, status_no_tab, status_no_tab_size, status_min_keep};
+  int ladder_cells[4];
+  for (int rung_i = 0; rung_i < 4; rung_i++) {
+    int rung_rows = 0;
+    int rung_cols = 0;
+    countStringFrame(ladder[rung_i], strlen(ladder[rung_i]), &rung_rows, &rung_cols, NULL, tab_size);
+    ladder_cells[rung_i] = rung_cols;
+  }
+
+  // x_right: TM-12 clamped to 0 (the status won over the button — defect #2);
+  // the review floors it at left_start so the status starts after the
+  // button+gap zone. Below left_start the extreme-narrow ladder takes the
+  // whole row from column 0 — button sacrificed, documented trade-off.
+  int x_right;
+  if (width < left_start) {
     x_right = 0;
+  }
+  else {
+    x_right = width - str_len;
+    if (x_right < left_start) {
+      x_right = left_start;
+    }
+  }
+  const int budget = width - x_right;
+
+  if (budget > 0) {
+    int rung = 0;
+    while (rung < 3 && ladder_cells[rung] > budget) {
+      rung++; // drop the lowest-priority segment that is still present
+    }
+    char shown[520];
+    if (ladder_cells[rung] > budget) {
+      // Even the minimum keep-set does not fit: leading-"…" cell-aware clip.
+      shown[0] = '\xe2';
+      shown[1] = '\x80';
+      shown[2] = '\xa6'; // "…" (U+2026, one cell)
+      const int len = (int)strlen(ladder[rung]);
+      int used = 1; // the ellipsis itself occupies one cell
+      int i = 0;
+      while (i < len) {
+        size_t consumed = 0;
+        Char_U8 ch = readChar_U8FromUntrustedArray(ladder[rung] + i, (size_t)(len - i), &consumed);
+        const int cells = charPrintSize(ch, tab_size);
+        if (used + cells > budget) {
+          break; // never split a character: cut at its boundary
+        }
+        used += cells;
+        i += (consumed > 0) ? (int)consumed : 1;
+      }
+      memcpy(shown + 3, ladder[rung], (size_t)i);
+      shown[3 + i] = '\0';
+    }
+    else {
+      strcpy(shown, ladder[rung]);
+      if (rung > 0 && ladder_cells[rung] < budget) {
+        strcat(shown, "\xe2\x80\xa6"); // mark the cut point when a cell is spare
+      }
+    }
+
+    // print the right-aligned text — shown never exceeds `budget` cells from
+    // x_right, so waddstr can never clip at the window edge (defect #3).
+    wmove(context->sbw, 0, x_right);
+    waddstr(context->sbw, shown);
   }
 
   // TM-12: truncate left_str (+ the " *" edited marker) to the cells left of
@@ -565,8 +647,12 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
   // budget; walk back over continuation bytes so the cut never splits a UTF-8
   // sequence. Paths are arbitrary bytes — on invalid UTF-8 the walk-back
   // degrades to an empty string, still safe.
-  const int left_start = button_cols + 1;
-  const int left_budget = x_right - left_start;
+  // REVIEW-TM12-REVIEW (defect #1): the budget loses one more cell — the
+  // guaranteed gap between the left text and the status start, so the " *"
+  // marker never touches the language. (Considered alternative: pin the marker
+  // right after the button instead — rejected to keep the marker attached to
+  // its path, per the approved spec.)
+  const int left_budget = x_right - left_start - 1;
   if (left_budget > 0) {
     const char* edited = isFileEdited(fc) ? " *" : "";
     if ((int)strlen(edited) > left_budget) {
@@ -582,10 +668,6 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
     }
     mvwprintw(context->sbw, 0, left_start, "%s%s", left_str, edited);
   }
-
-  // print the right-aligned text
-  wmove(context->sbw, 0, x_right);
-  waddstr(context->sbw, status_str);
 
   wattroff(context->sbw, COLOR_PAIR(STATUS_BAR_COLOR_PAIR));
 
