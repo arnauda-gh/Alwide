@@ -1,152 +1,159 @@
-# PIPELINE-METHOD.md — Méthodologie pipeline LLM (v2)
+# PIPELINE-METHOD.md — LLM pipeline methodology (v2)
 
-> **Statut : vivant.** Governance des passes d'analyse/correction sur Alwide avec
-> un LLM. v2 = systématisation de la passe CEF (décembre 2026), la première :
-> catalogue → lots A–F → reverts de rulings → speedups tests → CI. Ce document
-> absorbe l'essentiel de `context.md`, `audit_performance.md` et
-> `propositions_optimisation.md` (supprimés — voir §8 pour le digest perf).
-> Lecteurs : l'orchestrateur LLM de la prochaine passe + l'utilisateur.
+> **Status: living.** Governance for analysis/fix passes on Alwide with an LLM.
+> v2 systematizes the CEF pass (December 2026), the first one: catalog ->
+> batches A-F -> ruling reverts -> test speedups -> CI. This document absorbs
+> the essence of `context.md`, `audit_performance.md` and
+> `propositions_optimisation.md` (deleted — see §8 for the perf digest).
+> Readers: the orchestrating LLM of the next pass + the user.
 
 ---
 
-## 1. Principes non négociables
+## 1. Non-negotiable principles
 
-1. **L'ID est le contrat.** Tout défaut porte un ID ; tout commit de correction
-   le cite (`fix(<area>): <summary> (<ID>)`) ; tout ID reçoit un verdict final
-   (FIXED / INTENDED / DROPPED / REFUTED) consigné au catalogue gelé.
-2. **Preuve avant opinion.** Une correction sans discriminateur
-   (pre-FAIL → post-PASS) n'est pas finie. Le refus argumenté d'un item est
-   valide ; ne jamais cadrer un correctif comme « retirer l'assert » (ruling
-   CO-03/Rev. 4 : les asserts debug sont des tripwires volontaires).
-3. **L'utilisateur tranche.** Intentions (TM-15 gutter-click, TM-03 key-drop,
-   DM-02 undo persistant, LSP-09 confiance aux serveurs), périmètres, merges.
-   Le LLM propose, vérifie, committe ; l'utilisateur decide et push.
-4. **Incrément propre.** Un commit par item, staging explicite par chemins
-   (jamais `git add -A`), gates par item (§4), jamais de mélange de rulings
-   dans un même commit.
+1. **The ID is the contract.** Every defect carries an ID; every fix commit
+   cites it (`fix(<area>): <summary> (<ID>)`); every ID receives a final
+   verdict (FIXED / INTENDED / DROPPED / REFUTED) recorded in the frozen
+   catalog.
+2. **Evidence before opinion.** A fix without a discriminator (pre-FAIL ->
+   post-PASS) is not finished. A documented refusal of an item is valid;
+   never frame a fix as "remove the assert" (CO-03/Rev. 4 ruling: debug
+   asserts are intentional fail-fast tripwires).
+3. **The user rules.** Intentions (TM-15 gutter-click, TM-03 key-drop,
+   DM-02 persistent undo, LSP-09 server trust), scopes, merges. The LLM
+   proposes, verifies, commits; the user decides and pushes.
+4. **Clean increments.** One commit per item, explicit per-path staging
+   (never `git add -A`), per-item gates (§4), never mix rulings in one
+   commit.
+5. **Repo language: English only** — code comments, docs, commit messages.
+   No French anywhere in the repository.
 
-## 2. Rôles et orchestration (contrainte : serveur local, KV-cache unique)
+## 2. Roles and orchestration (constraint: local server, single KV-cache)
 
-- **Master = orchestrateur uniquement** : dispatch, vérification, commit.
-  Exception : « fais-le toi-même » explicite de l'utilisateur.
-- **Subagents** : dispatch **strictement séquentiel et synchrone** (un seul KV
-  cache — le parallélisme les tuerait). Prompt auto-porteur : faits condensés
-  préchargés (fichiers, architecture, rulings), jamais de « va lire le repo ».
-- **Clone** (`clone_subagent`) quand plusieurs travaux partagent le même
-  contexte lourd — fork à la coupe propre, préfixe KV chaud.
-- Toute sortie de subagent est **candidat** : le master re-vérifie
-  (build + tests + relecture du diff) avant de commiter.
+- **Master = orchestrator only**: dispatch, verify, commit. Exception:
+  explicit "do it yourself" from the user.
+- **Subagents**: strictly sequential synchronous dispatch (single KV-cache —
+  parallelism would kill it). Self-contained prompts: condensed facts
+  pre-loaded (files, architecture, rulings), never "go read the repo".
+- **Clone** (`clone_subagent`) when several tasks share the same heavy
+  context — fork at a clean cut, warm KV-cache prefix.
+- Every subagent output is a **candidate**: the master re-verifies
+  (build + tests + diff review) before committing.
 
-## 3. Phases d'une passe
+## 3. Pass phases
 
-| Phase | Produit | Leçon passe 1 |
+| Phase | Product | Lesson from pass 1 |
 |---|---|---|
-| 0 — Snapshot contexte | doc **mince** : layout, état git, build, pointeurs architecture | `context.md` (1 328 l.) a vieilli : ancrer `file:function`, **jamais** n° de ligne |
-| 1 — Catalogue | IDs + evidence (statique/dynamique) + sévérité + re-review produit | la re-review produit a réfuté/refusé ~10 items — la faire **avant** le fix |
-| 2 — Planification | lots par domaine + dépendances + bornes de périmètre (do-not-touch) | les bornes (harness.py, lib/, bench) ont évité des dégâts de périmètre |
-| 3 — Exécution | fix + discriminateur + fixlog au commit | gates §4 par item ; rulings utilisateur exécutés en commits dédiés |
-| 4 — Vérification | suites debug+release, CI, review utilisateur avant merge | release-mode a ses pièges (§5) ; CI = source de vérité finale |
-| 5 — Archivage | verdicts→catalogue, fixlogs→`archive/`, SUMMARY, gel de révision | conventions : `archive/README.md` |
+| 0 — Context snapshot | **thin** doc: layout, git state, build, architecture pointers | `context.md` (1,328 lines) went stale: anchor `file:function`, **never** line numbers |
+| 1 — Catalog | IDs + evidence (static/dynamic) + severity + product re-review | the product re-review refuted/refused ~10 items — do it **before** fixing |
+| 2 — Planning | batches per area + dependencies + scope boundaries (do-not-touch lists) | the boundaries (harness.py, lib/, bench) prevented scope damage |
+| 3 — Execution | fix + discriminator + fixlog at commit time | gates §4 per item; user rulings executed as dedicated commits |
+| 4 — Verification | debug+release suites, CI, user review before merge | release mode has its traps (§5); CI is the final source of truth |
+| 5 — Archiving | verdicts->catalog, fixlogs->`archive/`, SUMMARY, revision freeze | conventions: `archive/README.md` |
 
-## 4. Gates par item (liants)
+## 4. Per-item gates (binding)
 
-- `make` propre **zéro warning** (debug + ASAN).
-- Discriminateur : **pre-FAIL → post-PASS** (sans lui, l'item n'existe pas).
-- ASAN-clean sur le chemin exercé.
-- **Timeout sur toute commande binaire/harness** ; discipline PTY :
-  O_NONBLOCK + liveness + deadlines bornées.
-- Commit : `fix(<area>): <summary> (<ID>)`, corps Trigger/Evidence/Repro/Catalog.
-- Staging **explicite par chemins** ; jamais `git add -A` ; jamais de code
-  `analysis/` stagié par accident.
-- **Critical-review gate** : refus argumenté valide ; relecture du diff avant
-  commit (le master, pas le subagent).
+- `make` clean, **zero warnings** (debug + ASAN).
+- Discriminator: **pre-FAIL -> post-PASS** (without it, the item does not
+  exist).
+- ASAN-clean on the exercised path.
+- **Timeout on every binary/harness command**; PTY discipline: O_NONBLOCK +
+  liveness + bounded deadlines.
+- Commit: `fix(<area>): <summary> (<ID>)`, body Trigger/Evidence/Repro/Catalog.
+- Explicit per-path staging; never `git add -A`; never accidentally stage
+  `analysis/` code.
+- **Critical-review gate**: documented refusal valid; diff review before
+  commit (the master, not the subagent).
 
-## 5. Politique tests
+## 5. Test policy
 
-- **Runner parallèle** (`tests/e2e/run_parallel.py`) : contrat d'isolation =
-  chaque session a son tmpdir/HOME/XDG/PTY/dump-state ; oversubscription 5×
-  cœurs ; **retry des workers échoués** (absorbe les flakes de contention —
-  signature : intermittent sous parallèle, toujours vert seul).
-- Le runner doit accepter `OK (skipped=N)` (faux négatifs corrigés — passe CEF).
-- **Debug/release** : les tests à assertions log sont **debug-only**
-  (`s.debug_log_enabled` + skipTest) — release redirige stderr vers
-  /dev/null. Release = contrat e2e + vérif binaire (pas d'ASan lié).
-- `test-c` (probes C) : **debug-only** tant que le probe dm06 porte un effet
-  de bord dans `assert()` (fix prêt : TODO-REAL-ENV §C) — ensuite réactiver
-  `make test-c MODE=release` en CI.
-- **CI** (`.github/workflows/`) : job build (matrice 22.04/24.04) + release-tests
-  + test-c. Les steps install doivent porter `MODE=release` (garde CO-08 par
-  invocation). Modifier un workflow exige le **scope `workflow`** du token gh.
-  Monitoring : API publique lisible sans auth (public repo) ; logs = auth requis.
+- **Parallel runner** (`tests/e2e/run_parallel.py`): isolation contract =
+  each session owns its tmpdir/HOME/XDG/PTY/dump-state; 5x-core
+  oversubscription; **retry of failed workers** (absorbs contention flakes —
+  signature: intermittent under parallel, always green standalone).
+- The runner must accept `OK (skipped=N)` (false negatives fixed — CEF pass).
+- **Debug/release**: log-assertion tests are **debug-only**
+  (`s.debug_log_enabled` + skipTest) — release redirects stderr to
+  /dev/null. Release = e2e contract + binary verification (no ASan linked).
+- `test-c` (C probes): **debug-only** while probe dm06 carries a side effect
+  inside `assert()` (fix ready: TODO-REAL-ENV §C) — then re-enable
+  `make test-c MODE=release` in CI.
+- **CI** (`.github/workflows/`): build job (22.04/24.04 matrix) +
+  release-tests + test-c. Install steps must carry `MODE=release` (CO-08
+  guard is per-invocation). Editing a workflow requires the gh token
+  **`workflow` scope**. Monitoring: public API readable without auth (public
+  repo); logs require auth.
 
-## 6. Hygiène code & commentaires (nouveau v2 — règle)
+## 6. Code & comment hygiene (v2 rule)
 
-- **Commentaires ≤ 2 lignes**, sauf exception véritablement technique
-  (algorithme subtil) — et jamais de plomberie de rapport : pas de
-  « Catalog: … Rev. N », « user ruling », renvois fixlog/REVIEW dans le code.
-- **IDs nus en commentaires** : tolérés comme ancres **seulement tant que le
-  catalogue est archivé** (`archive/bugs-catalog-rev7-final.md`) — forme
-  `// CO-01: clamp capacity…` (rationale ≤ 2 lignes). Si le catalogue est un
-  jour supprimé : IDs retirés, commentaires auto-porteurs.
-- **Renames** : aveugle CLion (`tests/` non résolu) → grep manuel des call
-  sites (Makefile, `tests/c/`, `tests/e2e/`) à chaque rename de symbole.
-- Nouvelles API de module : **préfixe du module** (`cli_**` pour editor_cli).
+- **Comments <= 2 lines**, except a truly exceptional case (subtle
+  algorithm) — and never report plumbing: no "Catalog: ... Rev. N", no
+  "user ruling", no fixlog/REVIEW references in code.
+- **Bare IDs in comments**: allowed as anchors **only while the catalog is
+  archived** (`archive/bugs-catalog-rev7-final.md`) — form
+  `// CO-01: clamp capacity...` (rationale <= 2 lines). If the catalog is
+  ever removed: IDs out, comments self-carrying.
+- **Renames**: CLion blind spot (`tests/` unresolved) -> manual grep of call
+  sites (Makefile, `tests/c/`, `tests/e2e/`) at every symbol rename.
+- New module APIs: **module prefix** (`cli_**` for editor_cli).
+- **English only** everywhere (see §1.5).
 
-## 7. Architecture documentaire
+## 7. Documentation architecture
 
 ```
 analysis/
-  README.md              index vivant
-  STATUS.md              statut campagne (rafraîchi à chaque merge)
-  TODO-REAL-ENV.md       TODO ouverts (items pendulaires extraits inclus)
-  INPUT_PIPELINE.md      référence architecture couche input
-  PIPELINE-METHOD.md     ce document
-  archive/               records figés — conventions : archive/README.md
-    bugs-catalog-rev7-final.md   registre des IDs (gelé)
-    <ID>-<slug>.md               fixlogs (ID en tête de nom, obligatoire)
-    SUMMARY-*.md                 résumés de passe
+  README.md              living index
+  STATUS.md              campaign status (refreshed at every merge)
+  TODO-REAL-ENV.md       open TODOs (incl. items extracted from REVIEWs)
+  INPUT_PIPELINE.md      input-layer architecture reference
+  PIPELINE-METHOD.md     this document
+  archive/               frozen records — conventions: archive/README.md
+    bugs-catalog-rev7-final.md   ID registry (frozen)
+    <ID>-<slug>.md               fixlogs (ID-first file names, mandatory)
+    SUMMARY-*.md                 pass summaries
 ```
 
-- **Rien de repro/script ne s'archive** : les discriminateurs vivent dans
-  `tests/` (e2e + tests/c) ; les transcripts et scripts repro pourrissent
-  (API harness) — extraire l'essentiel, supprimer.
-- Notes éphémères (REVIEW-*.md untracked) : **extraire les items pendulaires
-  vers TODO-REAL-ENV, puis supprimer**.
+- **No repro/scripts archived**: discriminators live in `tests/` (e2e +
+  tests/c); transcripts and repro scripts rot (harness API) — extract the
+  essence, delete.
+- Ephemeral notes (untracked REVIEW-*.md): **extract pending items into
+  TODO-REAL-ENV, then delete**.
 
-## 8. Workstream perf (digest des docs supprimées)
+## 8. Perf workstream (digest of the deleted docs)
 
-- **Hotspots connus** (audit_performance) : conversions d'index absolu en O(N)
-  (`getIndexForCursor`, `getCursorForIndex`, `tryToReachAbsPosition`) ;
-  chargement fichier caractère par caractère (`insertCharInLineC` — 518 ms pour
-  1,5 Mo) ; traductions tree-sitter `byteCursorToCursor` au caractère.
-- **Propositions ouvertes** (propositions_optimisation, non implémentées) :
-  `loadFileDirect` (fread par blocs + remplissage direct des nœuds +
-  reconstruction O(N) des métadonnées — gain attendu ~×100) ; cache de
-  traductions de coordonnées.
-- **Discipline** : `src/perf_bench.c`, `bench_results_*`, benchmarks = hors
-  périmètre des passes de fix ; le perf = sa propre passe avec ses mesures.
+- **Known hotspots** (audit_performance): O(N) absolute index conversions
+  (`getIndexForCursor`, `getCursorForIndex`, `tryToReachAbsPosition`);
+  file loading character-by-character (`insertCharInLineC` — 518 ms for
+  1.5 MB); tree-sitter `byteCursorToCursor` translations.
+- **Open proposals** (propositions_optimisation, not implemented):
+  `loadFileDirect` (block fread + direct node fill + O(N) metadata rebuild —
+  expected ~x100); coordinate-translation cache.
+- **Discipline**: `src/perf_bench.c`, `bench_results_*`, benchmarks = out of
+  scope of fix passes; perf is its own pass with its own measurements.
 
-## 9. Améliorations pour la prochaine passe (learnings)
+## 9. Improvements for the next pass (learnings)
 
-1. Snapshot contexte mince + ancres `file:function` (pas de n° de ligne).
-2. Re-review produit **avant** fix (réfutations bon marché vs correctifs inutiles).
-3. Rulings utilisateur → commits dédiés + consignation catalogue/TODO immédiite.
-4. Assertions log = debug-only **dès le premier jour** (pattern
-   `debug_log_enabled`).
-5. Runner : retry + `OK (skipped=N)` intégrés (fait — ne pas régresser).
-6. CI : `MODE=release` sur les steps install ; scope `workflow` pour éditer
-   les workflows ; monitoring API sans auth pour l'état, auth pour les logs.
-7. Hygiène commentaires dès le premier commit (≤ 2 lignes, zéro plomberie).
-8. Renames : grep call sites manuel (CLion).
-9. Subagents séquentiels + faits condensés (KV-cache unique).
-10. Archivage : ID en tête de nom, verdict au catalogue, extraire-puis-supprimer.
+1. Thin context snapshot + `file:function` anchors (no line numbers).
+2. Product re-review **before** fixing (cheap refutations vs useless fixes).
+3. User rulings -> dedicated commits + immediate catalog/TODO recording.
+4. Log assertions debug-only **from day one** (`debug_log_enabled` pattern).
+5. Runner: retry + `OK (skipped=N)` built in (done — do not regress).
+6. CI: `MODE=release` on install steps; `workflow` scope for workflow edits;
+  auth-free API monitoring for state, auth for logs.
+7. Comment hygiene from the first commit (<= 2 lines, zero plumbing).
+8. Renames: manual call-site grep (CLion).
+9. Sequential subagents + condensed facts (single KV-cache).
+10. Archiving: ID-first names, verdicts to catalog, extract-then-delete.
+11. English-only repo language.
 
-## 10. Checklist quickstart (prochaine passe)
+## 10. Quickstart checklist (next pass)
 
-- [ ] Snapshot contexte mince (layout/git/build/pointeurs).
-- [ ] Catalogue + re-review produit + rulings utilisateur.
-- [ ] Plan par lots avec bornes de périmètre.
-- [ ] Exécution : gates §4 par item, fixlog au commit, rulings en commits dédiés.
-- [ ] Suites debug + release vertes ; CI verte (build matrix + release-tests + test-c).
-- [ ] Review utilisateur → merge → archivage (verdicts, fixlogs, SUMMARY, gel).
-- [ ] Refresh STATUS/TODO/README vivants.
+- [ ] Thin context snapshot (layout/git/build/pointers).
+- [ ] Catalog + product re-review + user rulings.
+- [ ] Per-batch plan with scope boundaries.
+- [ ] Execution: gates §4 per item, fixlog at commit, rulings as dedicated
+  commits.
+- [ ] Debug + release suites green; CI green (build matrix + release-tests +
+  test-c).
+- [ ] User review -> merge -> archiving (verdicts, fixlogs, SUMMARY, freeze).
+- [ ] Refresh living STATUS/TODO/README.

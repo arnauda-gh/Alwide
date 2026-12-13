@@ -1,48 +1,49 @@
-# `analysis/archive/` — conventions d'archivage (prochaines passes incluses)
+# `analysis/archive/` — archiving conventions (incl. future passes)
 
-Ce dossier contient les **records figés** du projet : registre des IDs, fixlogs par
-correction, summaries de passe. Rien de vivant ici — les documents vivants
+This folder holds the project's **frozen records**: the ID registry, per-fix
+fixlogs, pass summaries. Nothing living here — the living documents
 (`TODO-REAL-ENV.md`, `STATUS.md`, `INPUT_PIPELINE.md`, `PIPELINE-METHOD.md`,
-`README.md`) restent à la racine de `analysis/`.
+`README.md`) stay at the `analysis/` root.
 
-## Contenu actuel
+## Current contents
 
-| Fichier | Nature |
+| File | Nature |
 |---|---|
-| `bugs-catalog-rev7-final.md` | **Registre des IDs** (94 défauts, révisions 1→7 gelées). Source de vérité pour toute référence `TM-/CO-/DM-/SC-/TS-/LSP-` dans le code ou l'historique. |
-| `FIXLOG.md` | Journal de bord des rulings de périmètre (batch-D notamment). |
-| `<ID>-<slug>.md` (DM-01, LSP-01..19, TM-02, TM-05, CO-11b…) | Fixlog **par correction** : trigger, evidence, repro, verdict. |
-| `SUMMARY-*.md` | Résumés de passe/pipeline (lsp-stack, save-flow, pipeline-CEF). |
-| `ANALYSIS-batchD-reverification.md` | Re-vérification adversariale d'un lot (réfutations TS-03/TS-05). |
-| `REVIEW-*.md` (4 trackés) | Notes de revue par refactor/cluster. |
+| `bugs-catalog-rev7-final.md` | **ID registry** (94 defects, revisions 1->7 frozen). Source of truth for every `TM-/CO-/DM-/SC-/TS-/LSP-` reference in code or history. |
+| `FIXLOG.md` | Scope-ruling journal (notably batch-D). |
+| `<ID>-<slug>.md` (DM-01, LSP-01..19, TM-02, TM-05, CO-11b…) | **Per-fix fixlog**: trigger, evidence, repro, verdict. |
+| `SUMMARY-*.md` | Pass/pipeline summaries (lsp-stack, save-flow, pipeline-CEF). |
+| `ANALYSIS-batchD-reverification.md` | Adversarial re-verification of one batch (TS-03/TS-05 refutations). |
+| `REVIEW-*.md` (4 tracked) | Review notes per refactor/cluster. |
 
-## Règles de nommage (obligatoires pour la prochaine passe)
+## Naming rules (mandatory for the next pass)
 
-1. **L'ID de la correction doit apparaître dans le nom du fichier**, en tête :
-   `DM-01.md`, `CO-11b-untitled-persistence.md`, `LSP-09-REVERT.md`. Un fichier
-   d'archive sans ID dans son nom doit justifier pourquoi (summary de passe,
-   re-vérification croisée).
-2. Slug minuscule, tirets, descriptif du défaut ou de la décision — pas de la
-   solution (« DM-01-ctrlw-buffer-loss.md » plutôt que « DM-01-fix-applique.md »).
-3. Un **revert** garde l'ID d'origine + suffixe `-REVERT` (jamais un nouvel ID).
-4. Summary de passe : `SUMMARY-<nom-de-la-passe>.md`.
+1. **The fix ID must appear in the file name**, at the front:
+   `DM-01.md`, `CO-11b-untitled-persistence.md`, `LSP-09-REVERT.md`. An
+   archive file without an ID in its name must justify why (pass summary,
+   cross re-verification).
+2. Lowercase slug, hyphens, descriptive of the defect or decision — not of
+   the solution ("DM-01-ctrlw-buffer-loss.md" rather than
+   "DM-01-fix-applique.md").
+3. A **revert** keeps the original ID + `-REVERT` suffix (never a new ID).
+4. Pass summary: `SUMMARY-<pass-name>.md`.
 
-## Cycle de vie d'une correction (prochaine passe)
+## Lifecycle of a fix (next pass)
 
-1. Le défaut entre au catalogue (révision suivante) avec son ID.
-2. La correction produit **un fixlog `<ID>-<slug>.md` ici même** au moment du
-   commit (Trigger / Evidence / Repro / Verdict — même squelette que les
-   messages de commit `fix(<area>): … (<ID>)`).
-3. Le verdict final (FIXED / INTENDED / DROPPED / REFUTED) est **consigné au
-   catalogue** (ligne + révision) et dans le fixlog. Un ID jamais verdicté =
-   passe incomplète.
-4. Fin de passe : `SUMMARY-<passe>.md` + gel de la révision du catalogue.
+1. The defect enters the catalog (next revision) with its ID.
+2. The fix produces **one fixlog `<ID>-<slug>.md` here** at commit time
+   (Trigger / Evidence / Repro / Verdict — same skeleton as the
+   `fix(<area>): … (<ID>)` commit messages).
+3. The final verdict (FIXED / INTENDED / DROPPED / REFUTED) is **recorded in
+   the catalog** (row + revision) and in the fixlog. An ID without a verdict
+   = incomplete pass.
+4. End of pass: `SUMMARY-<pass>.md` + catalog revision freeze.
 
-## Ce qui n'entre PAS ici
+## What does NOT go here
 
-- Scripts/transcripts de repro (supplantés par `tests/e2e/` + `tests/c/` —
-  un correctif sans discriminateur n'est pas fini).
-- Notes de travail éphémères (les `REVIEW-*.md` untracked de la passe CEF ont
-  été supprimées après extraction des items pendulaires vers
-  `../TODO-REAL-ENV.md` — même réflexe : **extraire, puis supprimer**).
-- État vivant (TODO, statut, architecture) : racine `analysis/`.
+- Repro scripts/transcripts (supplanted by `tests/e2e/` + `tests/c/` — a
+  fix without a discriminator is not finished).
+- Ephemeral working notes (the CEF pass's untracked `REVIEW-*.md` were
+  deleted after extracting pending items into `../TODO-REAL-ENV.md` — same
+  reflex: **extract, then delete**).
+- Living state (TODOs, status, architecture): `analysis/` root.

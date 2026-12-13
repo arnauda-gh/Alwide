@@ -1,40 +1,41 @@
 # Alwide Analysis — Index (post-CEF, 2026-12-13)
 
-Module d'analyse du repo Alwide (TUI IDE en C, binaire `al`). La passe de
-révision CEF (catalogue 94 défauts → lots A–F → merge `deep-bug-analysis`) est
-**terminée et archivée**. Ce module ne contient plus que le **vivant** ; les
-records figés vivent dans `archive/`.
+Analysis module for the Alwide repo (TUI IDE in C, binary `al`). The CEF
+revision pass (94-defect catalog -> batches A-F -> merge `deep-bug-analysis`)
+is **finished and archived**. This module now holds only **living**
+documents; frozen records live in `archive/`.
 
-## Documents vivants (lire dans cet ordre)
+## Living documents (read in this order)
 
-| Fichier | Rôle |
+| File | Role |
 |---|---|
-| `PIPELINE-METHOD.md` | **Governance** : méthodologie pipeline LLM v2 (rôles, phases, gates, politique tests, hygiène code, learnings). À lire en premier pour toute prochaine passe. |
-| `STATUS.md` | Statut campagne : journal de phases, ledger des bugs, rulings. |
-| `TODO-REAL-ENV.md` | TODO ouverts : API paths unique (§A), flake co13 (§B), items pendulaires extraits des REVIEW — dm06 NDEBUG, TS-13, SIGHUP/SIGQUIT, logInput CO-20, cache highlight (§C). |
-| `INPUT_PIPELINE.md` | Référence architecture de la couche input (graphe de couches, matrice souris, guide de changement). |
-| `archive/README.md` | Conventions d'archivage pour les passes futures (nommage ID-en-tête, cycle de vie, gel). |
+| `PIPELINE-METHOD.md` | **Governance**: LLM pipeline methodology v2 (roles, phases, gates, test policy, code hygiene, learnings). Read first for any next pass. |
+| `STATUS.md` | Campaign status: phase log, bug ledger, rulings. |
+| `TODO-REAL-ENV.md` | Open TODOs: single paths API (§A), co13 flake (§B), items extracted from the REVIEWs — dm06 NDEBUG, TS-13, SIGHUP/SIGQUIT, logInput CO-20, highlight dead cache fields (§C). |
+| `INPUT_PIPELINE.md` | Input-layer architecture reference (layer graph, mouse matrix, change guide). |
+| `archive/README.md` | Archiving conventions for future passes (ID-first naming, lifecycle, freeze). |
 
 ## Archive (`archive/`)
 
-- `bugs-catalog-rev7-final.md` — **registre des IDs** (94 défauts, révisions
-  1→7 gelées « FINAL — DONE »). Toute référence `TM-/CO-/DM-/SC-/TS-/LSP-`
-  dans le code ou l'historique pointe ici.
-- Fixlogs par correction (`DM-01.md`, `LSP-01..19.md`, `TM-02.md`, `TM-05.md`,
-  `CO-11b-untitled-persistence.md`…), `FIXLOG.md` (rulings de périmètre),
-  `SUMMARY-*.md` (résumés de passe), `ANALYSIS-batchD-reverification.md`,
-  4 `REVIEW-*.md` trackés.
+- `bugs-catalog-rev7-final.md` — **ID registry** (94 defects, revisions 1->7
+  frozen "FINAL — DONE"). Every `TM-/CO-/DM-/SC-/TS-/LSP-` reference in code
+  or history points here.
+- Per-fix fixlogs (`DM-01.md`, `LSP-01..19.md`, `TM-02.md`, `TM-05.md`,
+  `CO-11b-untitled-persistence.md`…), `FIXLOG.md` (scope rulings),
+  `SUMMARY-*.md` (pass summaries), `ANALYSIS-batchD-reverification.md`,
+  4 tracked `REVIEW-*.md`.
 
-## Supprimé (superseded, 2026-12-13)
+## Deleted (superseded, 2026-12-13)
 
 `01_architecture.md`, `03_upgrades.md`, `04_re_review.md`, `PIPELINE_PLAN.md`,
-`reports/` (7), `repro/` (5.4 Mo — supplanté par `tests/e2e/` + `tests/c/`),
-25 `REVIEW-*.md` untracked (items pendulaires extraits vers
-`TODO-REAL-ENV.md` §C), docs racine `context.md` / `audit_performance.md` /
-`propositions_optimisation.md` (essence digestée dans `PIPELINE-METHOD.md` §8).
+`reports/` (7), `repro/` (5.4 MB — supplanted by `tests/e2e/` + `tests/c/`),
+25 untracked `REVIEW-*.md` (pending items extracted into
+`TODO-REAL-ENV.md` §C), root docs `context.md` / `audit_performance.md` /
+`propositions_optimisation.md` (essence digested into
+`PIPELINE-METHOD.md` §8).
 
-## Results headline (rappel)
+## Headline results (recap)
 
-94 défauts catalogués ; 13 prouvés dynamiquement ; tous les items REAL fixés
-ou verdictés par la passe CEF (merge `deep-bug-analysis` @ `1739886`, CI
-verte : build matrix + release-tests + test-c).
+94 defects cataloged; 13 dynamically proven; every REAL item fixed or
+verdicted by the CEF pass (merge `deep-bug-analysis` @ `1739886`, CI green:
+build matrix + release-tests + test-c).
