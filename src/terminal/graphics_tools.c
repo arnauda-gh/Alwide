@@ -30,11 +30,8 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
       Char_U8 tmp_ch =
         readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
       current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
-      // TM-09: track display CELLS (charPrintSize), not characters, and reset
-      // the column on SOFT WRAP too — otherwise *current_column holds the total
-      // char count since the last newline instead of the last-row column, and
-      // consumers using it as an X offset (signature-help highlight/suffix in
-      // pow.c) print at a stuck/wrong cursor.
+      // TM-09: track display CELLS (charPrintSize), not characters; reset the column on
+      // soft wrap too — otherwise consumers using it as an X offset (pow.c) print at a stuck cursor.
       const int cells = charPrintSize(tmp_ch, tab_size);
       if (current_line_length + cells > line_length) {
         if (current_line_length > max_line) {
@@ -70,13 +67,8 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
   if (length == -1) {
     length = strlen(ch);
   }
-  // TM-01: max_line_number is the TRUE number of rows available from offset_y
-  // (caller-computed). Rows <= 0 mean nothing fits: print nothing. The old
-  // 0 -> INT_MAX sentinel made the loop unbounded over server-controlled
-  // strings, and wmove failures past the window bottom were SILENT: the cursor
-  // stayed stuck and ncurses kept writing at it (corner-clipped on ncurses 6.6,
-  // but content-corrupting and unstoppable). Every wmove is now checked and
-  // printing aborts on the first failure.
+  // TM-01: max_line_number is the TRUE rows available from offset_y; <= 0 prints nothing.
+  // Every wmove is checked — silent failures past the window bottom corrupt content.
   if (max_line_number <= 0) {
     return;
   }

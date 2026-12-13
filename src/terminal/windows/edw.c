@@ -147,15 +147,8 @@ void printEditor_printFileContent(gui_EDW* context, Cursor cursor, Cursor select
     // If a char of size 2 is at the end of the line replace it by '_' to avoid line overflow.
     if (size >= 2 && screen_x + column_count - 4 < column) {
       ch = readChar_U8FromCharArray("_");
-      // TM-16: the '_' replacement occupies ONE cell — advance the column
-      // counter by the cells actually printed, not by the replaced char's
-      // size. Inert in the current geometry (the loop cap
-      // screen_x + column_count - 3 >= column already forces the exit for any
-      // column >= screen_x + column_count - 2, the '_' prints as 1 cell
-      // regardless of `size`, and the '>' marker lands at the ncurses cursor
-      // position, not at `column`; printEditor_printCursor's wchgat size comes
-      // from charPrintSize, a different variable), but the accounting is now
-      // correct by invariant instead of relying on the cap constant.
+      // TM-16: the '_' replacement occupies ONE cell — advance the column counter by the
+      // cells actually printed, not by the replaced char's size.
       size = 1;
     }
 
@@ -321,18 +314,13 @@ void gui_repaintEDW(gui_EDW* context, FileContainer* fc, WindowHighlightDescript
   }
 
   // ===============  Print Cursor  ===============
-  // SC-01: value test, not #ifdef — constants.h guards the define so
-  // -DSIMULATED_CURSOR=0 (Makefile knob SIMULATED=0) selects the physical
-  // branch; the dual probes tests/c/test_sc_cursor_modes.c compile-verify both.
+  // SC-01: value test, not #ifdef — -DSIMULATED_CURSOR=0 (Makefile SIMULATED=0) selects the physical branch.
 #if SIMULATED_CURSOR
   printEditor_printCursor(context, fc->cursor, fc->screen_x, fc->screen_y, highlight_descriptor, line_count,
                           column_count, LF_tab_size(fc->feature));
 #else
-  // TM-10: the bare cursor/screen_x/screen_y/tab_size identifiers never
-  // existed in this scope — the branch was a dormant compile landmine, only
-  // unreachable because SIMULATED_CURSOR was defined unconditionally in
-  // constants.h. Use the FileContainer's fields (same values the simulated
-  // branch above passes) so a SIMULATED_CURSOR=0 build exercises it again.
+  // TM-10: use the FileContainer's fields — the bare cursor/screen_x/screen_y/tab_size
+  // identifiers never existed in this scope (a dormant compile landmine).
   move_physical_cursor(context, fc->cursor, fc->screen_x, fc->screen_y, line_count, column_count,
                        LF_tab_size(fc->feature));
 #endif
@@ -355,10 +343,8 @@ int getEDW_LengthLineNumber(gui_Context* gui_context) { return gui_context->edw_
 
 bool gui_showEDWPopup(gui_Context* gui_context, int y, int x, int height, int width, PopupOwner owner) {
   delwin(gui_context->edw_context.pow);
-  // TM-18: ncurses 6.6 silently returns NULL for negative begy/begx (and for
-  // degenerate sizes at the screen edge), which drops the popup without a
-  // trace — the LSP feature just vanishes. Clamp the anchors into the screen
-  // and keep the window minimal so a failed layout degrades visibly instead.
+  // TM-18: ncurses 6.6 silently returns NULL for negative begy/begx (and degenerate sizes at the
+  // screen edge) — the popup vanishes without a trace. Clamp anchors into the screen; keep the window minimal.
   if (height < 1) {
     height = 1;
   }
@@ -536,10 +522,8 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
   int button_cols = 0;
   countStringFrame(STATUS_BAR_BUTTON_TEXT, strlen(STATUS_BAR_BUTTON_TEXT), &button_rows, &button_cols, NULL, tab_size);
 
-  // REVIEW-TM12-REVIEW (defect #2): the button cells [0, button_cols) are
-  // inviolable for every width >= button_cols + 1 — neither the status nor the
-  // left text may paint over them (they stay clickable). Only below that width
-  // does the extreme-narrow ladder sacrifice the button (see x_right below).
+  // TM-12: the button cells [0, button_cols) are inviolable for every width >= button_cols + 1 — neither
+  // the status nor the left text may paint over them (they stay clickable); below that width the ladder sacrifices them.
   const int left_start = button_cols + 1;
   if (width >= left_start) {
     // Print the switch button with hover animation
@@ -553,18 +537,8 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
     }
   }
 
-  // REVIEW-TM12-REVIEW (defect #3): segment-aware status truncation — waddstr
-  // must NEVER raw-clip at the window edge. Ladder (keep priority
-  // R:C > lang > lines > size > tab, i.e. drop order tab -> size -> lines;
-  // each drop removes the segment and its following separator, the remaining
-  // separators stay exact):
-  //   full (lang+tab+size+lines+R:C) -> drop tab -> drop size -> minimum
-  //   keep-set (lang + R:C). While cols > budget, drop the lowest-priority
-  //   segment; a dropped result that fits is marked with a trailing "…" when a
-  //   spare cell allows; when even the minimum keep-set exceeds the budget, do
-  //   a cell-aware leading-"…" clip (charPrintSize cells — TM-09 precedent —
-  //   cut at character boundaries via readChar_U8FromUntrustedArray, TM-12's
-  //   walk-back pattern).
+  // TM-12: segment-aware status truncation — waddstr must NEVER raw-clip at the window edge. Ladder priority
+  // R:C > lang > lines > size > tab (drop tab, then size); an over-budget minimum keep-set gets a cell-aware leading-"…" clip.
   char status_no_tab[512];
   snprintf(status_no_tab, sizeof(status_no_tab), "%s  •  %s  • %4d lines  • %4d:%-3d", lang ? lang : "Plain Text", size_str,
            total_lines, cursor_row(fc->cursor), cursor_col(fc->cursor));
@@ -584,10 +558,8 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
     ladder_cells[rung_i] = rung_cols;
   }
 
-  // x_right: TM-12 clamped to 0 (the status won over the button — defect #2);
-  // the review floors it at left_start so the status starts after the
-  // button+gap zone. Below left_start the extreme-narrow ladder takes the
-  // whole row from column 0 — button sacrificed, documented trade-off.
+  // x_right: TM-12 floors it at left_start so the status starts after the button+gap zone; below
+  // left_start the ladder takes the whole row from column 0 (button sacrificed — documented trade-off).
   int x_right;
   if (width < left_start) {
     x_right = 0;
@@ -640,18 +612,8 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
     waddstr(context->sbw, shown);
   }
 
-  // TM-12: truncate left_str (+ the " *" edited marker) to the cells left of
-  // the status so a long path never paints under it — and the marker never
-  // disappears under it either. Bytes >= display cells (ASCII 1:1; a wide char
-  // is 3-4 bytes for 1-2 cells), so a byte budget can never overflow the cell
-  // budget; walk back over continuation bytes so the cut never splits a UTF-8
-  // sequence. Paths are arbitrary bytes — on invalid UTF-8 the walk-back
-  // degrades to an empty string, still safe.
-  // REVIEW-TM12-REVIEW (defect #1): the budget loses one more cell — the
-  // guaranteed gap between the left text and the status start, so the " *"
-  // marker never touches the language. (Considered alternative: pin the marker
-  // right after the button instead — rejected to keep the marker attached to
-  // its path, per the approved spec.)
+  // TM-12: truncate left_str (+ the " *" marker) to the cells left of the status (minus one gap cell) —
+  // bytes >= cells, so the byte budget can never overflow; walk back over continuation bytes so the cut never splits a UTF-8 sequence.
   const int left_budget = x_right - left_start - 1;
   if (left_budget > 0) {
     const char* edited = isFileEdited(fc) ? " *" : "";

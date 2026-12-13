@@ -26,12 +26,8 @@ void gui_initFEWContext(gui_FEW* context) {
 }
 
 
-// TM-07: the explorer may never consume more than COLS - reserve columns.
-// The widen path (scroll-left on the explorer) adds +1 per scroll event with
-// no bound, and a terminal shrink can leave few_width >= COLS; either way the
-// editor windows (placed right of few_width) end up fully off-screen. Clamp
-// every width-setting site through this helper (floored at 0: on terminals
-// narrower than the reserve the editor wins and the explorer closes).
+// TM-07: the explorer may never consume more than COLS - reserve columns (widen is unbounded; a shrink can
+// leave few_width >= COLS and push the editor off-screen). Clamp every width-setting site here; floor 0 = explorer closes.
 static int clamp_few_width(int width) {
   int max_width = COLS - FILE_EXPLORER_WIDTH_RESERVE;
   if (width > max_width) {
@@ -68,8 +64,7 @@ void gui_resizeFEW(gui_Context* gui_context, int few_new_width) {
 void gui_switchFEW(gui_Context* gui_context) {
   if (gui_context->few_context.few == NULL) {
     // Open File Explorer Window
-    // TM-07: clamp the restored width like gui_resizeFEW does — a terminal
-    // shrink while the explorer was closed can leave saved_few_width >= COLS.
+    // TM-07: clamp the restored width like gui_resizeFEW — a shrink while closed can leave saved_few_width >= COLS.
     gui_context->few_context.few_width = clamp_few_width(gui_context->few_context.saved_few_width);
     gui_context->few_context.few = newwin(0, gui_context->few_context.few_width, 0, 0);
     gui_context->few_context.refresh_few = true;

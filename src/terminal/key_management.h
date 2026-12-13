@@ -148,26 +148,8 @@
 #ifndef BUTTON7_PRESSED
 #define BUTTON7_PRESSED 0x80000000
 #endif
-/*
- * TM-14: side mouse buttons 8/9.
- *
- * ncurses here is NCURSES_MOUSE_VERSION 2 with mmask_t = uint32_t, and the
- * BUTTON6-10 stanza is behind `#if NCURSES_MOUSE_VERSION > 2` — ncurses does
- * NOT define BUTTON8/9_PRESSED, so the old 64-bit fallbacks below fired and
- * TRUNCATED TO 0 in the 32-bit bstate (clang: -Wconstant-conversion): the
- * side-button feature was dead on this platform. On ncurses builds that DO
- * define them (MOUSE_VERSION > 2), BUTTON8_PRESSED = 2 << 35 is itself UB
- * (shift >= type width; x86 masks the shift count, other toolchains do not).
- *
- * Fix: define the two bits that are free in the 32-bit layout — 29 (the
- * BUTTON6_TRIPLE_CLICKED slot, unnamed at version 2) and 24 (the
- * BUTTON5_TRIPLE_CLICKED slot; defined by ncurses but never set or tested:
- * the app runs mousemask(0) and parses SGR/X10 events itself) — so the
- * feature is deterministic on every toolchain. Parsers (kitty_protocol.c)
- * and click_handler.c keep using the macro names unchanged; buttons 8/9 are
- * gated to PRESS events there (SGR also reports releases; acting on both
- * would navigate twice per click).
- */
+/* TM-14: 32-bit ncurses lacks BUTTON8/9_PRESSED (the 64-bit fallback truncates to 0; `2 << 35` is UB on
+   newer ncurses) — use the unused triple-click bits 29/24 (never set: the app parses SGR/X10 itself; gated to PRESS at the use site). */
 #ifdef BUTTON8_PRESSED
 #undef BUTTON8_PRESSED
 #endif

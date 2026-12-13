@@ -97,12 +97,8 @@ void gui_showGenericPopup(gui_Context* gui_context, int y, int x, int prefered_h
   int ftw_height = getmaxy(gui_context->edw_context.ftw);
   int ftw_width = getmaxx(gui_context->edw_context.ftw);
 
-  // TM-18: room_below is 0 when the anchor sits on the last visible editor
-  // row — min() then produced height 0 and newwin(0, ...) either filled the
-  // remaining screen rows (covering the status bar) or dropped the popup at
-  // the screen edge. Clamp to at least one row, and when there is no room
-  // below, anchor ABOVE the cursor line instead (gui_showEDWPopup takes the
-  // exclusive bottom row, so bottom_y = y - 1 puts the popup just above it).
+  // TM-18: room_below is 0 on the last visible editor row — newwin(0, ...) would fill the remaining rows
+  // (covering the status bar) or drop the popup; clamp to >= 1 row, else anchor ABOVE the cursor (bottom_y = y - 1).
   int room_below = ftw_height - y;
   int height = min(room_below, prefered_height);
   int bottom_y = y + height;
@@ -386,9 +382,8 @@ void gui_printSignatureHelpPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedD
     cur_y = r_all + 1;
   }
   else {
-    // No highlight, just print normally
-    // TM-01: true remaining rows from offset_y=0 (the 0 sentinel used to mean
-    // "unlimited").
+    // No highlight, just print normally.
+    // TM-01: height is the TRUE remaining rows from offset_y=0 (the 0 sentinel used to mean "unlimited").
     printToWindow(context->pow, sig->label, -1, 0, 0, width, height, tab_size);
     int r_all = 0, c_all = 0, w_all = width;
     countStringFrame(sig->label, label_len, &r_all, &c_all, &w_all, tab_size);

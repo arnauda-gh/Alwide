@@ -73,10 +73,8 @@ static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
       }
       else {
         int index_to_close = i;
-        // LSP-14: the file was deleted on disk and its buffer is closed for
-        // good — notify the server (didClose) before the LSP datas are freed.
-        // file_count > 1 here (the ==1 branch above only marks DONT_EXIST),
-        // so closeFile will actually destroy the container.
+        // LSP-14: the file was deleted on disk and its buffer is closed for good — notify the server
+        // (didClose) before the LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
         LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
         closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
         if (ctx->current_file_index >= ctx->file_count) {
@@ -102,14 +100,8 @@ static void syncFileRenamed(EditorContext* ctx, const char* old_path, const char
   }
 }
 
-/* TM-04: prefix variants of the two sync helpers above. Deleting or renaming a
- * folder invalidates EVERY buffer under it, not just one exact path — the old
- * code only synced single files, so open buffers inside a removed/renamed tree
- * survived with stale EXIST paths (a later Ctrl+S resurrects them as ghost
- * files once the directory reappears, no LSP didClose is sent, and the dead
- * paths are persisted by the workspace restore). Per-buffer semantics mirror
- * syncFileDeleted / syncFileRenamed exactly, including the "always keep one
- * buffer" DONT_EXIST rule. */
+/* TM-04: prefix variants — a folder delete/rename invalidates EVERY buffer under it, not just one exact path;
+ * otherwise stale EXIST buffers resurrect as ghost files (no didClose; workspace restore persists dead paths). Mirrors the single-file helpers. */
 static void syncFilesDeletedUnderFolder(EditorContext* ctx, const char* deleted_folder) {
   size_t prefix_len = strlen(deleted_folder);
   while (prefix_len > 0 && deleted_folder[prefix_len - 1] == '/') {
@@ -125,9 +117,8 @@ static void syncFilesDeletedUnderFolder(EditorContext* ctx, const char* deleted_
     }
     else {
       int index_to_close = i;
-      // LSP-14 parity with syncFileDeleted: notify the server (didClose)
-      // before the LSP datas are freed. file_count > 1 here (the ==1 branch
-      // above only marks DONT_EXIST), so closeFile destroys the container.
+      // LSP-14 parity with syncFileDeleted: notify the server (didClose) before the
+      // LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
       LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
       closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
       if (ctx->current_file_index >= ctx->file_count) {

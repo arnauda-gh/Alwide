@@ -39,12 +39,8 @@ static void paint_quit_popup(gui_TPW* popup, void* payload) {
   wattroff(w, A_BOLD | COLOR_PAIR(ERROR_COLOR_PAIR));
 }
 
-// Save-as continuation for the quit popup (user-approved save-as flow, which
-// supersedes the TM-05 dead-end refusal). On success the quit proceeds exactly
-// like the quit popup's own "Save and quit": any other edited untitled buffer
-// gets its own save-as first (chain), then every remaining edited on-disk
-// buffer is saved, then the editor quits. On cancel the quit aborts with the
-// TM-05 notification and every buffer stays intact.
+// Save-as continuation for the quit popup: on success the quit proceeds like the quit popup's own "Save and quit"
+// (chain save-as for other edited untitled buffers, save remaining edited on-disk buffers, then quit); on cancel it aborts, buffers intact.
 static void quit_save_as_done(EditorContext* ctx, int file_index, bool saved) {
   if (!saved) {
     notifyUser(ctx, LOG_WARNING, "Save-as cancelled; quit aborted. The untitled work stays in the buffer.");
@@ -86,10 +82,8 @@ static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
 
   // Ctrl+S: Save and quit
   if (key == K_SPECIAL(K_MOD_CTRL, 's')) {
-    // Save-as flow: an edited untitled buffer is named first via the save-as
-    // popup; the quit continues from quit_save_as_done once it is saved (TM-05:
-    // never silently discard an untitled buffer's work against the user's
-    // explicit save choice).
+    // Save-as flow: an edited untitled buffer is named first via the save-as popup; the quit
+    // continues from quit_save_as_done once saved (TM-05: never silently discard untitled work).
     for (int i = 0; i < ctx->file_count; i++) {
       FileContainer* fc = &ctx->files[i];
       if (isFileEdited(fc) && fc->io_file.status == NONE) {
@@ -156,8 +150,7 @@ bool gui_isQuitPopupActive(EditorContext* ctx) {
 }
 
 //// -------------- CLOSE-BUFFER POPUP (DM-01) --------------
-// Shown when closing a buffer (Ctrl+W) would destroy unsaved changes.
-// Mirrors the quit popup's save/discard interaction for a single buffer.
+// Shown when closing a buffer (Ctrl+W) would destroy unsaved changes; mirrors the quit popup's save/discard interaction.
 
 static void paint_close_popup(gui_TPW* popup, void* payload) {
   WINDOW* w = popup->tpw;
@@ -195,9 +188,8 @@ static void close_buffer_popup_finish(gui_TPW* popup, EditorContext* ctx) {
   if (ctx->close_popup_file_index != ctx->current_file_index) {
     return; // Defensive: target moved; never destroy the wrong buffer.
   }
-  // LSP-14 (batch B→A merge handoff): the popup path mirrors the Ctrl+W hook —
-  // didClose BEFORE closeFile destroys the buffer. Cancel never reaches here,
-  // so a cancelled prompt sends no close (the seam DM-01 required).
+  // LSP-14: the popup path mirrors the Ctrl+W hook — didClose BEFORE closeFile destroys the buffer;
+  // cancel never reaches here, so a cancelled prompt sends no close.
   if (ctx->file_count > 1) {
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);

@@ -83,10 +83,8 @@ static void apply_language_change(EditorContext* ctx, int index) {
   setFileHighlightDatas(&fc->highlight_data, fc->feature);
   setLspDatas(&fc->lsp_datas, fc->io_file, fc->feature);
 
-  // LSP-18: untitled buffers have no real file path — setLspDatas declines to
-  // engage LSP for them (no didOpen, no requests, nothing to drop later).
-  // Tell the user once, right here on this explicit action, when the feature
-  // they just picked would otherwise have started an LSP server.
+  // LSP-18: untitled buffers have no real file path — setLspDatas declines to engage
+  // LSP for them; tell the user once, right here on this explicit action.
   if (fc->io_file.status == NONE && LF_lsp_exe(new_feature)[0] != '\0') {
     notifyUser(NULL, LOG_INFO,
                "LSP-18: untitled buffer has no file path - LSP is not engaged for it (no requests sent).");

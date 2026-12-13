@@ -4,14 +4,8 @@
 #define LANG_ID_LENGTH 100
 
 // #define PARSE_PRINT
-// SC-01: SIMULATED_CURSOR is a build-time switch, not an unconditional define.
-//   1 (default) — the EDW draws its own cursor cell (printEditor_printCursor,
-//     A_STANDOUT via wchgat) and the hardware cursor stays hidden.
-//   0 — no cell is drawn; move_physical_cursor positions/shows the hardware
-//     cursor instead (edw.c gui_repaintEDW).
-// The value guard lets a build override the mode from the command line
-// (-DSIMULATED_CURSOR=0, see the SIMULATED=0 Makefile knob) without editing
-// this header; the default is identical to the old valueless #define.
+// SC-01: build-time switch (value guard allows -DSIMULATED_CURSOR=0 / Makefile SIMULATED=0 override):
+// 1 — EDW draws its own cursor cell, hardware cursor hidden; 0 — no cell drawn, move_physical_cursor shows it.
 #ifndef SIMULATED_CURSOR
 #define SIMULATED_CURSOR 1
 #endif
@@ -24,9 +18,8 @@
 
 #define FILE_EXPLORER_WIDTH       30
 #define FILE_EXPLORER_TREE_OFFSET 1
-// TM-07: columns kept free for the editor — the explorer width is capped at
-// COLS - FILE_EXPLORER_WIDTH_RESERVE so the editor windows (placed right of
-// few_width) never end up fully off-screen.
+// TM-07: columns kept free for the editor — the explorer width is capped at COLS - this reserve so the
+// editor windows (placed right of few_width) never end up fully off-screen.
 #define FILE_EXPLORER_WIDTH_RESERVE 20
 
 #define BG_COLOR_DEFAULT 8

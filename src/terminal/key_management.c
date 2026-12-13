@@ -124,9 +124,8 @@ void detectComplexMouseEvents(MEVENT* event) {
     // lastClick = 0;
   }
 
-  // TM-17(a): the synthesized BUTTON4/5 release events that used to be built
-  // into a local `tmp_event` here were never dispatched (dead code — every
-  // scroll handler only tests *_PRESSED), so they are removed.
+  // TM-17(a): the synthesized BUTTON4/5 release events were dead code (every
+  // scroll handler only tests *_PRESSED) and were removed.
 }
 
 int normalize_legacy(int c) {
@@ -268,12 +267,8 @@ int normalize_legacy(int c) {
 }
 
 void logInput(int key) {
-  /* CO-20 (DESIGN-CHOICE hardening): the per-keystroke dump writes everything
-   * typed — secrets included — to alwide.log (debug builds redirect stderr
-   * there by default). It is now OFF unless the explicit ALWIDE_LOG_INPUT
-   * env flag is set; the documented debug workflow stays one env var away.
-   * Sanitizer reports and notifyUser output are separate writers on fd 2 and
-   * keep flowing regardless (the e2e harness's log-scan contract). */
+  /* CO-20: the per-keystroke dump writes everything typed — secrets included — to the log;
+     OFF unless ALWIDE_LOG_INPUT is set. Sanitizer/notifyUser output on fd 2 keeps flowing regardless. */
   const char* log_input_flag = getenv("ALWIDE_LOG_INPUT");
   if (log_input_flag == NULL || log_input_flag[0] == '\0') {
     return;
