@@ -55,9 +55,8 @@ void openNewFile(char* file_path, FileContainer** files, int* file_count, int* c
 
   // Reallocate files to handle one more file.
   (*file_count)++;
-  // DM-13: check the realloc — on failure it leaves the OLD block untouched:
-  // roll back the count and abort the open gracefully instead of doing NULL
-  // arithmetic at the setup call below.
+  // DM-13: check the realloc — on failure the OLD block stays valid: roll back the
+  // count and abort instead of doing NULL arithmetic at the setup call below.
   FileContainer* new_files = realloc(*files, *file_count * sizeof(FileContainer));
   if (new_files == NULL) {
     (*file_count)--;
@@ -102,9 +101,8 @@ void closeFile(FileContainer** files, int* file_count, int* current_file, bool* 
   }
   (*file_count)--;
 
-  // realloc files to avoid excess of mem.
-  // DM-13: on OOM keep the old (larger) block — realloc leaves it valid on
-  // failure; capacity > count is harmless.
+  // DM-13: shrink the files array to avoid excess memory; on OOM keep the old
+  // (larger) block — realloc leaves it valid on failure, capacity > count is harmless.
   FileContainer* shrunk = realloc(*files, *file_count * sizeof(FileContainer));
   if (shrunk != NULL) {
     *files = shrunk;
@@ -127,10 +125,8 @@ bool setupFileContainer(char* path, FileContainer* container) {
   container->old_screen_y = -1;
   container->history_root = malloc(sizeof(History));
   if (container->history_root == NULL) {
-    // DM-13: OOM — abort the setup; the container is half-initialized and
-    // must not be used (callers roll back / abort). Without this the NULL
-    // root/frame reached loadCurrentStateControl and the saved_state_id
-    // deref below.
+    // DM-13: OOM — abort; the half-initialized container must not be used (callers
+    // roll back): a NULL root/frame would reach loadCurrentStateControl's saved_state_id deref.
     fprintf(stderr, "Impossible to set up file container, out of memory.\r\n");
     return false;
   }
@@ -329,13 +325,8 @@ Cursor deleteLineAtCursor(Cursor cursor) {
     cursor = removeLineInFileC(cursor);
   }
   else {
-    // DM-09: single-line branch (absolute_row == 1 && no element after -> the
-    // file has exactly one line, index 0). destroyFullLine empties the line's
-    // segments in place but does NOT touch the FileNode caches, so they go
-    // stale (checkByteCountIntegrity render-assert class + wrong LSP byte
-    // indices). The line itself stays, so its +1 newline slot is kept: subtract
-    // only the content bytes and zero the per-line cache, then re-derive the
-    // absolute byte offsets.
+    // DM-09: single-line branch — destroyFullLine leaves the FileNode caches stale, so zero
+    // them; the line itself stays, so keep its +1 newline slot and subtract only content bytes.
     FileNode* file = cursor.file_id.file;
     destroyFullLine(cursor.line_id.line);
     file->byte_count -= file->lines_byte_count[0];
@@ -423,9 +414,8 @@ Cursor insertCharArrayAtCursor(Cursor cursor, char* chs, LF_Tabulation* tab) {
 #ifdef LOGS
     // assert(checkFileIntegrity(root) == true);
 #endif
-    // DM-15: iscntrl's argument must be representable as unsigned char (or
-    // EOF); a signed char is UB for every byte >= 0x80 of a non-ASCII
-    // paste/undo. Same pattern as io_manager.c:136.
+    // DM-15: iscntrl's argument must be representable as unsigned char; a signed char
+    // is UB for every byte >= 0x80 (non-ASCII paste/undo).
     if (iscntrl((unsigned char)c)) {
       if (c == '\n') {
 #ifdef LOGS
@@ -610,10 +600,8 @@ void selectLine(Cursor* cursor, Cursor* select_cursor) {
   Cursor tmp = cursorOf(cursor->file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor->file_id), 0));
   select_cursor->file_id = tryToReachAbsRow(cursor->file_id, cursor_row(*cursor) + 1);
   if (cursor_row(*select_cursor) == cursor_row(*cursor)) {
-    // DM-14: last line — there is no next line to reach. Keep `tmp` at the
-    // line start: moveLeft() here would walk onto the PREVIOUS line's last
-    // column, making the selection span the newline boundary
-    // ([prev-line-end, line-end]) instead of the current line.
+    // DM-14: last line — no next line to reach; moveLeft() would walk onto the previous
+    // line, making the selection span the newline boundary instead of the current line.
     select_cursor->line_id = getLastLineNode(getLineForFileIdentifier(cursor->file_id));
   }
   else {
@@ -877,12 +865,8 @@ bool tb_handleKey(TextBuffer* tb, int key, PayloadStateChange* state_change) {
         char paste_buf[4096];
         int len = getClipboardText(paste_buf, sizeof(paste_buf));
         if (len > 0) {
-          // DM-03: insertCharArrayAtCursorWithState already records the INSERT
-          // action (saveAction + globalOnStateChange). A second saveAction here
-          // duplicated it in the history; undo() coalesces same-timestamp
-          // actions (< 300 ms) into ONE Ctrl+Z applying BOTH reversals, which
-          // deleted the pasted range twice and ate original text after the
-          // paste point. One action per paste, like the editor paste path.
+          // DM-03: insertCharArrayAtCursorWithState already records the INSERT action; a second
+          // saveAction duplicates it — undo() coalesces same-timestamp reversals and double-deletes.
           tb->cursor = insertCharArrayAtCursorWithState(&tb->history_frame, tb->cursor, paste_buf, state_change,
                                                         &tb->feature->tabulation);
         }

@@ -17,17 +17,8 @@ void printChar_U8(FILE* f, Char_U8 ch) {
 int sizeChar_U8(Char_U8 ch) { return utf8_size(ch); }
 
 Char_U8 readChar_U8FromFdWithFirst(int fd, char c) {
-  /* DM-06: the caller already consumed the first byte `c` from the stream.
-     Gather up to `size - 1` continuation candidates, then route the whole
-     thing through the validating reader (readChar_U8FromUntrustedArray) so a
-     malformed sequence becomes a single '?' instead of a phantom char with a
-     garbage codepoint — the same replacement the file-load path uses
-     (io_manager.c loadFile). Bytes of a malformed sequence are consumed from
-     the stream (a raw fd has no pushback); the returned Char_U8 is always a
-     complete valid sequence or '?', so byte-count caches, columns and the
-     save/load round-trip stay consistent. The former unvalidated FILE*
-     variants (readChar_U8FromFile / readChar_U8FromFileWithFirst) had no
-     callers and were removed. */
+  /* DM-06: caller already consumed the first byte `c`. Gather continuations and route through the validating
+     reader so malformed sequences become a single '?'; bytes are consumed (no pushback), caches/columns stay consistent. */
   Char_U8 ch = {{c, 0, 0, 0}};
   int size = utf8_size(ch);
   size_t available = 1;

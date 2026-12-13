@@ -18,12 +18,8 @@
 void getWorkspaceForCurrentDir(Workspace* ws, FileContainer* files, int file_count, int current_file,
                                bool showing_opened_file_window, bool showing_file_explorer_window,
                                int file_explorer_size) {
-  // CO-11b: untitled buffers (status NONE) must NEVER be persisted. Their
-  // sentinel path "untitled" (io_manager.c setupFile) would be restored on the
-  // next session as a phantom file buffer, and a later Ctrl+S on it would
-  // create a real file named "untitled" in the project directory. Only real
-  // buffers (EXIST/DONT_EXIST) are saved; on restore a fresh untitled buffer
-  // comes from the normal startup path (file_management.c setupOpenedFiles).
+  // CO-11b: untitled buffers (status NONE) must NEVER be persisted — their sentinel path
+  // "untitled" would resurrect as a phantom buffer, and a later Ctrl+S would create a real file.
   ws->files = malloc(file_count * sizeof(char*));
   int kept_count = 0;
   int kept_current = 0;
@@ -94,14 +90,9 @@ void saveWorkspace(char* dir_path, Workspace* ws) {
     return;
   }
 
-  /* CO-11a: serialize BEFORE touching the target -- the old fopen("w")
-   * truncated the ws file immediately, so a cJSON_Print failure (or a
-   * kill between fopen/fclose) left it EMPTY: all tabs/UI/nav state silently
-   * lost on the next start. Mirror the proven file-save path (io_manager.c
-   * writeBufferToTempFile + rename): mkstemp (O_EXCL|O_NOFOLLOW by
-   * construction, 0600 inside the private 0700 state dir) in the same dir,
-   * write+fsync, rename over the target, fsync the dir. Every failure path
-   * removes the temp and leaves the previous ws file intact. */
+  /* CO-11a: serialize BEFORE touching the target — fopen("w") truncates immediately, so a print
+     failure or kill would leave it empty. Write a mkstemp temp in the same dir, fsync, rename, fsync dir;
+     every failure leaves the previous ws file intact. */
   cJSON* json_ws = WorkspaceToJSON(ws);
   char* json_text = (json_ws != NULL) ? cJSON_Print(json_ws) : NULL;
   if (json_ws != NULL) {
@@ -254,12 +245,8 @@ cJSON* WorkspaceToJSON(Workspace* ws) {
   return json_ws;
 }
 
-// Loads one navigation history array ("nav_back" / "nav_forward") out of the
-// workspace JSON into *items/*size. Entry fields default when missing or of
-// the wrong type: path "" / numbers 0. CO-11b: entries pointing at the
-// untitled sentinel are skipped — they would resurrect the phantom buffer on
-// a navigation jump. Any failure (bad key, malloc, all entries skipped)
-// leaves *items NULL and *size 0.
+// Loads one navigation history array ("nav_back"/"nav_forward") from JSON; fields default when missing
+// or mistyped, untitled-sentinel entries are skipped (CO-11b). Any failure leaves *items NULL, *size 0.
 static void loadNavItems(cJSON* json, const char* key, NavigationLocation** items, int* size) {
   *items = NULL;
   *size = 0;
@@ -267,11 +254,8 @@ static void loadNavItems(cJSON* json, const char* key, NavigationLocation** item
   if (!cJSON_IsArray(array)) {
     return;
   }
-  /* CO-01: clamp the parse capacity to the fixed restore target --
-   * restoreNavigationHistory copies *size entries into items[MAX_NAV_HISTORY]
-   * (100) on main's stack, so an unclamped size from a crafted/corrupt ws
-   * file overflows it. The writer only ever emits <= MAX_NAV_HISTORY;
-   * oversized arrays are malformed and keep their first MAX entries. */
+  /* CO-01: clamp parse capacity — restoreNavigationHistory copies into a fixed MAX_NAV_HISTORY stack
+     array, so an unclamped size from a corrupt ws file overflows it; oversized arrays keep their first MAX entries. */
   int capacity = cJSON_GetArraySize(array);
   if (capacity > MAX_NAV_HISTORY) {
     capacity = MAX_NAV_HISTORY;
@@ -349,11 +333,8 @@ void JSONToWorkspace(Workspace* ws, cJSON* json) {
       if (value == NULL) {
         continue;
       }
-      // CO-11b upgrade-path defense: state files written by older versions may
-      // contain the untitled-buffer sentinel "untitled" (io_manager.c). Real
-      // buffers always persist as absolute paths, so a bare "untitled" entry
-      // can only be a phantom — skip it instead of restoring it as a fake
-      // file buffer (setupFile would resolve it to a nonexistent ./untitled).
+      // CO-11b upgrade-path defense: older state files may hold the "untitled" sentinel — real
+      // buffers persist as absolute paths, so a bare "untitled" can only be a phantom: skip it.
       if (strcmp(value, "untitled") == 0) {
         continue;
       }
@@ -392,12 +373,8 @@ void setupWorkspace(Workspace* loaded_ws, int* file_count, char*** file_names, g
                     int* current_file_index) {
   loaded_ws->is_used = false;
   if (*file_count == 1 || *file_count == 0) {
-    /* CO-17: with no file args the workspace root is the REAL cwd (getcwd);
-     * a stale/spoofed $PWD is trusted only when it validates as a directory
-     * (isDir(NULL), reachable with PWD unset, is now safe in tools.c).
-     * `cwd` is static: dir_path outlives this call (setupFileExplorer and
-     * finalizeWorkspace read it); the editor is single-threaded. A stack
-     * buffer here would be a stack-use-after-return (ASAN-proven). */
+    /* CO-17: with no file args the workspace root is the REAL cwd (getcwd); $PWD is trusted only
+     * when it validates as a directory. `cwd` is static: dir_path outlives this call — a stack buffer is UAF. */
     static char cwd[PATH_MAX];
     char* dir_name;
     if (*file_count == 0) {

@@ -85,10 +85,8 @@ void saveAction(History** history_p, Action action,
   history->next = malloc(sizeof(History));
 
   assert(history->next != NULL);
-  // DM-13: release builds must not deref NULL (the assert above is the debug
-  // fail-fast). On OOM the action is NOT recorded: drop its payload
-  // (ownership was not transferred) and return — the edit stays applied but
-  // unundoable and dependents are not notified. Graceful, no crash.
+  // DM-13: on OOM the action is NOT recorded: drop its payload (ownership not transferred)
+  // and return — edit stays applied but unundoable; no NULL deref in release builds.
   if (history->next == NULL) {
     fprintf(stderr, "Impossible to record undo action, out of memory.\r\n");
     destroyAction(action);
@@ -295,13 +293,8 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
     return false;
   }
 
-  // DM-12: stat() BEFORE the state file is opened/truncated. A failure here
-  // (source deleted/unreadable race, or a path that was never saved) used to
-  // persist an UNINITIALIZED st_mtime as the state file's integrity guard —
-  // weakening the persistent-undo restore gate (DM-05 class). Skipping the
-  // save is safe: the load path rejects a state file whose mtime does not
-  // match the source file's, and callers already handle a false return
-  // (notifyUser "Failed to save undo history state.").
+  // DM-12: stat() BEFORE the state file is opened/truncated — a failure must skip the
+  // save: an uninitialized st_mtime would weaken the restore gate; load rejects mtime mismatch anyway.
   struct stat attr;
   if (stat(fileName, &attr) != 0) {
     fprintf(stderr, "Impossible to save state control, couldn't stat %s.\r\n", fileName);
@@ -354,20 +347,8 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
   return true;
 }
 
-/*
- * DM-05: the loader validates payload LENGTHS but not descriptor VALUES.
- * Row < 1 / column < 0 are unambiguously invalid — every legitimate producer
- * emits absolute_row >= 1 / absolute_column >= 0 (disabled cursors are
- * rejected as ACTION_NONE before recording) — so drop the WHOLE history on
- * them (the corrupt: path). Full bounds validation against the live buffer
- * at load is deliberately NOT done: earlier actions' positions legitimately
- * refer to buffer states that later actions shifted (e.g. insert at col 4,
- * then delete the text, save, reopen — the insert's cur_end col 4 exceeds
- * the final empty line's length, yet undoing it after the delete-undo is
- * still valid). Buffer-relative out-of-range values are handled at replay
- * time by tryToReachAbsColumn() (anchored on the descriptor row, clamped at
- * the line-chain ends) instead.
- */
+/* DM-05: loader validates payload LENGTHS but not descriptor VALUES: row < 1 / col < 0 always invalid — drop
+ * history. Buffer-relative out-of-range is NOT rejected at load (older actions refer to shifted buffers); replay clamps. */
 static bool action_descriptors_sane(const Action* action) {
   switch (action->action) {
     case DELETE:
@@ -574,11 +555,8 @@ static bool canMergeInserts(const Action* current, const Action* next) {
   return (current->cur_end.row == next->cur.row && current->cur_end.column == next->cur.column);
 }
 
-/*
- * Merges the `next` deletion action into the `current` deletion action.
- * DM-13: returns false on OOM (nothing merged, `next` stays linked — the
- * caller must NOT unlink it then).
- */
+/* Merges the `next` deletion action into the `current` deletion action. DM-13: returns false
+ * on OOM with nothing merged — `next` stays linked; the caller must NOT unlink it then. */
 static bool mergeDeleteActions(Action* current, const Action* next) {
   char* merged_ch = NULL;
   if (current->action == DELETE_ONE) {
@@ -681,10 +659,8 @@ void optimizeHistory(History* root, History** history_frame) {
 
 
 ChangeDescriptor actionToChangeDescriptor(Action action) {
-  // TS-14: zero-init — the default (ACTION_NONE) case below only asserts and
-  // returns, so without this the caller would receive an uninitialized struct
-  // (stack garbage) and feed it to ts_tree_edit. Real actions fill every field
-  // anyway; the zeroing is a no-op for them.
+  // TS-14: zero-init — the default (ACTION_NONE) case only asserts and returns, so without
+  // this the caller gets stack garbage; real actions fill every field anyway.
   ChangeDescriptor edit_local = {0};
   ChangeDescriptor* edit = &edit_local;
   switch (action.action) {

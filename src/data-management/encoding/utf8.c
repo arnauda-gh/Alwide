@@ -4,14 +4,8 @@ Char_U8 unicode_to_utf8(Unicode c) {
   Char_U8 ch = {{0, 0, 0, 0}};
 
   if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
-    /* DM-07: reject out-of-range codepoints and UTF-16 surrogates. Pre-fix,
-       values above 0x10FFFF fell through every branch to an all-zero Char_U8
-       — a literal NUL byte inserted into buffers and saved to disk (proven:
-       disk_content_hex "58 00 59" from raw PTY bytes F7 BF BF BF) — and the
-       surrogate range was encoded as WTF-8. '?' is the repo-wide replacement
-       character (same policy as readChar_U8FromUntrustedArray). Codepoint
-       0x00 stays encodable: NUL bytes are filtered upstream in
-       handleCharInsertion. */
+    /* DM-07: out-of-range codepoints and UTF-16 surrogates → '?': pre-fix, out-of-range fell through
+       to a NUL written to disk and surrogates encoded as WTF-8. 0x00 stays encodable (filtered upstream). */
     ch.t[0] = '?';
     return ch;
   }
@@ -60,17 +54,8 @@ Unicode utf8_to_unicode(Char_U8 ch) {
 int utf8_size(Char_U8 ch) {
   unsigned char b = (unsigned char)ch.t[0];
 
-  /* DM-17: strict lead-byte classification. The former prefix-only test
-     ((b>>7&1)==0 -> 1, (b>>5&1)==0 -> 2, (b>>4&1)==0 -> 3, else 4) treated
-     stray continuation bytes (0x80-0xBF), overlong leads (0xC0-0xC1) and
-     5/6-byte leads (0xF5-0xFF) as 2/3/4-byte starts: consumers inflated
-     byte-count caches and misplaced columns, and the validating reader
-     (readChar_U8FromUntrustedArray) even accepted {80,80} and {C0,80}
-     (overlong NUL, codepoint 0) as characters on the file-load path.
-     Invalid leads now report length 1, routing them to the '?' replacement
-     path — consistent with DM-06 (stream reader) and DM-07 (encoder
-     rejection). Valid leads keep their historical sizes, so legitimate
-     characters are bit-identical. */
+  /* DM-17: strict lead-byte classification — invalid leads (stray continuations 0x80-0xBF, overlongs
+     0xC0-0xC1, 5/6-byte forms 0xF5-0xFF) report length 1, routing them to the '?' replacement path, not byte-cache inflation. */
   if (b < 0x80) {
     return 1;
   }

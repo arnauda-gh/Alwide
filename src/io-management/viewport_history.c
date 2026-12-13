@@ -47,10 +47,8 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
     return;
   }
 
-  // DM-16: fscanf writes ONLY what it matches — a truncated/corrupted entry
-  // (crash during write, disk full) would leave partial garbage in the
-  // caller's outputs. Fall back to the documented defaults, same as every
-  // early-return path above.
+  // DM-16: fscanf writes ONLY what it matches — a truncated/corrupted entry leaves partial
+  // garbage, so fall back to the defaults (same as every early-return path above).
   int parsed = fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
 
   fclose(f);
@@ -96,12 +94,8 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
     int loaded_column;
 
     getLastFilePosition(file.path_abs, &loaded_row, &loaded_column, screen_x, screen_y);
-    // DM-16: clamp corrupted values INTO the asserts' domain instead of
-    // aborting on them — a corrupted history file is recoverable input, not
-    // a programming error (the asserts stay for genuine invariant breaks).
-    // Without this, release builds fed a garbage column into
-    // moduloLineIdentifierR's unvalidated-column walk (DM-05 primitive) and
-    // garbage viewport coords reached the renderer.
+    // DM-16: clamp corrupted values into the asserts' domain instead of aborting — corrupted history
+    // is recoverable input; unclamped it reaches moduloLineIdentifierR's walk and the renderer.
     if (loaded_row < 1) {
       loaded_row = 1;
     }
