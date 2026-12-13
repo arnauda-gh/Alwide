@@ -40,6 +40,8 @@
 
 #define SKIP_MOUSE_EVENT_DELAY 0
 
+#define MAX_INJECTION_DEPTH 8
+
 extern int color_index;
 extern int color_pair;
 

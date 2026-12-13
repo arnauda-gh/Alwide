@@ -11,14 +11,6 @@
 #include "../../utils/logger.h"
 #include "tree_query.h"
 
-// TS-20: recursion depth cap for injection highlighting. Bundled injection
-// chains are <= 2-3 deep (markdown -> markdown_inline/html, lua -> c, ...),
-// so 8 never bites legitimate content; it bounds self-referential/cyclic
-// user queries (injection content covering the whole buffer, same language),
-// which otherwise recurse until the stack dies.
-#define MAX_INJECTION_DEPTH 8
-
-
 void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id, HighlightThemeList theme_list,
                            Cursor cursor, WindowHighlightDescriptor* highlight_descriptor, int injection_depth);
 
