@@ -100,3 +100,22 @@ likely fix = wait-for-file-content polling in the test instead of fixed
 timing, or `$$`→`$PPID`-unique naming. Low priority (intermittent).
 
 **Status:** OPEN — logged during CO-04 notify work.
+
+## C. Pending items extracted from REVIEW-*.md (pre-deletion, 2026-12-13)
+
+- **dm06 NDEBUG probe fix (ready one-liner)**: tests/c/test_dm06_utf8_readers.c:54
+  `assert(pipe(fds) == 0);` has a side effect inside assert() — NDEBUG discards
+  pipe() → garbage fds. Replace with `if (pipe(fds) != 0) { perror("pipe");
+  return 1; }`, then re-add `make test-c MODE=release` to the release-tests CI
+  job. No other probe carries the pattern (src exonerated; release e2e dm06 passes).
+- **TS-13 (OPEN, orthogonal to TS-14)**: NULL-tree guards on onStateChangeTS /
+  TS_highlightCurrentFile — TS-14 keys on action.action, no overlap.
+- **SIGHUP/SIGQUIT terminal-restore coverage**: initscr signal handlers cover
+  SIGTERM/SIGINT/SIGWINCH/SIGTSTP only; SIGHUP exits status 1 without restore
+  (mechanism uninvestigated, possibly ncurses), SIGQUIT dies core (fine).
+  Extend the sigaction set in term_activateTerminalRestore if SIGHUP restore
+  ever matters.
+- **logInput unconditional (main.c)**: still unconditional debug logging —
+  CO-20 gating flag decision stands (open).
+- **highlight.c dead cache fields**: maximum_size_history/last_resize maintained
+  (whd_reset) but never used for growth (exact-size realloc at both sites).

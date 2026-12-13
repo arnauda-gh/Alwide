@@ -1,5 +1,14 @@
 # 02 — Alwide Consolidated Bug Report (DEFINITIVE)
 
+> **FROZEN — Rev. 7 FINAL — DONE (2026-12-13).** This catalog is the ID registry of
+> record; it is archived, no longer a work queue. Final verdicts of the review wave:
+> **TM-15** = INTENDED FEATURE (gutter-click fall-through, user ruling) · **TM-03** =
+> dropped (key-drop on `refresh_local_vars` is intended) · all other REAL items fixed
+> through pipeline batches A–F (see `SUMMARY-pipeline-CEF.md` and the per-fix fixlogs
+> beside this file). Sources cited below (`reports/`, `repro/`, `PIPELINE_PLAN.md`)
+> were superseded and removed; their content lives on in the fixlogs + git history.
+> Governance for the NEXT pass: `../PIPELINE-METHOD.md` + `README.md` (this folder).
+
 **Repo:** `/home/arno/dev/test/Alwide` — "Alwide", a TUI IDE in C (~24k LOC in `src/`, binary `al`).
 **Date:** 2026-12-07 · **Code state:** working tree at HEAD `5015f4c` (all line numbers verified against it).
 **Sources:** module reports `analysis/reports/02_data_management.md` (DM-\*), `03_lsp.md` (LSP-\*), `04_treesitter_intelligence.md` (TS-\*), `05_terminal.md` (TM-\*), `06_core_io_config_utils.md` (CO-\*), dynamic verification `07_bug_verification.md`, product-level re-review `04_re_review.md` (Rev. 3), runnable artifacts in `analysis/repro/`.

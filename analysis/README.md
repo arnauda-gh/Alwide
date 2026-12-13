@@ -1,48 +1,40 @@
-# Alwide Deep Analysis — Index
+# Alwide Analysis — Index (post-CEF, 2026-12-13)
 
-Full audit of the Alwide TUI IDE repo (`/home/arno/dev/test/Alwide`), performed 2026-12-06/07.
-All work products live under `analysis/`. Start here.
+Module d'analyse du repo Alwide (TUI IDE en C, binaire `al`). La passe de
+révision CEF (catalogue 94 défauts → lots A–F → merge `deep-bug-analysis`) est
+**terminée et archivée**. Ce module ne contient plus que le **vivant** ; les
+records figés vivent dans `archive/`.
 
-## Deliverables (read in this order)
+## Documents vivants (lire dans cet ordre)
 
-| File | What it is |
+| Fichier | Rôle |
 |---|---|
-| `STATUS.md` | Campaign tracker: phase log, full bug ledger, methodology rules |
-| `01_architecture.md` | **What the project is**: module map, core data structures, control flow, threading, data flows, Mermaid dependency graph, build system, doc-vs-reality divergences |
-| `02_bugs.md` | **The definitive bug catalog**: 94 findings (2 CRITICAL, 9 HIGH, 33 MEDIUM, 50 LOW), each with location, trigger, evidence, impact, fix. Includes refuted-leads list (21 rows, incl. DM-02 reclassified as intended behavior) and a prioritized fix roadmap. Rev. 3: inline verdict tags (6 DORMANT, 5 TOOLING, 1 DESIGN-CHOICE) + **5 severity upgrades applied** (TM-02→CRIT, CO-05→HIGH, CO-07/TM-11/TS-09→MED) per `04_re_review.md` §5. Rev. 4: CO-03 reclassified as intended (debug-build asserts = intentional fail-fast, user ruling 2026-12-08) |
-| `03_upgrades.md` | **Upgrade proposal**: systemic engineering upgrades, feature proposals, quick wins, 90-day roadmap |
-| `04_re_review.md` | **Rev. 3 product-level re-review**: per-bug verdicts (REAL / INTENDED / DESIGN-CHOICE / DORMANT / TOOLING) for all 95 catalog IDs, judged from README/doc promises + editor conventions without re-auditing code. Result: 82 REAL, 1 INTENDED, 1 DESIGN-CHOICE, 6 DORMANT, 5 TOOLING + severity-upgrade candidates |
-| `reports/02..06_*.md` | Raw per-module audit reports (data-management, LSP, tree-sitter/intelligence, terminal/UI, core/io/config/utils/build/tests) |
-| `reports/07_bug_verification.md` | Dynamic verification results |
-| `repro/` | Reproducible proof artifacts: 2 ASAN C harnesses, 9 PTY repro scripts, a fake LSP server, 17 transcripts |
+| `PIPELINE-METHOD.md` | **Governance** : méthodologie pipeline LLM v2 (rôles, phases, gates, politique tests, hygiène code, learnings). À lire en premier pour toute prochaine passe. |
+| `STATUS.md` | Statut campagne : journal de phases, ledger des bugs, rulings. |
+| `TODO-REAL-ENV.md` | TODO ouverts : API paths unique (§A), flake co13 (§B), items pendulaires extraits des REVIEW — dm06 NDEBUG, TS-13, SIGHUP/SIGQUIT, logInput CO-20, cache highlight (§C). |
+| `INPUT_PIPELINE.md` | Référence architecture de la couche input (graphe de couches, matrice souris, guide de changement). |
+| `archive/README.md` | Conventions d'archivage pour les passes futures (nommage ID-en-tête, cycle de vie, gel). |
 
-## Headline results
+## Archive (`archive/`)
 
-- **94 bugs cataloged**; **13 dynamically PROVEN** (ASAN crashes / reproduced data loss via PTY), 78 statically proven with exact call paths, 3 remaining suspects.
-- Worst findings (all reproduced):
-  1. **DM-01** CRITICAL — Ctrl+W silently destroys edited buffers (no save prompt).
-  2. **TM-02** CRITICAL (Rev. 3 upgrade) — Ctrl+S on an untitled buffer quits the editor, discarding all work.
-  3. **TS-02** HIGH — ASAN heap-use-after-free in the highlighter (3-line Lua file with `cdef` crashes the editor).
-  4. **LSP-03** HIGH — an LSP response for file A is applied to the *active* file B (proven with a fake LSP server).
-  5. **LSP-01** HIGH — one malformed LSP packet aborts the editor (`assert(false)` SIGABRT); orphan responses dispatch an uninitialized context.
-  6. **CO-05** HIGH (Rev. 3 upgrade) — debug builds auto-load `./assets` from the CWD → opening a file in an untrusted repo executes its configured "LSP server" (repo RCE).
-- *Rev. 2 reclassification:* **DM-02** (undo history surviving restarts) was originally listed as HIGH data loss; on user review it is an **advertised feature** (persistent undo, mtime-guarded, edited-flag-aware, redo-recoverable — cf. Vim undofile). See `02_bugs.md` §5 row 21.
-- The existing e2e suite passes **15/15** while all of the above are live → its coverage gaps are themselves a finding (CO-09).
+- `bugs-catalog-rev7-final.md` — **registre des IDs** (94 défauts, révisions
+  1→7 gelées « FINAL — DONE »). Toute référence `TM-/CO-/DM-/SC-/TS-/LSP-`
+  dans le code ou l'historique pointe ici.
+- Fixlogs par correction (`DM-01.md`, `LSP-01..19.md`, `TM-02.md`, `TM-05.md`,
+  `CO-11b-untitled-persistence.md`…), `FIXLOG.md` (rulings de périmètre),
+  `SUMMARY-*.md` (résumés de passe), `ANALYSIS-batchD-reverification.md`,
+  4 `REVIEW-*.md` trackés.
 
-## Method (for reproducibility)
+## Supprimé (superseded, 2026-12-13)
 
-1. Background ASAN build of the project (`make`, debug mode).
-2. Sequential subagent audits (never parallel): architecture → 5 module bug hunts → dynamic verification → consolidation → upgrades. Each subagent wrote its own report file; `STATUS.md` tracked progress across context compactions.
-3. Dynamic proofs: C harnesses linked against `build/*.o` under ASAN, and Python PTY scripts (extending `tests/e2e/harness.py`) driving the real binary with synthetic keystrokes/pastes and a fake LSP server. Scratch state isolated under `repro/home`.
+`01_architecture.md`, `03_upgrades.md`, `04_re_review.md`, `PIPELINE_PLAN.md`,
+`reports/` (7), `repro/` (5.4 Mo — supplanté par `tests/e2e/` + `tests/c/`),
+25 `REVIEW-*.md` untracked (items pendulaires extraits vers
+`TODO-REAL-ENV.md` §C), docs racine `context.md` / `audit_performance.md` /
+`propositions_optimisation.md` (essence digestée dans `PIPELINE-METHOD.md` §8).
 
-## Reproducing a proof
+## Results headline (rappel)
 
-```bash
-cd /home/arno/dev/test/Alwide
-# ASAN heap overflow (DM-04):
-./analysis/repro/c/repro_dm04
-# ASAN use-after-free (TS-02) via the real editor:
-python3 analysis/repro/scripts/repro_ts02_lua_uaf.py
-# Wrong-buffer LSP edit (LSP-03):
-python3 analysis/repro/scripts/repro_lsp03_wrong_file.py
-```
+94 défauts catalogués ; 13 prouvés dynamiquement ; tous les items REAL fixés
+ou verdictés par la passe CEF (merge `deep-bug-analysis` @ `1739886`, CI
+verte : build matrix + release-tests + test-c).
