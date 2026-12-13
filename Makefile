@@ -81,6 +81,7 @@ SRC_MODULES= \
 	src/io-management/viewport_history.c \
 	src/data-management/state_control.c \
 	src/terminal/term_handler.c \
+	src/terminal/term_control.c \
 	src/terminal/kitty_protocol.c \
 	src/io-management/io_explorer.c \
 	src/advanced/lsp/lsp_client.c \
