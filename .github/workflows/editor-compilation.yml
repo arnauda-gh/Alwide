@@ -63,9 +63,11 @@ jobs:
       run: |
         make install-config
         # CO-08 gate (F5): install goals refuse a debug MODE. Build release
-        # first -- the smoke install must ship what users actually get.
+        # first -- the smoke install must ship what users actually get. The
+        # MODE=release on the install command itself is required: the guard
+        # checks $(MODE) per invocation (it does not inherit from `make release`).
         make release -j2
-        sudo make install-bin install-data
+        sudo make MODE=release install-bin install-data
 
   # CO-09c: CI only ever tested the DEBUG build; the RELEASE configuration
   # (what users install: -DNDEBUG -O3, no ASan, stderr -> /dev/null) must pass
