@@ -20,7 +20,6 @@
 // Build/run: make test_dm06 && ./build/test_dm06   (exit 0 = PASS)
 
 #include <assert.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +54,7 @@ static Char_U8 feed_and_read(const char* data, size_t n, char first) {
   ssize_t w = write(fds[1], data, n);
   (void)w;
   close(fds[1]);
-  Char_U8 ch = readChar_U8FromFileWithFirstUsingFd(fds[0], first);
+  Char_U8 ch = readChar_U8FromFdWithFirst(fds[0], first);
   close(fds[0]);
   return ch;
 }

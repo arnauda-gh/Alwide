@@ -365,7 +365,8 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
  * then delete the text, save, reopen — the insert's cur_end col 4 exceeds
  * the final empty line's length, yet undoing it after the delete-undo is
  * still valid). Buffer-relative out-of-range values are handled at replay
- * time by clampedLineIdentifierFor() instead.
+ * time by tryToReachAbsColumn() (anchored on the descriptor row, clamped at
+ * the line-chain ends) instead.
  */
 static bool action_descriptors_sane(const Action* action) {
   switch (action->action) {
