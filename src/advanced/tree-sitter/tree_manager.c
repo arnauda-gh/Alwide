@@ -59,12 +59,8 @@ ParserContainer* getParserForLanguage(ParserList* list, char* language) {
 
 TSQuery* loadQueries(const ParserContainer* container, char path[PATH_MAX], uint32_t* error_offset,
                      TSQueryError* error_type) {
-  // TS-06: loadFullFile leaves *length untouched on every failure path
-  // (missing/unreadable file), so init it; and guard NULL source before
-  // ts_query_new — with garbage length != 0 it derefs NULL (latent SEGV),
-  // with 0 it silently yields an empty query (highlighting lost, no notify).
-  // Returning NULL routes the missing-file case through the caller's
-  // graceful-failure branch (notifyUser: same user-visible path as parse errors).
+  // TS-06: init *length -- loadFullFile leaves it untouched on failure; ts_query_new on a
+  // NULL source with garbage length derefs NULL, with 0 it silently drops highlighting.
   long length = 0;
   char* source = loadFullFile(path, &length);
   if (source == NULL) {
@@ -223,12 +219,8 @@ void onStateChangeTS(Action action, TS_Data* data) {
     return;
   }
 
-  // TS-14: ACTION_NONE carries no edit. saveAction filters it, but
-  // doReverseAction can invoke this callback with a degenerate reversed
-  // action (createInsertAction/createDeleteAction return ACTION_NONE for
-  // empty selections / disabled cursors); editing the tree from a no-op
-  // action is wrong — actionToChangeDescriptor only fills the descriptor for
-  // INSERT/DELETE/DELETE_ONE.
+  // TS-14: skip ACTION_NONE -- actionToChangeDescriptor fills the descriptor only for
+  // INSERT/DELETE/DELETE_ONE, so a no-op would apply an unset descriptor to the tree.
   if (action.action == ACTION_NONE) {
     return;
   }
@@ -298,11 +290,8 @@ void destroyRegexMap(RegexMap* regex_map) {
   free(regex_map->items);
 }
 
-// TS-11: compile into a temp regex_t FIRST and check the return value. The
-// old code ignored regcomp and left an UNINITIALIZED regex_t in the map slot
-// (realloc does not zero) -- getRegexForRegexId then handed that garbage to
-// regexec = UB. On failure the item is NOT added; the caller (getOrCreateRegex
-// -> match) skips the predicate gracefully after a stderr warning (-> log).
+// TS-11: compile into a temp regex_t and check rc first -- an unchecked regcomp leaves an
+// uninitialized map slot that getRegexForRegexId would hand to regexec (UB).
 bool addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id) {
   regex_t tmp;
   int rc = regcomp(&tmp, pattern, REG_EXTENDED);

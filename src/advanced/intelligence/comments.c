@@ -57,10 +57,8 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
 
   int start_row = start.file_id.absolute_row;
   int end_row = end.file_id.absolute_row;
-  // TS-16: half-open end — a selection ENDING at column 0 of line N selects
-  // nothing on line N, so the toggle must not touch it. The row loops below
-  // used to run to end_row unconditionally, commenting/uncommenting line N
-  // entirely (e.g. selecting (1,0)->(3,0) hit all three lines).
+  // TS-16: half-open end -- a selection ending at column 0 of line N selects nothing on N,
+  // so the toggle must not touch that row (the loops below stop at toggle_end_row).
   int toggle_end_row = end_row;
   if (end.line_id.absolute_column == 0 && end_row > start_row) {
     toggle_end_row = end_row - 1;

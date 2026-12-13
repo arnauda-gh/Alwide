@@ -16,10 +16,8 @@ bool configExist();
 
 void touchConfig();
 
-/* CO-05: allow_cwd_assets opts IN to loading assets from CWD ./assets on
- * first-run config generation (CLI --dev-assets). Without it, the CWD is
- * never consulted, so an untrusted repo cannot pin its own assets into the
- * persistent user config. */
+/* CO-05: allow_cwd_assets opts IN to CWD ./assets on first-run generation (CLI --dev-assets);
+ * without it an untrusted repo can never pin its assets into the persistent user config. */
 cJSON* loadConfig(bool allow_cwd_assets);
 
 #endif // CONFIG_H

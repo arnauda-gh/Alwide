@@ -54,9 +54,8 @@ void saveCaptureToHighlightDescriptor(HighlightThemeList theme_list, Cursor tmp,
 
 void executeInjectionHighlightQuery(Cursor cursor, WindowHighlightDescriptor* highlight_descriptor,
                                     InjectionDescriptor* injection, int injection_depth) {
-  // TS-20: depth cap -- see MAX_INJECTION_DEPTH. A cyclic query recursed
-  // arbitrarily deep here (executeHighlightQuery -> injection -> re-parse the
-  // whole buffer -> same match -> ...) -> stack overflow.
+  // TS-20: depth cap -- a cyclic query (match -> injection -> re-parse -> same match)
+  // would otherwise recurse until stack overflow.
   if (injection_depth >= MAX_INJECTION_DEPTH) {
     return;
   }
@@ -87,15 +86,8 @@ void executeInjectionHighlightQuery(Cursor cursor, WindowHighlightDescriptor* hi
 
   TSTree* injected_tree = ts_parser_parse(injected_parser->parser, NULL, input);
 
-  // TS-01: included_ranges is a PERSISTENT property of the shared cached
-  // parser -- without this reset the next file of the injected language would
-  // parse inside THIS injection's byte window (truncated tree, lost
-  // highlights; if the stale window lies past the new file's end, the input
-  // reader walks past EOF -> debug assert abort). Reset to the whole buffer
-  // immediately after the injected parse. Placed here -- before the nested
-  // executeHighlightQuery below, which can load a parser and realloc
-  // parsers.list (dangling injected_parser) -- and safe for the queries:
-  // they run over the already-built tree, not the parser's ranges.
+  // TS-01: included_ranges persists on the shared cached parser -- reset right after the injected
+  // parse (before the nested call that may realloc parsers.list) or the next file parses in the stale window.
   ts_parser_set_included_ranges(injected_parser->parser, NULL, 0);
 
   TSQueryCursor* injected_qcursor = ts_query_cursor_new();
@@ -103,10 +95,8 @@ void executeInjectionHighlightQuery(Cursor cursor, WindowHighlightDescriptor* hi
 
   ts_query_cursor_exec(injected_qcursor, injected_parser->queries, ts_tree_root_node(injected_tree));
 
-  // TS-02: pass the language id (stable: owned by the caller's
-  // InjectionDescriptor), NOT &injected_parser->regex_map -- a pointer into
-  // the realloc-able parsers.list array dangles if a deeper injection loads
-  // another parser mid-loop.
+  // TS-02: pass lang_id (stable, caller's InjectionDescriptor), NOT &injected_parser->regex_map --
+  // a parsers.list pointer dangles if a deeper injection loads another parser mid-loop.
   executeHighlightQuery(injected_parser->queries, injected_qcursor, injection->lang_id,
                         injected_parser->theme_list, cursor, highlight_descriptor, injection_depth + 1);
 
@@ -121,14 +111,8 @@ void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id
   TSQueryMatch query_match;
   InjectionDescriptor injection;
 
-  // TS-02: ParserContainers live in a realloc-able array (parsers.list); an
-  // injection match below can load a new parser (getParserForLanguage ->
-  // addParserToParserList -> realloc), which frees the old array and dangles
-  // any pointer into it -- notably &parser->regex_map handed to the predicate
-  // evaluator (#match?/#eq? -> UAF read+write). So never hold a list-internal
-  // pointer across a call that can load a parser: key on lang_id (owned by
-  // TS_Data / the InjectionDescriptor, never by the list) and re-fetch the
-  // container after every such call.
+  // TS-02: a parser-loading call reallocs parsers.list and dangles any pointer into it (e.g.
+  // &parser->regex_map -> UAF in predicates) -- key on lang_id, re-fetch after every such call.
   ParserContainer* parser = getParserForLanguage(&parsers, lang_id);
   assert(parser != NULL);
   RegexMap* regex_map = &parser->regex_map;
@@ -142,10 +126,8 @@ void executeHighlightQuery(TSQuery* query, TSQueryCursor* qcursor, char* lang_id
       uint32_t size = 0;
       const char* result = ts_query_capture_name_for_id(query, query_match.captures[index].index, &size);
 
-      // TS-20: compute in uint32_t and clamp -- capture_index + depth*1000
-      // overflows uint16_t at depth >= 66 (66 000 > 65 535) -> attribute
-      // layering errors. The depth cap keeps this theoretical; the clamp makes
-      // the wrap impossible regardless.
+      // TS-20: compute in uint32_t and clamp -- depth*1000 + capture_index overflows uint16_t
+      // at depth >= 66; the clamp makes the wrap impossible regardless of the depth cap.
       uint32_t raw_priority = (uint32_t)injection_depth * 1000 + query_match.captures[index].index;
       uint16_t priority = raw_priority > UINT16_MAX ? UINT16_MAX : (uint16_t)raw_priority;
       // If a capture.
@@ -189,30 +171,16 @@ void TS_highlightCurrentFile(TS_Data* highlight_data, WINDOW* ftw, int screen_x,
   begin.row = screen_y - 1;
   begin.column = screen_x - 1;
   TSPoint end;
-  // TS-04: point ranges are HALF-OPEN [start, end) -- a capture is skipped
-  // when its start point >= end (vendored query.c:4585-4592). screen_y is the
-  // 1-based top visible line, so the visible rows are [screen_y-1,
-  // screen_y+height-2] in 0-based tree coordinates: the old end.row
-  // (screen_y + height - 2) stopped AT the last visible row instead of one
-  // past it, filtering every capture on that row whose start reached
-  // (end.row, screen_x + width). The range columns are SCREEN (character)
-  // columns while tree-sitter point columns are BYTE offsets, so a
-  // multi-byte-heavy last row pushed tokens past end.column -> unhighlighted.
-  // end.row = screen_y + height - 1 covers through the last visible row; with
-  // half-open rows, every covered node has start.row < end.row, so the
-  // lexicographic point compare short-circuits on the row and end.column
-  // (over-wide, char-based) can no longer filter a visible token.
+  // TS-04: ranges are HALF-OPEN and tree columns are BYTE offsets, not screen chars -- one past
+  // the last visible row (screen_y + height - 1) so the char-based end.column can't filter tokens.
   end.row = screen_y + height - 1;
   end.column = screen_x + width;
   ts_query_cursor_set_point_range(qcursor, begin, end);
 
   ts_query_cursor_exec(qcursor, parser->queries, ts_tree_root_node(highlight_data->tree));
 
-  // execute the query search.
-  // TS-02: pass highlight_data->lang_id (stable, owned by TS_Data) so the
-  // loop can re-fetch the container instead of holding &parser->regex_map
-  // (a pointer into the realloc-able parsers.list array) across an
-  // injection-triggered parser load.
+  // Execute the query search. TS-02: pass lang_id (stable, TS_Data-owned) so the loop can
+  // re-fetch the container instead of holding &parser->regex_map across a parser load.
   executeHighlightQuery(parser->queries, qcursor, highlight_data->lang_id, parser->theme_list, cursor,
                         highlight_descriptor, 0);
 

@@ -36,13 +36,8 @@ bool ilj_handleAutoPairs(FileContainer* fc, Char_U8 input, History** history_p,
     Char_U8 open_u8 = readChar_U8FromCharArray(pair->open);
 
     if (areChar_U8Equals(input, open_u8)) {
-      // TS-17: size `combined` to the pair fields' DECLARED bound — the config
-      // loader strncpy-terminates open/close within LF_PAIR_MAX_LENGTH (8), so
-      // any loadable pair needs at most 7 + 7 + 1 = 15 bytes. The old 9-byte
-      // buffer overflowed via unbounded strcat for any user-configured pair
-      // totaling >= 9 chars (e.g. 7+7). snprintf keeps the build bounded even
-      // if that contract ever changes; the reject branch is unreachable while
-      // the loader terminates both fields.
+      // TS-17: size `combined` to the declared LF_PAIR_MAX_LENGTH bound -- the loader terminates
+      // both fields within it, so an unbounded strcat could overflow for long user-configured pairs.
       char combined[2 * LF_PAIR_MAX_LENGTH] = {0};
       if (snprintf(combined, sizeof(combined), "%s%s", pair->open, pair->close) >= (int)sizeof(combined)) {
         notifyUser(NULL, LOG_WARNING, "Auto-pair '%s%s' is too long to insert; skipping it.", pair->open, pair->close);

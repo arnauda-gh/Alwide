@@ -78,10 +78,8 @@ cJSON* loadConfig(bool allow_cwd_assets) {
     else {
       bool cwd_hit = false;
       if (allow_cwd_assets) {
-        /* CO-05: CWD ./assets is an explicit developer opt-in (CLI --dev-assets),
-         * NOT a build-mode default: `make` ships debug builds as the documented
-         * workflow, so a _SHOW_ERROR gate let `git clone evil && cd evil && al .`
-         * pin the repo's assets (and its LSP "exe") into the persistent config. */
+        /* CO-05: CWD ./assets is an explicit developer opt-in (CLI --dev-assets), never a
+         * build-mode default -- an untrusted repo must not pin its own assets into the config. */
         char cwd[PATH_MAX];
         if (access("assets/languages-features.json", F_OK) == 0 && getcwd(cwd, sizeof(cwd)) != NULL) {
           snprintf(default_assets_path, sizeof(default_assets_path), "%s/assets", cwd);
@@ -156,16 +154,8 @@ cJSON* loadConfig(bool allow_cwd_assets) {
 
   free(file_content);
 
-  /* CO-05: re-check ALWIDE_ASSETS_PATH on EVERY run (it used to be consulted
-   * only inside the first-run generation branch, so later runs silently used
-   * the baked default_path -- contradicting the documented top precedence).
-   *
-   * The override applies when the baked default_path is stale/missing (no
-   * languages-features.json where it points). When the baked path is a VALID
-   * assets dir it keeps precedence: the e2e harness ships a copied config
-   * (default_path=~/.config/alwide) alongside ALWIDE_ASSETS_PATH=<repo assets>
-   * and injects fixtures into the copied tree (TS-21 §6.3) -- flipping that
-   * would silently reroute every injection test to the stock repo assets. */
+  /* CO-05: re-check ALWIDE_ASSETS_PATH every run, not just first-run generation; it overrides
+   * only a stale/missing baked default_path -- a valid baked dir keeps precedence (e2e fixture injection). */
   if (json != NULL && assets_env != NULL && assets_env[0] != '\0') {
     const char* baked = cJSON_GetStringValue(cJSON_GetObjectItem(json, "default_path"));
     bool baked_valid = false;

@@ -88,9 +88,8 @@ bool any_of(ProcessPredicatePayload* payload) {
   return found;
 }
 
-// TS-11: returns false when the pattern failed regcomp (the item is NOT in
-// the map then); callers must skip the predicate instead of regexec'ing
-// garbage. The assert below stays valid: it only runs after a successful add.
+// TS-11: false means the pattern failed regcomp and is NOT in the map -- callers must
+// skip the predicate; the assert below only runs after a successful add.
 bool getOrCreateRegex(ProcessPredicatePayload* payload, String regex_pattern_string, uint32_t regex_id,
                       regex_t* regex) {
   bool exist = getRegexForRegexId(payload->regex_map, regex_id, regex);
@@ -180,12 +179,8 @@ bool executeCurrentPredicate(ProcessPredicatePayload* payload) {
       return false;
     }
     predicates_consumeString(payload->stream, payload->query, &capture_name);
-    // TS-21: valueless `#set! property` (tree-sitter convention: a bare-symbol
-    // predicate acts as a truthy boolean flag). The vendored query parser
-    // encodes bare symbols as String steps, so the layout is
-    // [set!, property, Done] -- the old second value check below rejected the
-    // whole match here (value step is Done, not String). Store the property as
-    // a boolean instead: no parser-mutating calls, pure predicate-result data.
+    // TS-21: valueless `#set! property` -- tree-sitter treats a bare-symbol predicate as a
+    // truthy flag; the vendored parser encodes it as [set!, property, Done], so store True.
     if (predicates_peekType(payload->stream) == TSQueryPredicateStepTypeDone) {
       cJSON_AddItemToObject(payload->predicate_result, capture_name.content, cJSON_CreateTrue());
       return true;
@@ -232,13 +227,8 @@ bool extractInjectionDataFromCapture(Cursor* cursor, TSQuery* query, TSQueryMatc
   injection_init(injection);
   if (override_lang_id != NULL) {
     strncpy(injection->lang_id, override_lang_id, LANG_ID_LENGTH - 1);
-    // TS-19: strncpy does NOT NUL-terminate when the source is >=
-    // LANG_ID_LENGTH-1 chars, and injection_init only zeroed lang_id[0] --
-    // the unterminated buffer is then consumed as a C string by
-    // getParserForLanguage/loadNewParser (snprintf "%s") and the
-    // getTSLanguageFromString strcmp chain = OOB read. Terminate explicitly:
-    // an over-long language name can never resolve anyway, so truncating to
-    // 99 chars routes it through the unknown-language notify path.
+    // TS-19: strncpy leaves no NUL when the source is >= LANG_ID_LENGTH-1 (init only zeroed
+    // [0]) -- terminate here or downstream "%s"/strcmp reads go OOB; over-long names can't resolve.
     injection->lang_id[LANG_ID_LENGTH - 1] = '\0';
   }
 
@@ -301,11 +291,8 @@ String getCaptureString(TSQuery* query, uint32_t index) {
   return str;
 }
 
-// TS-12: heap-allocate -- content_length is the CAPTURED NODE's byte span and
-// is unbounded (a multi-MB literal/identifier in view made a multi-MB stack
-// VLA per predicate evaluation -> stack overflow). OOM -> the predicate fails
-// gracefully (same skip semantics as the other guards). Mirrors
-// getNodeContent (tree_manager.c), which already heap-allocates.
+// TS-12: heap-allocate -- content_length is the captured node's byte span and unbounded, so a
+// stack VLA could overflow; on OOM the predicate fails gracefully (skip semantics).
 bool isStringEqualToNodeContent(Cursor* tmp, String str, TSNode node) {
   uint32_t content_length = ts_node_end_byte(node) - ts_node_start_byte(node);
   char* content = malloc(content_length + 1);

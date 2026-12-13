@@ -11,15 +11,8 @@
 static LogLevel global_threshold = LOG_INFO;
 static EditorContext* active_context = NULL;
 
-/* CO-20 (DESIGN-CHOICE hardening): cap on notifyUser-driven stderr log
- * growth. alwide.log is truncated per session (setup.c O_TRUNC), so the
- * unbounded growth was WITHIN a session (notification spam, query warnings).
- * Beyond the cap, further stderr lines are suppressed with a one-shot note —
- * chosen over rotation (fd-2 replacement is unsafe mid-ASAN) and mid-session
- * truncation (would destroy the earlier log the user came to collect).
- * Sanitizer reports write fd 2 DIRECTLY (never through notifyUser), so the
- * harness's sanitizer-marker scanning is unaffected; visual popups are not
- * capped (user feedback stays live). */
+/* CO-20: cap notifyUser-driven stderr growth (spam is within-session; the file is truncated per
+ * session); past the cap, lines are suppressed with a one-shot note. Sanitizers write fd 2 directly. */
 #define ALWIDE_LOG_MAX_BYTES (16U * 1024U * 1024U)
 static size_t stderr_logged_bytes = 0;
 static bool log_cap_notified = false;

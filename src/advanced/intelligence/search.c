@@ -84,12 +84,8 @@ static int byteCountToCharCount(const char* str) {
  *         The caller is responsible for calling free() on the returned buffer.
  */
 static char* getLineString(LineNode* line) {
-  // TS-15: size the buffer from the ACTUAL per-char UTF-8 sizes (Σ sizeChar_U8
-  // over every node of the line), not from the cached byte_count sum. The two
-  // sources agree while the caches are accurate, but if a byte_count ever
-  // under-counts (the DM-10 drift class) the old sizing allocated too little
-  // and the write loop below overflowed the heap buffer. Two passes over the
-  // line; no semantic change when the caches are consistent.
+  // TS-15: size from the ACTUAL per-char UTF-8 sizes (Σ sizeChar_U8), not the cached
+  // byte_count sum -- a drifted under-count would overflow the write loop below.
   int total_bytes = 0;
   LineNode* curr = line;
   while (curr != NULL) {

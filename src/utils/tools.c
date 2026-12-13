@@ -181,12 +181,8 @@ void resolvePath(char* dest, size_t dest_size, const char* src) {
 
 void getLocalURI(char* realive_abs_path, char* uri) {
   char abs_path[PATH_MAX];
-  // LSP-17: NULL input (no workspace settings, $PWD unset) — realpath(NULL)
-  // fails and the fallback below would strncpy the NULL pointer (init-thread
-  // segfault via buildInitPacket's rootUri). Produce an empty URI instead.
-  // The only caller that can pass NULL (sendInit's workspace path) is gated
-  // upstream — loadNewLSPServer/sendInit skip the launch entirely — so this
-  // guard is defense in depth, not a behavior change.
+  // LSP-17: NULL input (no workspace settings, $PWD unset) -- realpath fails and the fallback
+  // would strncpy NULL; return an empty URI (defense in depth: the only NULL-passing caller is gated).
   if (realive_abs_path == NULL) {
     uri[0] = '\0';
     return;
@@ -200,9 +196,8 @@ void getLocalURI(char* realive_abs_path, char* uri) {
 }
 
 bool isDir(char* path) {
-  /* CO-17: check the stat result -- on failure st_mode was UNINITIALIZED stack
-   * garbage (UB; a garbage-true result misdirects setupWorkspace), and a NULL
-   * path (PWD unset) used to reach stat(NULL) the same way. */
+  /* CO-17: check the stat result -- on failure st_mode is uninitialized stack garbage (UB),
+   * and a NULL path (PWD unset) must not reach stat(). */
   if (path == NULL) {
     return false;
   }

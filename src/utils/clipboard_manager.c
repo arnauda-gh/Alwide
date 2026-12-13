@@ -28,17 +28,12 @@ char* wl_paste_path;
 // unique across copies and processes).
 static unsigned long clipboard_copy_seq = 0;
 
-// CO-19: bound a single paste. MAX_SIZE_FILE_LOGIC (4 MB, dead code) is the
-// repo's only historical buffer bound; a TUI buffer has no legitimate use for
-// more, and wl-paste/xclip can emit arbitrarily much.
+// CO-19: bound a single paste -- wl-paste/xclip can emit arbitrarily much and a TUI buffer has
+// no legitimate use for more (mirrors the historical 4 MB MAX_SIZE_FILE_LOGIC bound).
 #define MAX_CLIPBOARD_PASTE_BYTES 4000000
 
-// CO-04: the paste readers must never busy-spin on a stalled helper (dead X
-// server holding xclip -out, Wayland compositor waiting for an owner with
-// wl-paste -n): poll with a real timeout, bound a stall with a deadline on
-// PROGRESS (reset on every byte read — an overall-duration deadline would
-// truncate legitimate multi-MB pastes, insertion being the bottleneck), and
-// kill the helper when the idle deadline expires.
+// CO-04: never busy-spin on a stalled helper -- poll with a real timeout and bound the stall by
+// an IDLE deadline (refreshed per byte read; a total-duration one would truncate big pastes).
 #define CLIPBOARD_POLL_TIMEOUT_MS 50
 #define CLIPBOARD_DEADLINE_MS 2000
 
@@ -55,9 +50,8 @@ static bool isWaylandSession(void) {
   return wayland_display != NULL && wayland_display[0] != '\0';
 }
 
-// CO-04: stall deadline (idle gap, monotonic) — a stalled helper must never
-// freeze the key handler; on expiry the helper is killed and the paste
-// returns gracefully with whatever arrived. Refreshed on every byte read.
+// CO-04: idle-gap stall deadline (monotonic, refreshed per byte read) -- on expiry the helper is
+// killed and the paste returns gracefully, so a stalled helper never freezes the key handler.
 static void clipboardDeadline(struct timespec* deadline) {
   clock_gettime(CLOCK_MONOTONIC, deadline);
   deadline->tv_sec += CLIPBOARD_DEADLINE_MS / 1000;
@@ -73,9 +67,8 @@ static bool clipboardDeadlinePassed(const struct timespec* deadline) {
          (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
 }
 
-// CO-04/CO-19: kill the helper before reaping it on any early exit — a stalled
-// helper would block waitpid forever, and a helper still writing would block
-// on the pipe we closed.
+// CO-04/CO-19: kill before reaping on any early exit -- a stalled helper blocks waitpid forever,
+// and a still-writing helper blocks on the pipe we closed.
 static void reapClipboardChild(pid_t child_pid, bool* child_is_dead, int* child_status) {
   if (child_pid <= 0 || *child_is_dead) {
     return;
@@ -141,9 +134,8 @@ static bool spawnDetachedClipboardWriter(const char* exe_path, char* const argv[
       if (clip_fd < 0) {
         _exit(1);
       }
-      // CO-13: unique per-copy file — unlink right after opening: the open fd
-      // (dup'd to stdin below) keeps the content alive until the helper exits,
-      // and no later save can touch this name again.
+      // CO-13: unique per-copy file -- unlink right after opening: the dup'd fd keeps the
+      // content alive until the helper exits, and no later save can touch this name.
       unlink(clip_file);
       dup2(clip_fd, STDIN_FILENO);
       if (clip_fd > STDERR_FILENO) {
@@ -184,10 +176,8 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
   char tmp_file[PATH_MAX];
   int fd;
   if (xclip || wl_copy) {
-    // CO-13: helper mode hands the file to a DETACHED grandchild that can
-    // outlive this call — never reuse one name across copies: a second Ctrl+C
-    // truncated the file the first helper was still reading, feeding the
-    // second copy's content to the first clipboard write.
+    // CO-13: the detached grandchild can outlive this call -- never reuse one file name across
+    // copies, or a second Ctrl+C truncates the file the first helper is still reading.
     char clip_dir[PATH_MAX];
     if (!getAlwideRuntimeDir(clip_dir, sizeof(clip_dir), "clipboard")) {
       return false;
