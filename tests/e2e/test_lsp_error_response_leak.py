@@ -301,7 +301,7 @@ class TestLspErrorResponseLeak(unittest.TestCase):
                 "fake LSP server never completed the handshake / injected the "
                 f"orphan error response (server log: {read_text(server_log_path)!r})",
             )
-            time.sleep(0.3)  # grace: let the client flip is_init_done
+            time.sleep(0.15)  # grace: let the client flip is_init_done
 
             # 2) Three Ctrl+clicks: each fires hover (press event) and
             #    definition + hover (CLICKED-promoted release); the server

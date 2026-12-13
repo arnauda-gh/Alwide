@@ -128,7 +128,7 @@ class TestTm14SideButtonNavigate(unittest.TestCase):
                 if "INIT_RESULT" in read_text(server_log_path):
                     break
                 time.sleep(0.05)
-            time.sleep(0.5)
+            time.sleep(0.25)
 
             # Ctrl+click (press+release -> BUTTON1_CLICKED, what the goto
             # branch tests) on FILE ROW 2 (ftw starts at screen row 0): the
@@ -141,11 +141,11 @@ class TestTm14SideButtonNavigate(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.assertIn("DEFINITION_SENT", read_text(server_log_path), "goto never answered")
-            time.sleep(0.6)  # idle-spin dispatch of the response.
+            time.sleep(0.3)  # idle-spin dispatch of the response.
 
             # SGR button 128 (button 8) press, no modifiers.
             os.write(s.pty_fd, b"\x1b[<128;60;2M")
-            time.sleep(0.6)
+            time.sleep(0.3)
 
             state = s.quit(save=False)  # buffer never edited -> no quit popup.
             row = state["files"][0]["cursor"]["row"]

@@ -317,7 +317,7 @@ class TestLspWrongFileFormat(unittest.TestCase):
                 2,
                 f"both file tabs were never opened on the server (server log: {server_log!r})",
             )
-            time.sleep(0.3)  # grace: let the client flip is_init_done
+            time.sleep(0.15)  # grace: let the client flip is_init_done
 
             # 2) LSP-03 trigger: Ctrl+R formats the ACTIVE file (a_lsp03.c,
             #    index 0), then immediately switch to b_lsp03.c (index 1). The
@@ -354,7 +354,7 @@ class TestLspWrongFileFormat(unittest.TestCase):
                 time.sleep(0.2)  # grace: let the dying process's stderr land in the log
             editor_log = read_text(editor_log_path)
             server_log = read_text(server_log_path)
-            time.sleep(0.5)  # grace: let any late dispatch land before quitting
+            time.sleep(0.25)  # grace: let any late dispatch land before quitting
 
             # 4) Quit (discard popup tolerated) and read the in-memory dump.
             state = quit_discarding(s)

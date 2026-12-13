@@ -305,7 +305,7 @@ class TestLspSamePositionEdits(unittest.TestCase):
                 time.sleep(0.2)  # grace: let the dying process's stderr land in the log
             server_log = read_text(server_log_path)
             editor_log = read_text(editor_log_path)
-            time.sleep(0.3)  # grace: let the edit set be applied
+            time.sleep(0.15)  # grace: let the edit set be applied
 
             # 3) The formatting request fired and the dispatch loop survived
             #    the edit set (MARKER processed after the response).

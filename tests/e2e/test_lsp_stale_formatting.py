@@ -367,7 +367,7 @@ class TestLspStaleFormatting(unittest.TestCase):
                 3,
                 f"the three file tabs were never opened on the server (server log: {server_log!r})",
             )
-            time.sleep(0.3)  # grace: let the client flip is_init_done
+            time.sleep(0.15)  # grace: let the client flip is_init_done
 
             # 2) Phase 1 — staleness guard: Ctrl+R on a_lsp04.c (the active
             #    file), then TYPE while the slow response is in flight. The
@@ -400,12 +400,12 @@ class TestLspStaleFormatting(unittest.TestCase):
             if not editor_alive(s):
                 time.sleep(0.2)  # grace: let the dying process's stderr land
             editor_log = read_text(editor_log_path)
-            time.sleep(0.5)  # grace: let queued completions/didChange drain
+            time.sleep(0.25)  # grace: let queued completions/didChange drain
 
             # 3) Phase 2 — de-duplication: switch to b_lsp04.c and mash
             #    Ctrl+R five times while the first request is in flight.
             send_checked(s, TAB_NEXT, what="the tab switch to b_lsp04.c")
-            time.sleep(0.3)  # grace: let the tab switch settle
+            time.sleep(0.15)  # grace: let the tab switch settle
             for _ in range(5):
                 send_checked(s, CTRL_R, delay=0.02, what="a phase-2 Ctrl+R mash")
             server_log = read_text(server_log_path)
@@ -417,7 +417,7 @@ class TestLspStaleFormatting(unittest.TestCase):
                 if response_sent_for(server_log, "b_lsp04.c"):
                     break
                 time.sleep(0.05)
-            time.sleep(0.8)  # grace: let the one edit set be applied
+            time.sleep(0.4)  # grace: let the one edit set be applied
 
             # 4) Phase 3 — Ctrl+S wait timeout: switch to c_lsp04.c and save.
             #    The formatter needs 1.5 s, the wait budget is 200 ms: the
@@ -426,7 +426,7 @@ class TestLspStaleFormatting(unittest.TestCase):
             #    the saved state stays consistent. Pre-fix the late response
             #    is applied over the saved buffer.
             send_checked(s, TAB_NEXT, what="the tab switch to c_lsp04.c")
-            time.sleep(0.3)
+            time.sleep(0.15)
             send_checked(s, CTRL_S, what="the phase-3 Ctrl+S")
             time.sleep(0.5)  # 200 ms wait budget + the save itself
             deadline = time.monotonic() + 10.0
@@ -452,7 +452,7 @@ class TestLspStaleFormatting(unittest.TestCase):
                 time.sleep(0.2)
             editor_log = read_text(editor_log_path)
             server_log = read_text(server_log_path)
-            time.sleep(0.5)  # grace: let any late dispatch land before quitting
+            time.sleep(0.25)  # grace: let any late dispatch land before quitting
 
             # 5) Quit (discard popup tolerated) and read the in-memory dump.
             state = quit_discarding(s)

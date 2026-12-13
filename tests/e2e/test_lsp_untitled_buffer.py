@@ -329,7 +329,7 @@ class TestLspUntitledBuffer(unittest.TestCase):
                 time.sleep(0.2)  # grace: let the dying process's stderr land in the log
             editor_log = read_text(editor_log_path)
             server_log = read_text(server_log_path)
-            time.sleep(0.5)  # grace: let any late dispatch land before quitting
+            time.sleep(0.25)  # grace: let any late dispatch land before quitting
 
             # 4) Quit (notification/discard popups tolerated) — also enforces
             #    exit code 0 and no sanitizer output.

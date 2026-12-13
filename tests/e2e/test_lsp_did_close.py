@@ -435,7 +435,7 @@ class TestLspDidClose(unittest.TestCase):
                 "reopening lsp14_a.c through the explorer never re-sent didOpen "
                 f"(server log: {read_text(server_log)!r})",
             )
-            time.sleep(0.5)
+            time.sleep(0.25)
 
             # Version consistency: the reopen didOpen must NOT regress below
             # any version the server already saw for that URI (BASE: hardcoded
