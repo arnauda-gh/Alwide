@@ -698,7 +698,18 @@ void act_Paste(EditorContext* ctx) {
 
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
   CursorDescriptor tmp = cursor_to_desc(*cursor);
-  *cursor = loadFromClipBoard(fc);
+  bool clip_error = false;
+  *cursor = loadFromClipBoard(fc, &clip_error);
+  if (clip_error) {
+    /* User ruling 2026-12-13: notify on ANY paste error (reader unavailable,
+     * broken descriptor, stall deadline), silence when everything succeeds.
+     * Policy lives here (core, where notifyUser + the CO-07 paste warning
+     * precedent are); clipboard_manager only reports the fact via paste_error.
+     * The textbox path (getClipboardText, data-management) has no
+     * EditorContext and stays stderr-only. */
+    notifyUser(ctx, LOG_WARNING,
+               "Clipboard paste failed or stalled — pasted content may be incomplete.");
+  }
   saveAction(history_frame, createInsertAction(*cursor, tmp), globalOnStateChange, cursor,
              (long*)&ctx->payload_state_change);
   setDesiredColumn(*cursor, desired_column);

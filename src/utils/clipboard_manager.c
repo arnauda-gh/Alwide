@@ -328,11 +328,14 @@ static FILE* openClipboardReader(pid_t* out_child_pid) {
   return f;
 }
 
-Cursor loadFromClipBoard(FileContainer* fc) {
+Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
   Cursor cursor = fc->cursor;
   pid_t child_pid = 0;
   FILE* f = openClipboardReader(&child_pid);
   if (f == NULL) {
+    if (paste_error != NULL) {
+      *paste_error = true;
+    }
     return cursor;
   }
 
@@ -341,6 +344,9 @@ Cursor loadFromClipBoard(FileContainer* fc) {
   int fd = fileno(f);
   if (fd == -1) {
     fclose(f); // CO-04: graceful — no perror+exit on a broken descriptor.
+    if (paste_error != NULL) {
+      *paste_error = true;
+    }
     return cursor;
   }
 
@@ -440,6 +446,9 @@ Cursor loadFromClipBoard(FileContainer* fc) {
   if (timed_out) {
     // CO-04: notify (the file's existing stderr pattern); the paste returns
     // gracefully with whatever arrived before the stall deadline.
+    if (paste_error != NULL) {
+      *paste_error = true;
+    }
     fprintf(stderr, "clipboard helper stalled (no data for %d ms); %ld byte(s) pasted\n",
             CLIPBOARD_DEADLINE_MS, pasted);
   }

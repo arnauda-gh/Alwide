@@ -1,12 +1,20 @@
 #ifndef CLIPBOARD_MANAGER_H
 #define CLIPBOARD_MANAGER_H
 
+#include <stdbool.h>
+
 #include "../data-management/file_management.h"
 #include "../data-management/file_structure.h"
 
 bool saveToClipBoard(Cursor begin, Cursor end);
 
-Cursor loadFromClipBoard(FileContainer* fc);
+/* paste_error (optional, NULL-able): set when the paste hit an error —
+ * reader unavailable, broken descriptor, or the stall deadline expired
+ * (content returned is then possibly incomplete). The caller decides the
+ * user-facing policy (act_Paste notifies); the textbox path
+ * (getClipboardText, data-management) has no EditorContext and stays
+ * stderr-only. */
+Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error);
 
 int getClipboardText(char* buf, int max_len);
 

@@ -47,6 +47,20 @@ class TestCO04ClipboardStall(unittest.TestCase):
             disk = s.read_file("co04.txt")
             self.assertIn("RECOVERED", disk)
             self.assertEqual(state["files"][0]["content"], disk)
+
+            # User ruling 2026-12-13: a stalled paste must NOTIFY (act_Paste
+            # -> notifyUser LOG_WARNING); success stays silent. Pre-notification
+            # builds stall silently (stderr-only), so this is the discriminator.
+            log_path = os.path.join(s.state_home, "alwide", "alwide.log")
+            log_text = ""
+            if os.path.exists(log_path):
+                with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                    log_text = f.read()
+            self.assertIn(
+                "Clipboard paste failed or stalled",
+                log_text,
+                "stalled paste must warn the user (no notification in alwide.log)",
+            )
         finally:
             s.cleanup()
 
