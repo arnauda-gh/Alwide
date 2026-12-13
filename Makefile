@@ -342,7 +342,7 @@ test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 te
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
-# e2e parallelism: 0 = runner default (min(cpu_count, 16)); override e.g. E2E_JOBS=4
+# e2e parallelism: 0 = runner default (min(cpu_count*5, 80)); override e.g. E2E_JOBS=8
 E2E_JOBS ?= 0
 
 test: al

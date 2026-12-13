@@ -10,7 +10,9 @@ path), so test MODULES run safely in parallel processes.
 Usage (repo root):
     python3 tests/e2e/run_parallel.py [--jobs N]
 
-Env override: E2E_JOBS. Default: min(cpu_count, 16).
+Env override: E2E_JOBS. Default: min(cpu_count*5, 80) — the suite is
+wait-bound, so oversubscription pays (see commit notes: 55w=14.5s vs
+16w=23.3s on 16 cores, 3x green).
 Exit code: 0 iff every module passed. Serial fallback: `make test-serial`.
 """
 
@@ -50,7 +52,11 @@ def main():
     args = ap.parse_args()
 
     modules = discover_modules()
-    jobs = args.jobs or min(os.cpu_count() or 4, 16)
+    # Wait-bound suite (~1-2 cores of CPU total): oversubscribe 5x cores,
+    # capped at 80 (measured: 16w=23.3s, 32w=20.1s, 55w=14.5s on a 16-core
+    # box, 3x green at the cap). Override down with E2E_JOBS if a machine
+    # shows contention flakes.
+    jobs = args.jobs or min((os.cpu_count() or 4) * 5, 80)
     jobs = max(1, min(jobs, len(modules)))
 
     # Round-robin split: each worker gets a spread of module names so one
