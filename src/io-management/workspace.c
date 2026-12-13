@@ -221,6 +221,21 @@ bool loadWorkspace(char* dir_path, Workspace* ws) {
   return true;
 }
 
+// Serialize one navigation history array ("nav_back" / "nav_forward") into
+// json_ws under key — mirror of loadNavItems (parse side).
+static void addNavItems(cJSON* json_ws, const char* key, const NavigationLocation* items, int size) {
+  cJSON* array = cJSON_AddArrayToObject(json_ws, key);
+  for (int i = 0; i < size; i++) {
+    cJSON* loc_json = cJSON_CreateObject();
+    cJSON_AddStringToObject(loc_json, "file_path", items[i].file_path);
+    cJSON_AddNumberToObject(loc_json, "row", items[i].row);
+    cJSON_AddNumberToObject(loc_json, "column", items[i].column);
+    cJSON_AddNumberToObject(loc_json, "screen_x", items[i].screen_x);
+    cJSON_AddNumberToObject(loc_json, "screen_y", items[i].screen_y);
+    cJSON_AddItemToArray(array, loc_json);
+  }
+}
+
 cJSON* WorkspaceToJSON(Workspace* ws) {
   cJSON* json_ws = cJSON_CreateObject();
   cJSON_AddNumberToObject(json_ws, "file_count", ws->file_count);
@@ -233,27 +248,8 @@ cJSON* WorkspaceToJSON(Workspace* ws) {
   cJSON_AddBoolToObject(json_ws, "showing_file_explorer_window", ws->showing_file_explorer_window);
   cJSON_AddNumberToObject(json_ws, "file_explorer_size", ws->file_explorer_size);
 
-  cJSON* nav_back_array = cJSON_AddArrayToObject(json_ws, "nav_back");
-  for (int i = 0; i < ws->nav_back_size; i++) {
-    cJSON* loc_json = cJSON_CreateObject();
-    cJSON_AddStringToObject(loc_json, "file_path", ws->nav_back_items[i].file_path);
-    cJSON_AddNumberToObject(loc_json, "row", ws->nav_back_items[i].row);
-    cJSON_AddNumberToObject(loc_json, "column", ws->nav_back_items[i].column);
-    cJSON_AddNumberToObject(loc_json, "screen_x", ws->nav_back_items[i].screen_x);
-    cJSON_AddNumberToObject(loc_json, "screen_y", ws->nav_back_items[i].screen_y);
-    cJSON_AddItemToArray(nav_back_array, loc_json);
-  }
-
-  cJSON* nav_forward_array = cJSON_AddArrayToObject(json_ws, "nav_forward");
-  for (int i = 0; i < ws->nav_forward_size; i++) {
-    cJSON* loc_json = cJSON_CreateObject();
-    cJSON_AddStringToObject(loc_json, "file_path", ws->nav_forward_items[i].file_path);
-    cJSON_AddNumberToObject(loc_json, "row", ws->nav_forward_items[i].row);
-    cJSON_AddNumberToObject(loc_json, "column", ws->nav_forward_items[i].column);
-    cJSON_AddNumberToObject(loc_json, "screen_x", ws->nav_forward_items[i].screen_x);
-    cJSON_AddNumberToObject(loc_json, "screen_y", ws->nav_forward_items[i].screen_y);
-    cJSON_AddItemToArray(nav_forward_array, loc_json);
-  }
+  addNavItems(json_ws, "nav_back", ws->nav_back_items, ws->nav_back_size);
+  addNavItems(json_ws, "nav_forward", ws->nav_forward_items, ws->nav_forward_size);
 
   return json_ws;
 }
