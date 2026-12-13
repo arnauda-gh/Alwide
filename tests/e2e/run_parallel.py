@@ -8,12 +8,16 @@ work_dir, own HOME/XDG_CONFIG_HOME/XDG_STATE_HOME, own PTY, own --dump-state
 path), so test MODULES run safely in parallel processes.
 
 Usage (repo root):
-    python3 tests/e2e/run_parallel.py [--jobs N]
+    python3 tests/e2e/run_parallel.py [--jobs N] [--retries R]
 
-Env override: E2E_JOBS. Default: min(cpu_count*5, 80) — the suite is
-wait-bound, so oversubscription pays (see commit notes: 55w=14.5s vs
-16w=23.3s on 16 cores, 3x green).
-Exit code: 0 iff every module passed. Serial fallback: `make test-serial`.
+Env override: E2E_JOBS / E2E_RETRIES. Default jobs: min(cpu_count*5, 80) —
+the suite is wait-bound, so oversubscription pays (see commit notes:
+55w=14.5s vs 16w=23.3s on 16 cores, 3x green). Default retries: 1 —
+failed workers are re-run once (as their own parallel wave) to absorb
+contention flakes (fixed-deadline PTY/LSP round-trips under 4x
+oversubscription; every observed flake passes standalone). Exit code: 0
+iff every module eventually passed (retry passes print PASS-ON-RETRY).
+Serial fallback: `make test-serial`.
 """
 
 import argparse
@@ -46,9 +50,31 @@ def summarize(worker_output):
     return ran, ok, tail
 
 
+def spawn_bucket(bucket, env):
+    return subprocess.Popen(
+        [sys.executable, "-m", "unittest", "-v"] + bucket,
+        cwd=REPO_ROOT, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+
+
+def collect_bucket(proc, bucket):
+    """Wait for one worker; return (ran, ok, tail, why)."""
+    try:
+        out, _ = proc.communicate(timeout=WORKER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, _ = proc.communicate()
+        ran, _, tail = summarize(out)
+        return ran, False, tail, "WORKER TIMEOUT"
+    ran, ok, tail = summarize(out)
+    return ran, ok, tail, f"exit={proc.returncode}"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("E2E_JOBS", "0")))
+    ap.add_argument("--retries", type=int, default=int(os.environ.get("E2E_RETRIES", "1")))
     args = ap.parse_args()
 
     modules = discover_modules()
@@ -77,27 +103,34 @@ def main():
     for bucket in buckets:
         if not bucket:
             continue
-        procs.append((bucket, subprocess.Popen(
-            [sys.executable, "-m", "unittest", "-v"] + bucket,
-            cwd=REPO_ROOT, env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        )))
+        procs.append((bucket, spawn_bucket(bucket, env)))
 
     total_ran, failures = 0, []
     for bucket, proc in procs:
-        try:
-            out, _ = proc.communicate(timeout=WORKER_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            out, _ = proc.communicate()
-            failures.append((bucket, "WORKER TIMEOUT", out[-2000:]))
-            continue
-        ran, ok, tail = summarize(out)
+        ran, ok, tail, why = collect_bucket(proc, bucket)
         total_ran += ran
         if not ok:
-            failures.append((bucket, f"exit={proc.returncode}", tail))
+            failures.append((bucket, why, tail))
         status = "PASS" if ok else "FAIL"
         print(f"  [{status}] {ran:3d} tests — {', '.join(bucket)}", flush=True)
+
+    # Retry pass: re-run still-failing buckets (as one parallel wave) to
+    # absorb contention flakes. total_ran is NOT re-counted — the module's
+    # tests were already tallied in the first pass.
+    attempt = 0
+    while failures and attempt < args.retries:
+        attempt += 1
+        print(f"\ne2e: {len(failures)} worker(s) failed — retrying "
+              f"(attempt {attempt}/{args.retries})", flush=True)
+        retry_procs = [(bucket, spawn_bucket(bucket, env)) for bucket, _, _ in failures]
+        failures = []
+        for bucket, proc in retry_procs:
+            ran, ok, tail, why = collect_bucket(proc, bucket)
+            if ok:
+                print(f"  [PASS-ON-RETRY] {ran:3d} tests — {', '.join(bucket)}", flush=True)
+            else:
+                failures.append((bucket, why, tail))
+                print(f"  [FAIL] {ran:3d} tests — {', '.join(bucket)}", flush=True)
 
     elapsed = time.monotonic() - t0
     print(f"e2e: Ran {total_ran} tests in {elapsed:.1f}s "
