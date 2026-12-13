@@ -24,11 +24,11 @@ CliOptions cli_parseArgs(int argc, char** argv);
 void cli_printUsage(FILE* out);
 
 /**
- * CO-02: handles --help (usage on stdout, exit 0) and usage errors (error
- * message + usage on stderr, exit 2) BEFORE any terminal/config setup.
- * Returns the exit code main must return, or -1 to continue normal startup.
- * Keeps main free of CLI-specific logic.
+ * CO-02: handles --help (usage on stdout, exit(0)) and usage errors (error
+ * message + usage on stderr, exit(2)) BEFORE any terminal/config setup —
+ * exits the process directly, so main stays free of CLI-specific logic.
+ * Returns only when normal startup must continue.
  */
-int cli_handleUsage(CliOptions* cli);
+void cli_handleUsage(CliOptions* cli);
 
 #endif // ALWIDE_EDITOR_CLI_H

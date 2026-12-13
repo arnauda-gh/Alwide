@@ -33,10 +33,7 @@ Workspace workspace_settings;
 int main(int argc, char** argv) {
   CliOptions cli = cli_parseArgs(argc, argv);
   // CO-02: usage errors and --help are handled before any terminal/config setup.
-  int usage_exit = cli_handleUsage(&cli);
-  if (usage_exit >= 0) {
-    return usage_exit;
-  }
+  cli_handleUsage(&cli);
   /// --- Setup Program ---
   setupProgramEnvironnemnt();
 

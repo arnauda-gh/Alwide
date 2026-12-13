@@ -54,17 +54,16 @@ void cli_printUsage(FILE* out) {
         out);
 }
 
-int cli_handleUsage(CliOptions* cli) {
+void cli_handleUsage(CliOptions* cli) {
   if (cli->show_help) {
     cli_printUsage(stdout);
-    return 0;
+    exit(0);
   }
   if (cli->cli_error) {
     fprintf(stderr, "al: %s\n", cli->error_msg);
     cli_printUsage(stderr);
-    return 2;
+    exit(2);
   }
-  return -1;
 }
 
 CliOptions cli_parseArgs(int argc, char** argv) {
