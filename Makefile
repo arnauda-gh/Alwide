@@ -312,7 +312,13 @@ test-c: test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 te
 al: $(BUILD_DIR)/src/main.o $(OBJECTS) $(RUST_MODULES)
 	$(CC) $(CFLAGS) $^ -o $@ $(SHARED_LIBS)
 
+# e2e parallelism: 0 = runner default (min(cpu_count, 16)); override e.g. E2E_JOBS=4
+E2E_JOBS ?= 0
+
 test: al
+	python3 tests/e2e/run_parallel.py --jobs $(E2E_JOBS)
+
+test-serial: al
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
 
 lsp_test: src/lsp_test.c $(OBJECTS) $(RUST_MODULES)
@@ -347,4 +353,4 @@ install-config:
 	mkdir -p $(HOME)/.config/alwide
 	cp -rv assets/* $(HOME)/.config/alwide
 
-.PHONY: all release clean clean_all install install-bin install-data install-config test test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18
+.PHONY: all release clean clean_all install install-bin install-data install-config test test-serial test-c test_ts14 test_ts15 test_ts18 test_ts19 test_dm03 test_dm04 test_dm06 test_dm07 test_dm08 test_dm09 test_dm10 test_dm11 test_dm12 test_dm14 test_dm15 test_dm17 test_tm09 test_tm01 test_tm11 test_tm12 test_tm06 test_tm07 test_tm17 test_tm14 test_tm18
