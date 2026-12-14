@@ -38,14 +38,14 @@ void pushNavigationPoint(struct EditorContext* ctx) {
     return;
   }
 
- // If we were in a typing session, finalize it
+  // If we were in a typing session, finalize it
   if (ctx->nav_history.in_typing_session) {
     ctx->nav_history.in_typing_session = false;
   }
 
   NavigationStack* back = &ctx->nav_history.back_stack;
 
- // Avoid pushing duplicate consecutive locations in back stack
+  // Avoid pushing duplicate consecutive locations in back stack
   if (back->size > 0) {
     NavigationLocation top = back->items[back->size - 1];
     if (strcmp(top.file_path, loc.file_path) == 0 && top.row == loc.row && top.column == loc.column) {
@@ -57,19 +57,19 @@ void pushNavigationPoint(struct EditorContext* ctx) {
     back->items[back->size++] = loc;
   }
   else {
- // Shift left to discard oldest
+    // Shift left to discard oldest
     for (int i = 1; i < MAX_NAV_HISTORY; i++) {
       back->items[i - 1] = back->items[i];
     }
     back->items[MAX_NAV_HISTORY - 1] = loc;
   }
 
- // Clear forward stack on new navigation/jump
+  // Clear forward stack on new navigation/jump
   ctx->nav_history.forward_stack.size = 0;
 }
 
 static void perform_navigation_jump(struct EditorContext* ctx, NavigationLocation target) {
- // Check if file is already open
+  // Check if file is already open
   int found_idx = -1;
   for (int i = 0; i < ctx->file_count; i++) {
     if (ctx->files[i].io_file.status != NONE && strcmp(ctx->files[i].io_file.path_abs, target.file_path) == 0) {
@@ -82,7 +82,7 @@ static void perform_navigation_jump(struct EditorContext* ctx, NavigationLocatio
     ctx->current_file_index = found_idx;
   }
   else {
- // Reopen the file
+    // Reopen the file
     openNewFile(target.file_path, &ctx->files, &ctx->file_count, &ctx->current_file_index,
                 &ctx->gui_context.ofw_context.refresh_ofw, &ctx->refresh_local_vars);
   }
@@ -92,7 +92,7 @@ static void perform_navigation_jump(struct EditorContext* ctx, NavigationLocatio
     return;
   }
 
- // Restore cursor and view position
+  // Restore cursor and view position
   fc->cursor = tryToReachAbsPosition(fc->cursor, target.row, target.column);
   fc->desired_column = target.column;
   fc->screen_x = target.screen_x;
@@ -105,7 +105,7 @@ static void perform_navigation_jump(struct EditorContext* ctx, NavigationLocatio
 }
 
 void navigateBack(struct EditorContext* ctx) {
- // If we are in a typing session, finalize it before navigating back
+  // If we are in a typing session, finalize it before navigating back
   if (ctx->nav_history.in_typing_session) {
     ctx->nav_history.in_typing_session = false;
   }
@@ -120,10 +120,10 @@ void navigateBack(struct EditorContext* ctx) {
     return;
   }
 
- // Pop target location from back stack
+  // Pop target location from back stack
   NavigationLocation target_loc = back->items[--back->size];
 
- // Push current location to forward stack
+  // Push current location to forward stack
   NavigationStack* forward = &ctx->nav_history.forward_stack;
   if (forward->size < MAX_NAV_HISTORY) {
     forward->items[forward->size++] = current_loc;
@@ -139,7 +139,7 @@ void navigateBack(struct EditorContext* ctx) {
 }
 
 void navigateForward(struct EditorContext* ctx) {
- // If we are in a typing session, finalize it before navigating forward
+  // If we are in a typing session, finalize it before navigating forward
   if (ctx->nav_history.in_typing_session) {
     ctx->nav_history.in_typing_session = false;
   }
@@ -154,10 +154,10 @@ void navigateForward(struct EditorContext* ctx) {
     return;
   }
 
- // Pop target location from forward stack
+  // Pop target location from forward stack
   NavigationLocation target_loc = forward->items[--forward->size];
 
- // Push current location to back stack
+  // Push current location to back stack
   NavigationStack* back = &ctx->nav_history.back_stack;
   if (back->size < MAX_NAV_HISTORY) {
     back->items[back->size++] = current_loc;
@@ -184,13 +184,13 @@ static bool is_edit_key(int key) {
     return true;
   }
 
- // Ctrl+V (paste), Ctrl+X (cut), Ctrl+Z (undo), Ctrl+Y (redo), Ctrl+_ (comment)
+  // Ctrl+V (paste), Ctrl+X (cut), Ctrl+Z (undo), Ctrl+Y (redo), Ctrl+_ (comment)
   if (mods == K_MOD_CTRL) {
     if (code == 'v' || code == 'x' || code == 'z' || code == 'y' || code == '_') {
       return true;
     }
   }
- // Ctrl+Shift+: (comment)
+  // Ctrl+Shift+: (comment)
   if (mods == (K_MOD_CTRL | K_MOD_SHIFT) && code == ':') {
     return true;
   }
@@ -225,7 +225,7 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
     return;
   }
 
- // 1. Check if we switched files
+  // 1. Check if we switched files
   if (strcmp(prev_loc->file_path, curr_loc.file_path) != 0) {
     if (ctx->nav_history.in_typing_session) {
       ctx->nav_history.in_typing_session = false;
@@ -249,19 +249,19 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
     return;
   }
 
- // 2. Same file. Check if an edit key was pressed.
+  // 2. Same file. Check if an edit key was pressed.
   bool is_edit = is_edit_key(key);
 
   if (is_edit) {
     time_val now = timeInMilliseconds();
 
     if (!ctx->nav_history.in_typing_session) {
- // Start typing session
+      // Start typing session
       ctx->nav_history.in_typing_session = true;
       ctx->nav_history.last_typing_time = now;
       ctx->nav_history.typing_start_location = *prev_loc;
 
- // Push typing start point to back stack
+      // Push typing start point to back stack
       NavigationLocation loc = ctx->nav_history.typing_start_location;
       NavigationStack* back = &ctx->nav_history.back_stack;
       if (back->size == 0 || strcmp(back->items[back->size - 1].file_path, loc.file_path) != 0 ||
@@ -280,9 +280,9 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
       }
     }
     else {
- // Continue typing session. Check time gap
+      // Continue typing session. Check time gap
       if (diff2Time(now, ctx->nav_history.last_typing_time) > 3000) {
- // Finalize old session and push end location if significant
+        // Finalize old session and push end location if significant
         if (is_significant_distance(ctx->nav_history.typing_start_location, *prev_loc)) {
           NavigationStack* back = &ctx->nav_history.back_stack;
           if (back->size < MAX_NAV_HISTORY) {
@@ -296,7 +296,7 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
           }
         }
 
- // Start new session
+        // Start new session
         ctx->nav_history.typing_start_location = *prev_loc;
 
         NavigationLocation loc = ctx->nav_history.typing_start_location;
@@ -315,7 +315,7 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
     }
   }
   else {
- // Non-edit action. If we were typing, check if the cursor moved to finalize
+    // Non-edit action. If we were typing, check if the cursor moved to finalize
     if (ctx->nav_history.in_typing_session) {
       if (prev_loc->row != curr_loc.row || prev_loc->column != curr_loc.column) {
         ctx->nav_history.in_typing_session = false;
@@ -354,7 +354,7 @@ void saveNavigationHistoryToSettings(struct Workspace* settings, NavigationHisto
   if (nh->back_stack.size > 0) {
     settings->nav_back_items = malloc(nh->back_stack.size * sizeof(NavigationLocation));
     if (settings->nav_back_items == NULL) {
- // Unchecked malloc -> NULL-deref in the copy loop below; drop nav.
+      // Unchecked malloc -> NULL-deref in the copy loop below; drop nav.
       settings->nav_back_size = 0;
     }
     else {
@@ -371,7 +371,7 @@ void saveNavigationHistoryToSettings(struct Workspace* settings, NavigationHisto
   if (nh->forward_stack.size > 0) {
     settings->nav_forward_items = malloc(nh->forward_stack.size * sizeof(NavigationLocation));
     if (settings->nav_forward_items == NULL) {
- // Unchecked malloc -> NULL-deref in the copy loop below; drop nav.
+      // Unchecked malloc -> NULL-deref in the copy loop below; drop nav.
       settings->nav_forward_size = 0;
     }
     else {

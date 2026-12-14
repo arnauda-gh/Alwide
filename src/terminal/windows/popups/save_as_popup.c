@@ -34,20 +34,20 @@ static void paint_save_as_popup(gui_TPW* popup, void* payload) {
   werase(w);
   box(w, 0, 0);
 
- // Centered Title
+  // Centered Title
   wattron(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
   mvwprintw(w, 0, (width - 11) / 2, " [ Save As ] ");
   wattroff(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
 
- // Explanation: the notification kept as the popup's rationale.
+  // Explanation: the notification kept as the popup's rationale.
   mvwprintw(w, 1, 2, "No file specified: untitled buffer has no path yet.");
   mvwprintw(w, 2, 2, "Your work is kept in the buffer until you name it.");
 
- // Filename entry
+  // Filename entry
   mvwprintw(w, 3, 2, "File name: ");
   renderTextBuffer(w, &state->input_buffer, 13, 3, width - 15, 1);
 
- // Footer Options
+  // Footer Options
   wattron(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
   mvwprintw(w, 5, 2, "[Enter/Ctrl+S] Save");
   wattroff(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
@@ -67,7 +67,7 @@ static bool input_save_as_popup(gui_TPW* popup, int key, MEVENT* m_event, void* 
   SaveAsPopupState* state = (SaveAsPopupState*)payload;
   EditorContext* ctx = state->ctx;
 
- // Enter / Ctrl+S: confirm — commit through the high-level save-as action.
+  // Enter / Ctrl+S: confirm — commit through the high-level save-as action.
   if (key == H_KEY_ENTER || key == K_SPECIAL(0, '\r') || key == K_SPECIAL(K_MOD_CTRL, 's')) {
     char* name = get_input_text(&state->input_buffer);
     if (name == NULL || name[0] == '\0') {
@@ -79,13 +79,13 @@ static bool input_save_as_popup(gui_TPW* popup, int key, MEVENT* m_event, void* 
     bool saved = act_SaveAsCommit(ctx, state->file_index, name);
     free(name);
     if (!saved) {
- // The commit notified the failure; keep the popup open for a retry
- // (or cancel) — the buffer is back in a safe untitled/EXIST state.
+      // The commit notified the failure; keep the popup open for a retry
+      // (or cancel) — the buffer is back in a safe untitled/EXIST state.
       return true;
     }
 
- // Read the continuation out of the state before closing: gui_closeTPW
- // Frees it (destroy callback).
+    // Read the continuation out of the state before closing: gui_closeTPW
+    // Frees it (destroy callback).
     SaveAsDoneFn done = state->on_done;
     int file_index = state->file_index;
     gui_closeTPW(&ctx->gui_context, popup);
@@ -95,9 +95,9 @@ static bool input_save_as_popup(gui_TPW* popup, int key, MEVENT* m_event, void* 
     return true;
   }
 
- // Esc / Ctrl+Q / Ctrl+[: cancel — buffer untouched, editor alive. Handled
- // Here (popup->closable is false) so the generic dispatcher cannot close
- // The popup behind the continuation callback's back.
+  // Esc / Ctrl+Q / Ctrl+[: cancel — buffer untouched, editor alive. Handled
+  // Here (popup->closable is false) so the generic dispatcher cannot close
+  // The popup behind the continuation callback's back.
   if (key == H_KEY_ESCAPE || key == K_SPECIAL(K_MOD_CTRL, 'q') || key == K_SPECIAL(K_MOD_CTRL, '[')) {
     SaveAsDoneFn done = state->on_done;
     int file_index = state->file_index;
@@ -108,13 +108,13 @@ static bool input_save_as_popup(gui_TPW* popup, int key, MEVENT* m_event, void* 
     return true;
   }
 
- // Delegate text editing, navigation and undo to the shared TextBuffer widget.
+  // Delegate text editing, navigation and undo to the shared TextBuffer widget.
   if (tb_handleKey(&state->input_buffer, key, NULL)) {
     gui_updateGUI(&ctx->gui_context);
     return true;
   }
 
- // Consume any other key inputs so they do not fall back into the editor
+  // Consume any other key inputs so they do not fall back into the editor
   return true;
 }
 
@@ -144,13 +144,13 @@ void gui_openSaveAsPopup(EditorContext* ctx, int file_index, SaveAsDoneFn on_don
   state->on_done = on_done;
   initTextBuffer(&state->input_buffer, &default_feature);
 
- // Centered, same family/geometry as the quit/close popups: height=7, width=62
+  // Centered, same family/geometry as the quit/close popups: height=7, width=62
   gui_TPW* popup = gui_showTPWPositioned(&ctx->gui_context, 7, 62, GUI_TPW_POS_CENTER, paint_save_as_popup,
                                          input_save_as_popup, destroy_save_as_popup, state);
   if (popup) {
- // Closable=false: the generic dispatcher's Esc/click-outside close would
- // Bypass the cancel callback (quit/close continuations must know the popup
- // Was cancelled). Esc/Ctrl+Q are handled in input_save_as_popup instead.
+    // Closable=false: the generic dispatcher's Esc/click-outside close would
+    // Bypass the cancel callback (quit/close continuations must know the popup
+    // Was cancelled). Esc/Ctrl+Q are handled in input_save_as_popup instead.
     popup->closable = false;
     ctx->save_as_popup_active = true;
     gui_updateGUI(&ctx->gui_context);
@@ -161,6 +161,4 @@ void gui_openSaveAsPopup(EditorContext* ctx, int file_index, SaveAsDoneFn on_don
   }
 }
 
-bool gui_isSaveAsPopupActive(EditorContext* ctx) {
-  return ctx != NULL && ctx->save_as_popup_active;
-}
+bool gui_isSaveAsPopupActive(EditorContext* ctx) { return ctx != NULL && ctx->save_as_popup_active; }

@@ -17,8 +17,9 @@ void printChar_U8(FILE* f, Char_U8 ch) {
 int sizeChar_U8(Char_U8 ch) { return utf8_size(ch); }
 
 Char_U8 readChar_U8FromFdWithFirst(int fd, char c) {
- /* Caller already consumed the first byte `c`. Gather continuations and route through the validating
-     reader so malformed sequences become a single '?'; bytes are consumed (no pushback), caches/columns stay consistent. */
+  /* Caller already consumed the first byte `c`. Gather continuations and route through the validating
+      reader so malformed sequences become a single '?'; bytes are consumed (no pushback), caches/columns stay
+     consistent. */
   Char_U8 ch = {{c, 0, 0, 0}};
   int size = utf8_size(ch);
   size_t available = 1;
@@ -39,7 +40,7 @@ Char_U8 readChar_U8FromCharArray(char* array) {
   if (array == NULL || array[0] == '\0') {
     return (Char_U8){{0, 0, 0, 0}};
   }
- /* Bound the read to the NUL terminator so truncated UTF-8 never over-reads. */
+  /* Bound the read to the NUL terminator so truncated UTF-8 never over-reads. */
   return readChar_U8FromUntrustedArray(array, strnlen(array, 4), NULL);
 }
 
@@ -51,7 +52,7 @@ Char_U8 readChar_U8FromCharArrayWithFirst(char* array, char c) {
     return readChar_U8FromUntrustedArray(array, strnlen(array, 4), NULL);
   }
 
- /* Caller supplied `c` separately; bound continuation bytes from `array + 1` at NUL. */
+  /* Caller supplied `c` separately; bound continuation bytes from `array + 1` at NUL. */
   char tmp[4] = {c, 0, 0, 0};
   size_t extra = (array != NULL) ? strnlen(array + 1, 3) : 0;
   if (extra > 0) {
@@ -63,7 +64,7 @@ Char_U8 readChar_U8FromCharArrayWithFirst(char* array, char c) {
 Char_U8 readChar_U8FromUntrustedArray(const char* buf, size_t remaining, size_t* out_consumed) {
   if (buf == NULL || remaining == 0) {
     if (out_consumed != NULL) {
- *out_consumed = 0;
+      *out_consumed = 0;
     }
     return (Char_U8){{0, 0, 0, 0}};
   }
@@ -74,30 +75,30 @@ Char_U8 readChar_U8FromUntrustedArray(const char* buf, size_t remaining, size_t*
 
   if (size <= 1) {
     if ((unsigned char)buf[0] >= 0x80) {
- /* Reject stray continuation bytes or invalid UTF-8 leading bytes. */
+      /* Reject stray continuation bytes or invalid UTF-8 leading bytes. */
       ch.t[0] = '?';
     }
     if (out_consumed != NULL) {
- *out_consumed = 1;
+      *out_consumed = 1;
     }
     return ch;
   }
 
   if ((size_t)size > remaining) {
- /* Truncated multi-byte sequence at buffer end: consume 1 byte safely. */
+    /* Truncated multi-byte sequence at buffer end: consume 1 byte safely. */
     ch.t[0] = '?';
     if (out_consumed != NULL) {
- *out_consumed = 1;
+      *out_consumed = 1;
     }
     return ch;
   }
 
   for (int i = 1; i < size; i++) {
     if (((unsigned char)buf[i] & 0xC0) != 0x80) {
- /* Malformed sequence: fall back to 1-byte '?' so callers never skip past NUL/ASCII. */
+      /* Malformed sequence: fall back to 1-byte '?' so callers never skip past NUL/ASCII. */
       ch = (Char_U8){{'?', 0, 0, 0}};
       if (out_consumed != NULL) {
- *out_consumed = 1;
+        *out_consumed = 1;
       }
       return ch;
     }
@@ -105,13 +106,13 @@ Char_U8 readChar_U8FromUntrustedArray(const char* buf, size_t remaining, size_t*
   }
 
   if (out_consumed != NULL) {
- *out_consumed = (size_t)size;
+    *out_consumed = (size_t)size;
   }
   return ch;
 }
 
 bool isDangerousDisplayChar(Unicode cp) {
- /* C0/C1 terminal control codes and Unicode BiDi controls (Trojan Source). */
+  /* C0/C1 terminal control codes and Unicode BiDi controls (Trojan Source). */
   if (cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F)) {
     return true;
   }
@@ -167,7 +168,7 @@ bool isAWordLetter(Char_U8 ch) {
     return true;
   }
 
- // High-level letter checks (can be improved by using Unicode properties)
+  // High-level letter checks (can be improved by using Unicode properties)
   static const char* word_letters[] = {"_", "ç", "é", "è", "à", "û", "ê", NULL};
   for (int i = 0; word_letters[i] != NULL; i++) {
     if (utf8_equals(ch, readChar_U8FromCharArray((char*)word_letters[i]))) {

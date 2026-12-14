@@ -4,9 +4,9 @@
 #include "../data-management/encoding/utf8.h"
 #include "../data-management/file_management.h"
 
-#include <errno.h>
 #include <assert.h>
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,7 +73,7 @@ unsigned long long hashFileName(char* fileName) {
   if (fileName == NULL) {
     return 0;
   }
- /* 64-bit FNV-1a avoids signed overflow UB and trivial path collisions. */
+  /* 64-bit FNV-1a avoids signed overflow UB and trivial path collisions. */
   uint64_t hash = 14695981039346656037ULL;
   for (const unsigned char* p = (const unsigned char*)fileName; *p != '\0'; p++) {
     hash ^= *p;
@@ -81,7 +81,6 @@ unsigned long long hashFileName(char* fileName) {
   }
   return (unsigned long long)hash;
 }
-
 
 
 static bool isExecutableRegularFile(const char* path) {
@@ -142,7 +141,7 @@ void encodeURI(const char* src, char* dest, size_t dest_size) {
   size_t written = 0;
   while (*p && (written + 1 < dest_size)) {
     if (isalnum(*p) || *p == '-' || *p == '_' || *p == '.' || *p == '~' || *p == '/') {
- *dest++ = *p++;
+      *dest++ = *p++;
       written++;
     }
     else {
@@ -155,7 +154,7 @@ void encodeURI(const char* src, char* dest, size_t dest_size) {
       p++;
     }
   }
- *dest = '\0';
+  *dest = '\0';
 }
 
 void resolvePath(char* dest, size_t dest_size, const char* src) {
@@ -169,7 +168,7 @@ void resolvePath(char* dest, size_t dest_size, const char* src) {
       snprintf(dest, dest_size, "%s%s", home, src + 1);
       return;
     }
- // Support legacy %s placeholder
+    // Support legacy %s placeholder
     if (strstr(src, "%s") == src) {
       snprintf(dest, dest_size, "%s%s", home, src + 2);
       return;
@@ -181,8 +180,8 @@ void resolvePath(char* dest, size_t dest_size, const char* src) {
 
 void getLocalURI(char* realive_abs_path, char* uri) {
   char abs_path[PATH_MAX];
- // NULL input (no workspace settings, $PWD unset) -- realpath fails and the fallback
- // Would strncpy NULL; return an empty URI (defense in depth: the only NULL-passing caller is gated).
+  // NULL input (no workspace settings, $PWD unset) -- realpath fails and the fallback
+  // Would strncpy NULL; return an empty URI (defense in depth: the only NULL-passing caller is gated).
   if (realive_abs_path == NULL) {
     uri[0] = '\0';
     return;
@@ -196,8 +195,8 @@ void getLocalURI(char* realive_abs_path, char* uri) {
 }
 
 bool isDir(char* path) {
- /* Check the stat result -- on failure st_mode is uninitialized stack garbage (UB),
- * And a NULL path (PWD unset) must not reach stat(). */
+  /* Check the stat result -- on failure st_mode is uninitialized stack garbage (UB),
+   * And a NULL path (PWD unset) must not reach stat(). */
   if (path == NULL) {
     return false;
   }
@@ -234,7 +233,7 @@ char* loadFullFile(const char* path, long* length) {
     fclose(f);
     return NULL;
   }
- *length = (long)st.st_size;
+  *length = (long)st.st_size;
 
   char* string = malloc((size_t)*length + 1);
   if (!string) {
@@ -245,7 +244,7 @@ char* loadFullFile(const char* path, long* length) {
   fclose(f);
 
   string[read_bytes] = 0;
- *length = (long)read_bytes;
+  *length = (long)read_bytes;
 
   return string;
 }
@@ -276,14 +275,14 @@ int mkdir_p(const char* path, mode_t mode) {
 
   for (char* p = tmp + 1; *p; p++) {
     if (*p == '/') {
- *p = '\0';
+      *p = '\0';
       if (mkdir(tmp, mode) != 0) {
         if (errno != EEXIST || !checkIsDir(tmp)) {
           perror("mkdir");
           return -1;
         }
       }
- *p = '/';
+      *p = '/';
     }
   }
   if (mkdir(tmp, mode) != 0) {
@@ -441,7 +440,7 @@ void decodeURI(const char* src, char* dest, size_t dest_size) {
 
   if (strncmp(p, "file://", 7) == 0) {
     p += 7;
- // Handle 'file:///path' (empty authority) vs 'file://localhost/path' (with authority)
+    // Handle 'file:///path' (empty authority) vs 'file://localhost/path' (with authority)
     if (*p != '/') {
       const char* first_slash = strchr(p, '/');
       if (first_slash) {
@@ -459,16 +458,16 @@ void decodeURI(const char* src, char* dest, size_t dest_size) {
         if (decoded == '\0') {
           break;
         }
- *dest++ = decoded;
+        *dest++ = decoded;
         p += 3;
         written++;
         continue;
       }
     }
- *dest++ = *p++;
+    *dest++ = *p++;
     written++;
   }
- *dest = '\0';
+  *dest = '\0';
 }
 
 /* Decode only local file:// URIs (empty or localhost authority) and reject NUL (%00) injection. */
@@ -484,7 +483,7 @@ bool decodeFileURI(const char* src, char* dest, size_t dest_size) {
 
   const char* p = src + 7;
   if (*p == '/') {
- /* File:///abs/path */
+    /* File:///abs/path */
   }
   else if (strncmp(p, "localhost/", 10) == 0) {
     p += 9;
@@ -543,7 +542,7 @@ LSP_Position LSP_pos_from_cursor(LSP_Server* server_ptr, Cursor cursor) {
     column_offset = total_line_bytes - remaining_bytes;
   }
   else {
- // Default to UTF-16
+    // Default to UTF-16
     int utf16_offset = 0;
     LineNode* head = getLineForFileIdentifier(cursor.file_id);
     LineNode* current = head;
@@ -593,7 +592,7 @@ Cursor LSP_tryToReachCursorForLSPPosition(LSP_Server* server_ptr, Cursor cursor,
   if (encoding == LSP_POSITION_ENCODING_UTF8) {
     return byteCursorToCursor(cursor, position.row, position.column);
   }
- // Default to UTF-16
+  // Default to UTF-16
   Cursor target_row = tryToReachAbsPosition(cursor, LSP_0_row_to_1_row(position.row), 0);
   LineNode* current = target_row.line_id.line;
   while (current->prev != NULL) {

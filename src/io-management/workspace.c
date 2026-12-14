@@ -18,8 +18,8 @@
 void getWorkspaceForCurrentDir(Workspace* ws, FileContainer* files, int file_count, int current_file,
                                bool showing_opened_file_window, bool showing_file_explorer_window,
                                int file_explorer_size) {
- // Untitled buffers (status NONE) must NEVER be persisted — their sentinel path
- // "untitled" would resurrect as a phantom buffer, and a later Ctrl+S would create a real file.
+  // Untitled buffers (status NONE) must NEVER be persisted — their sentinel path
+  // "untitled" would resurrect as a phantom buffer, and a later Ctrl+S would create a real file.
   ws->files = malloc(file_count * sizeof(char*));
   int kept_count = 0;
   int kept_current = 0;
@@ -37,8 +37,8 @@ void getWorkspaceForCurrentDir(Workspace* ws, FileContainer* files, int file_cou
     kept_count++;
   }
   ws->file_count = kept_count;
- // If the active buffer was skipped (untitled) fall back to the first kept
- // Buffer; JSONToWorkspace clamps out-of-range indices on restore.
+  // If the active buffer was skipped (untitled) fall back to the first kept
+  // Buffer; JSONToWorkspace clamps out-of-range indices on restore.
   ws->current_opened_file = (kept_count > 0) ? kept_current : 0;
   ws->file_explorer_size = file_explorer_size;
   ws->showing_file_explorer_window = showing_file_explorer_window;
@@ -66,7 +66,7 @@ void destroyWorkspace(Workspace* ws) {
 
 void touchDirWorkspaceFolder() {
   char dir_path[PATH_MAX];
- // GetAlwideStateDir resolves the state dir and creates the subdir privately (0700).
+  // GetAlwideStateDir resolves the state dir and creates the subdir privately (0700).
   (void)getAlwideStateDir(dir_path, sizeof(dir_path), DIR_WORKSPACE_NAME);
 }
 
@@ -90,9 +90,9 @@ void saveWorkspace(char* dir_path, Workspace* ws) {
     return;
   }
 
- /* Serialize BEFORE touching the target — fopen("w") truncates immediately, so a print
-     failure or kill would leave it empty. Write a mkstemp temp in the same dir, fsync, rename, fsync dir;
-     every failure leaves the previous ws file intact. */
+  /* Serialize BEFORE touching the target — fopen("w") truncates immediately, so a print
+      failure or kill would leave it empty. Write a mkstemp temp in the same dir, fsync, rename, fsync dir;
+      every failure leaves the previous ws file intact. */
   cJSON* json_ws = WorkspaceToJSON(ws);
   char* json_text = (json_ws != NULL) ? cJSON_Print(json_ws) : NULL;
   if (json_ws != NULL) {
@@ -168,7 +168,7 @@ bool loadWorkspace(char* dir_path, Workspace* ws) {
   }
 
   if (f == NULL) {
- // Init default values.
+    // Init default values.
     ws->file_count = 0;
     ws->files = NULL;
     ws->showing_file_explorer_window = false;
@@ -248,14 +248,14 @@ cJSON* WorkspaceToJSON(Workspace* ws) {
 // Loads one navigation history array ("nav_back"/"nav_forward") from JSON; fields default when missing
 // Or mistyped, untitled-sentinel entries are skipped. Any failure leaves *items NULL, *size 0.
 static void loadNavItems(cJSON* json, const char* key, NavigationLocation** items, int* size) {
- *items = NULL;
- *size = 0;
+  *items = NULL;
+  *size = 0;
   cJSON* array = cJSON_GetObjectItem(json, key);
   if (!cJSON_IsArray(array)) {
     return;
   }
- /* Clamp parse capacity — restoreNavigationHistory copies into a fixed MAX_NAV_HISTORY stack
-     array, so an unclamped size from a corrupt ws file overflows it; oversized arrays keep their first MAX entries. */
+  /* Clamp parse capacity — restoreNavigationHistory copies into a fixed MAX_NAV_HISTORY stack
+      array, so an unclamped size from a corrupt ws file overflows it; oversized arrays keep their first MAX entries. */
   int capacity = cJSON_GetArraySize(array);
   if (capacity > MAX_NAV_HISTORY) {
     capacity = MAX_NAV_HISTORY;
@@ -265,7 +265,7 @@ static void loadNavItems(cJSON* json, const char* key, NavigationLocation** item
   }
   NavigationLocation* parsed = malloc((size_t)capacity * sizeof(NavigationLocation));
   if (parsed == NULL) {
- // Unchecked malloc -> NULL-deref in the copy loop below.
+    // Unchecked malloc -> NULL-deref in the copy loop below.
     return;
   }
   int kept = 0;
@@ -297,8 +297,8 @@ static void loadNavItems(cJSON* json, const char* key, NavigationLocation** item
     free(parsed);
     return;
   }
- *items = parsed;
- *size = kept;
+  *items = parsed;
+  *size = kept;
 }
 
 void JSONToWorkspace(Workspace* ws, cJSON* json) {
@@ -333,8 +333,8 @@ void JSONToWorkspace(Workspace* ws, cJSON* json) {
       if (value == NULL) {
         continue;
       }
- // Upgrade-path defense: older state files may hold the "untitled" sentinel — real
- // Buffers persist as absolute paths, so a bare "untitled" can only be a phantom: skip it.
+      // Upgrade-path defense: older state files may hold the "untitled" sentinel — real
+      // Buffers persist as absolute paths, so a bare "untitled" can only be a phantom: skip it.
       if (strcmp(value, "untitled") == 0) {
         continue;
       }
@@ -373,8 +373,8 @@ void setupWorkspace(Workspace* loaded_ws, int* file_count, char*** file_names, g
                     int* current_file_index) {
   loaded_ws->is_used = false;
   if (*file_count == 1 || *file_count == 0) {
- /* With no file args the workspace root is the REAL cwd (getcwd); $PWD is trusted only
- * When it validates as a directory. `cwd` is static: dir_path outlives this call — a stack buffer is UAF. */
+    /* With no file args the workspace root is the REAL cwd (getcwd); $PWD is trusted only
+     * When it validates as a directory. `cwd` is static: dir_path outlives this call — a stack buffer is UAF. */
     static char cwd[PATH_MAX];
     char* dir_name;
     if (*file_count == 0) {
@@ -396,7 +396,7 @@ void setupWorkspace(Workspace* loaded_ws, int* file_count, char*** file_names, g
 
       bool ws_exist = loadWorkspace(dir_name, loaded_ws);
 
- // Consume dir name
+      // Consume dir name
       if (*file_count == 1) {
         (*file_count)--;
         (*file_names)++;
@@ -404,17 +404,17 @@ void setupWorkspace(Workspace* loaded_ws, int* file_count, char*** file_names, g
       assert((*file_count) == 0);
 
       if (ws_exist) {
- // Setup opened files.
- *file_count = loaded_ws->file_count;
- *file_names = loaded_ws->files;
+        // Setup opened files.
+        *file_count = loaded_ws->file_count;
+        *file_names = loaded_ws->files;
 
 
- // --- UI State ---
+        // --- UI State ---
 
- // Current showed file.
- *current_file_index = loaded_ws->current_opened_file;
+        // Current showed file.
+        *current_file_index = loaded_ws->current_opened_file;
 
- // File Opened Window state.
+        // File Opened Window state.
         if (loaded_ws->showing_opened_file_window == true) {
           gui_context->ofw_context.ofw_height = OPENED_FILE_WINDOW_HEIGHT;
         }
@@ -422,7 +422,7 @@ void setupWorkspace(Workspace* loaded_ws, int* file_count, char*** file_names, g
           gui_context->ofw_context.ofw_height = 0;
         }
 
- // File Explorer Window state.
+        // File Explorer Window state.
         if (loaded_ws->showing_file_explorer_window == true) {
           gui_switchFEW(gui_context);
           gui_context->focused_panel = PANEL_EDITOR;

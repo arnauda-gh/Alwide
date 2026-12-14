@@ -11,10 +11,10 @@
 #include "editor_lsp.h"
 
 void runBackgroundProcess(EditorContext* ctx, int* key) {
- // Handle lsp servers
+  // Handle lsp servers
   handleLspServers(ctx, key);
 
- // Handle auto-destruction of temporary popups
+  // Handle auto-destruction of temporary popups
   gui_checkNotificationsExpiry(&ctx->gui_context);
 }
 
@@ -29,10 +29,10 @@ void runPostProcessing(EditorContext* ctx) {
     gui_updateEDW(&ctx->gui_context);
   }
 
- // Flag cursor change
+  // Flag cursor change
   if (!cursor_eq(fc->cursor, fc->old_cur)) {
     if (cursor_row(fc->cursor) != cursor_row(fc->old_cur)) {
- // Flag cursor changed row
+      // Flag cursor changed row
       if (ctx->gui_context.edw_context.pow_owner == SIGNATURE_HELP) {
         gui_closeEDWPopup(&ctx->gui_context);
       }
@@ -42,7 +42,7 @@ void runPostProcessing(EditorContext* ctx) {
     gui_updateEDW(&ctx->gui_context);
   }
 
- // Flag selection change
+  // Flag selection change
   if (!cursor_eq(fc->select_cursor, ctx->old_selected_cursor)) {
     ctx->old_selected_cursor = fc->select_cursor;
     gui_updateEDW(&ctx->gui_context);
@@ -51,19 +51,19 @@ void runPostProcessing(EditorContext* ctx) {
     }
   }
 
- // Flag screen_x change
+  // Flag screen_x change
   if (fc->old_screen_x != fc->screen_x) {
     gui_updateEDW(&ctx->gui_context);
     gui_adaptEDWPopup(&ctx->gui_context, fc->screen_x - fc->old_screen_x, 0);
     fc->old_screen_x = fc->screen_x;
   }
 
- // Flag screen_y change
+  // Flag screen_y change
   if (fc->old_screen_y != fc->screen_y) {
     gui_updateEDW(&ctx->gui_context);
     gui_adaptEDWPopup(&ctx->gui_context, 0, fc->screen_y - fc->old_screen_y);
 
- // Resize lnw_w to match with line_number_length
+    // Resize lnw_w to match with line_number_length
     int new_lnw_width = numberOfDigitOfNumber(fc->screen_y + getmaxy(ctx->gui_context.edw_context.ftw));
     if (new_lnw_width != getEDW_LengthLineNumber(&ctx->gui_context)) {
       gui_resizeEDW(&ctx->gui_context, new_lnw_width);
@@ -71,7 +71,7 @@ void runPostProcessing(EditorContext* ctx) {
     fc->old_screen_y = fc->screen_y;
   }
 
- // If it needed to reparse the current file for tree. Looking for state changes.
+  // If it needed to reparse the current file for tree. Looking for state changes.
   if (fc->highlight_data.is_active == true &&
       (ctx->old_history_frame != fc->history_frame || fc->highlight_data.tree == NULL)) {
     parseTree(&fc->root, &fc->history_frame, &fc->highlight_data, &ctx->old_history_frame);

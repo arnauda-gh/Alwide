@@ -28,11 +28,11 @@ typedef struct {
 } FilePosition;
 
 typedef struct {
- // Color descriptor
+  // Color descriptor
   NCURSES_PAIRS_T color;
   uint16_t color_priority;
 
- // Attributes descriptor
+  // Attributes descriptor
   attr_t attributes;
   uint16_t a_italic_priority;
   uint16_t a_bold_priority;
@@ -44,12 +44,12 @@ typedef struct {
   uint16_t a_protect_priority;
   uint16_t a_invis_priority;
 
- // Additional data
+  // Additional data
   LineMarker line_marker;
- // TODO for now only Diagnostic are handled may be implement a generic method.
+  // TODO for now only Diagnostic are handled may be implement a generic method.
   void* diagnostic;
 
- // Part
+  // Part
   FilePosition begin;
   FilePosition end;
 } TextPartHighlightDescriptor;
@@ -60,7 +60,7 @@ typedef struct {
   int size;
   TextPartHighlightDescriptor* descriptors;
   int capacity;
- // TODO do something with this history to better manage the capacity
+  // TODO do something with this history to better manage the capacity
   uint32_t maximum_size_history[DESCRIPTOR_SIZE_HISTORY_LENGTH];
   int last_resize;
 } WindowHighlightDescriptor;

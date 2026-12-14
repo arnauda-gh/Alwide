@@ -30,7 +30,7 @@ LSP_Range getReplaceRange(LSP_Server* lsp, Cursor* cursor, char insertText[METHO
 void executeLSPCompletion(LSP_Server* lsp, Cursor* cursor, LSP_CompletionItem* item, History** history_p,
                           PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
   if (!item->is_text_edit) {
- // We have to detect what to replace.
+    // We have to detect what to replace.
     item->text_edit.range = getReplaceRange(lsp, cursor, item->insertText);
     item->text_edit.new_text = strdup(item->insertText);
     item->is_text_edit = true;
@@ -40,7 +40,7 @@ void executeLSPCompletion(LSP_Server* lsp, Cursor* cursor, LSP_CompletionItem* i
             item->text_edit.range.pos2.column, item->text_edit.new_text);
   }
 
- // Combine main text_edit and additionalTextEdits into a single array for applyTextEditsArray
+  // Combine main text_edit and additionalTextEdits into a single array for applyTextEditsArray
   int total_edits_count = 1 + item->additionalTextEditsSize;
   LSP_TextEdit* all_edits = malloc(sizeof(LSP_TextEdit) * total_edits_count);
 
@@ -49,7 +49,7 @@ void executeLSPCompletion(LSP_Server* lsp, Cursor* cursor, LSP_CompletionItem* i
     all_edits[i + 1] = item->additionalTextEdits[i];
   }
 
- // Use the robust generic application tool
+  // Use the robust generic application tool
   applyTextEditsArray(lsp, cursor, all_edits, total_edits_count, history_p, payload_state_change, tab);
 
   free(all_edits);
@@ -73,7 +73,7 @@ void askCompletion(gui_Context* gui_context, FileContainer* fc, bool reset, bool
       return;
     }
 
- // Check if the askCompletion have to be replaced by a askSignature.
+    // Check if the askCompletion have to be replaced by a askSignature.
     if (hasElementBeforeLine(fc->cursor.line_id)) {
       Char_U8 u8 = getCharAtCursor(skipLeftInvisibleChar(fc->cursor));
       if (areChar_U8Equals(u8, readChar_U8FromCharArray("(")) || areChar_U8Equals(u8, readChar_U8FromCharArray(","))) {
@@ -82,12 +82,12 @@ void askCompletion(gui_Context* gui_context, FileContainer* fc, bool reset, bool
       }
     }
 
- // Don't override signature help for non forced trigger.
+    // Don't override signature help for non forced trigger.
     if (!force && gui_context->edw_context.pow_owner == SIGNATURE_HELP) {
       return;
     }
 
- // If it's not a force don't auto trigger if it's not before a word.
+    // If it's not a force don't auto trigger if it's not before a word.
     if (!force && !isAfterAWord(&fc->cursor)) {
       LSP_destroyCompletionList(&fc->lsp_datas.computed->completions);
       gui_closeEDWPopup(gui_context);
@@ -99,7 +99,7 @@ void askCompletion(gui_Context* gui_context, FileContainer* fc, bool reset, bool
       LSP_destroyCodeActionList(&fc->lsp_datas.computed->code_actions);
     }
 
- // If a line have a diagnostic so we ask for code action.
+    // If a line have a diagnostic so we ask for code action.
     if (checkLineHasDiagnostics(fc->lsp_datas.computed, cursor_row(fc->cursor) - 1)) {
       askCodeAction(fc, &fc->cursor);
     }
@@ -122,7 +122,7 @@ static int compareCompletionItems(const void* a, const void* b) {
   LSP_CompletionItem* itemA = (LSP_CompletionItem*)a;
   LSP_CompletionItem* itemB = (LSP_CompletionItem*)b;
 
- // Prefix matching scores
+  // Prefix matching scores
   int scoreA = 0;
   int scoreB = 0;
 
@@ -130,7 +130,7 @@ static int compareCompletionItems(const void* a, const void* b) {
     char* textA = strlen(itemA->filterText) > 0 ? itemA->filterText : itemA->label;
     char* textB = strlen(itemB->filterText) > 0 ? itemB->filterText : itemB->label;
 
- // Exact match (case sensitive)
+    // Exact match (case sensitive)
     if (strcmp(textA, current_prefix) == 0) {
       scoreA = 1000;
     }
@@ -138,7 +138,7 @@ static int compareCompletionItems(const void* a, const void* b) {
       scoreB = 1000;
     }
 
- // Prefix match (case sensitive)
+    // Prefix match (case sensitive)
     if (scoreA == 0 && strncmp(textA, current_prefix, strlen(current_prefix)) == 0) {
       scoreA = 500;
     }
@@ -146,7 +146,7 @@ static int compareCompletionItems(const void* a, const void* b) {
       scoreB = 500;
     }
 
- // Prefix match (case insensitive)
+    // Prefix match (case insensitive)
     if (scoreA == 0 && strncasecmp(textA, current_prefix, strlen(current_prefix)) == 0) {
       scoreA = 250;
     }
@@ -169,7 +169,7 @@ void receiveCompletionData(cJSON* packet, FileContainer* file, ViewPort* view_po
   LSP_destroyCompletionList(&file->lsp_datas.computed->completions);
   LSP_getCompletionListFromJSON(LSP_getPacketResult(packet), &file->lsp_datas.computed->completions);
 
- // Compute current prefix for sorting
+  // Compute current prefix for sorting
   Cursor begin = *cursor;
   while (cursor_col(begin) != 0) {
     Cursor prev = moveLeft(begin);
@@ -186,7 +186,7 @@ void receiveCompletionData(cJSON* packet, FileContainer* file, ViewPort* view_po
   fprintf(stderr, "DEBUG Completion: Prefix identified: '%s'\n", current_prefix);
   free(prefix);
 
- // Sort completion items
+  // Sort completion items
   if (file->lsp_datas.computed->completions.completions.size > 1) {
     qsort(file->lsp_datas.computed->completions.completions.items,
           file->lsp_datas.computed->completions.completions.size, sizeof(LSP_CompletionItem), compareCompletionItems);
@@ -197,7 +197,7 @@ void receiveCompletionData(cJSON* packet, FileContainer* file, ViewPort* view_po
     fprintf(stderr, "DEBUG Completion Sort [%d]: %s (sortText: %s)\n", i, item->label, item->sortText);
   }
 
- // If there is no data we close the popup
+  // If there is no data we close the popup
   if (file->lsp_datas.computed->completions.completions.size == 0 && file->lsp_datas.computed->code_actions.size == 0) {
     if (view_port->gui->edw_context.pow_owner == COMPLETION) {
       gui_closeEDWPopup(view_port->gui);

@@ -31,9 +31,9 @@
 #include "../utils/clipboard_manager.h"
 #include "../utils/logger.h"
 #include "../utils/tools.h"
+#include "editor_actions.h"
 #include "editor_lsp.h"
 #include "features/navigation_history.h"
-#include "editor_actions.h"
 
 /* Per-byte SEQUENCE_ASSEMBLY_TIMEOUT while assembling a sequence body —
  * The 20 ms idle timeout would split fragmented sequences (mojibake / lost CSI). */
@@ -44,21 +44,21 @@ EventLoopAction dispatchInput(EditorContext* ctx, int key) {
     return EVENT_QUIT;
   }
 
- // If input is empty, execute nothing and read again
+  // If input is empty, execute nothing and read again
   if (key == ERR) {
     return EVENT_READ_INPUT;
   }
 
- // Navigation history setup
+  // Navigation history setup
   NavigationLocation prev_loc;
   bool valid_prev = getActiveNavigationLocation(ctx, &prev_loc);
 
 
- // Dispatcher pipeline fallback.
+  // Dispatcher pipeline fallback.
   EventLoopAction ret_action = EVENT_READ_INPUT;
 
- /* Keys consumed by a popup must not feed nav history — popup typing
- * Used to push phantom back-stack entries at the file cursor's position. */
+  /* Keys consumed by a popup must not feed nav history — popup typing
+   * Used to push phantom back-stack entries at the file cursor's position. */
   bool popup_consumed = false;
 
   EventLoopAction tmp;
@@ -89,12 +89,12 @@ EventLoopAction dispatchInput(EditorContext* ctx, int key) {
 
 
 bool handlePopupInput(EditorContext* ctx, int key) {
- // Route keyboard input to the focused active toplevel popup first
+  // Route keyboard input to the focused active toplevel popup first
   if (dispatchInputToTPW(ctx, key)) {
     return true;
   }
 
- // Next route input to the edw internal popup system
+  // Next route input to the edw internal popup system
   FileContainer* fc = &ctx->files[ctx->current_file_index];
   ModuleContext payload = buildModuleContext(ctx);
   bool result = gui_handlePopupInput(&ctx->gui_context, fc, key, &ctx->payload_state_change, &payload, &ctx->m_event);
@@ -104,31 +104,31 @@ bool handlePopupInput(EditorContext* ctx, int key) {
 
 bool runInternalLogic(EditorContext* ctx, int key, EventLoopAction* out_action) {
   if (key == K_SPECIAL(K_MOD_CTRL, 'q')) {
- // Quit decision logic lives in editor_actions.c (close-popup guard,
- // Quit-popup confirm, edited-buffer confirmation popup wiring).
+    // Quit decision logic lives in editor_actions.c (close-popup guard,
+    // Quit-popup confirm, edited-buffer confirmation popup wiring).
     return act_Quit(ctx, out_action);
   }
 
   switch (key) {
     case H_KEY_PASTE_START:
       act_BracketedPaste(ctx);
- *out_action = EVENT_CONTINUE;
+      *out_action = EVENT_CONTINUE;
       return true;
 
     case H_KEY_PASTE_END:
- *out_action = EVENT_READ_INPUT;
+      *out_action = EVENT_READ_INPUT;
       return true;
 
     case ONLY_REPAINT_INPUT:
       gui_updateGUI(&ctx->gui_context);
- *out_action = EVENT_CONTINUE;
+      *out_action = EVENT_CONTINUE;
       return true;
 
     case BEGIN_MOUSE_LISTEN:
     case MOUSE_IN_OUT:
     case H_KEY_RESIZE:
       act_Resize(ctx);
- *out_action = EVENT_CONTINUE;
+      *out_action = EVENT_CONTINUE;
       return true;
 
     default:
@@ -154,8 +154,8 @@ static int parseEscapeSequence(EditorContext* ctx, int first_char) {
   int unread = ERR;
   int key = ERR;
 
- /* Wait up to SEQUENCE_ASSEMBLY_TIMEOUT per byte DURING assembly —
- * The idle TIME_OUT_DELAY would split sequences on fragmented links. */
+  /* Wait up to SEQUENCE_ASSEMBLY_TIMEOUT per byte DURING assembly —
+   * The idle TIME_OUT_DELAY would split sequences on fragmented links. */
   timeout(SEQUENCE_ASSEMBLY_TIMEOUT);
   bool parsed = kitty_parse_sequence(first_char, &kitty_event, &ctx->m_event, &unread);
   timeout(TIME_OUT_DELAY);
@@ -191,8 +191,8 @@ static int manualUtf8Decode(int first_byte) {
 
   if (bytes_to_read > 0) {
     bool valid = true;
- /* Continuation reads use the assembly timeout — a fragmented link
- * Splitting a multibyte char must not fail decode into mojibake. */
+    /* Continuation reads use the assembly timeout — a fragmented link
+     * Splitting a multibyte char must not fail decode into mojibake. */
     timeout(SEQUENCE_ASSEMBLY_TIMEOUT);
     for (int i = 0; i < bytes_to_read; i++) {
       int next_byte = getch();
@@ -204,16 +204,16 @@ static int manualUtf8Decode(int first_byte) {
     }
     timeout(TIME_OUT_DELAY);
     if (valid) {
- /* Reject >U+10FFFF / surrogates / overlongs — unicode_to_utf8 would
-         emit a phantom NUL; ERR falls through to normalize_legacy's Latin-1 path. */
+      /* Reject >U+10FFFF / surrogates / overlongs — unicode_to_utf8 would
+              emit a phantom NUL; ERR falls through to normalize_legacy's Latin-1 path. */
       if (codepoint > 0x10FFFF) {
         return ERR;
       }
       if (codepoint >= 0xD800 && codepoint <= 0xDFFF) {
         return ERR;
       }
-      if ((bytes_to_read == 1 && codepoint < 0x80) ||   /* overlong 2-byte form */
-          (bytes_to_read == 2 && codepoint < 0x800) ||  /* overlong 3-byte form */
+      if ((bytes_to_read == 1 && codepoint < 0x80) ||    /* overlong 2-byte form */
+          (bytes_to_read == 2 && codepoint < 0x800) ||   /* overlong 3-byte form */
           (bytes_to_read == 3 && codepoint < 0x10000)) { /* overlong 4-byte form */
         return ERR;
       }
@@ -226,7 +226,7 @@ static int manualUtf8Decode(int first_byte) {
 static void processMouseInput(EditorContext* ctx) {
   detectComplexMouseEvents(&ctx->m_event);
 
- // Coalesce mouse drag/movement events to prevent input queue lag
+  // Coalesce mouse drag/movement events to prevent input queue lag
   if (ctx->m_event.bstate == NO_EVENT_MOUSE && ctx->mouse_drag == true) {
     while (true) {
       timeout(0); // Non-blocking peek
@@ -248,17 +248,17 @@ static void processMouseInput(EditorContext* ctx) {
           int key = ERR;
           if (kitty_translate_event(&kitty_event, &key)) {
             if (key == H_KEY_MOUSE) {
- // Overwrite current m_event with the newly parsed mouse event
+              // Overwrite current m_event with the newly parsed mouse event
               ctx->m_event = tmp_event;
               detectComplexMouseEvents(&ctx->m_event);
 
               if (tmp_event.bstate == NO_EVENT_MOUSE) {
                 notifyUser(ctx, LOG_DEBUG, "Mouse event skipped !\n");
- // It is a drag/move event: we can continue coalescing
+                // It is a drag/move event: we can continue coalescing
                 continue;
               }
               else {
- // It is a press or release event: stop coalescing immediately so it gets processed
+                // It is a press or release event: stop coalescing immediately so it gets processed
                 break;
               }
             }
@@ -285,12 +285,12 @@ int readNextInput(EditorContext* ctx) {
 
   int key = ERR;
 
- /* Tier 1: Kitty/ANSI Escape sequences */
+  /* Tier 1: Kitty/ANSI Escape sequences */
   if (c == 27) {
     key = parseEscapeSequence(ctx, c);
   }
 
- /* Tier 2: Legacy Fallback (UTF-8 or Normalization) */
+  /* Tier 2: Legacy Fallback (UTF-8 or Normalization) */
   if (key == ERR) {
     if (c == KEY_MOUSE) {
       key = H_KEY_MOUSE;
@@ -306,7 +306,7 @@ int readNextInput(EditorContext* ctx) {
     }
   }
 
- /* Mouse Event Handling */
+  /* Mouse Event Handling */
   if (key == H_KEY_MOUSE) {
     processMouseInput(ctx);
   }
@@ -317,11 +317,11 @@ int readNextInput(EditorContext* ctx) {
 void handleCharInsertion(EditorContext* ctx, int key) {
   FileContainer* fc = &ctx->files[ctx->current_file_index];
 
- /* Extract printable codepoint (Bits 0-23) */
+  /* Extract printable codepoint (Bits 0-23) */
   int codepoint = K_CODE(key);
   assert(codepoint == key);
 
- /* Ignore control characters, except Tab and Newline (though those are usually Special keys) */
+  /* Ignore control characters, except Tab and Newline (though those are usually Special keys) */
   if (codepoint == ERR || (codepoint < 32 && codepoint != '\t' && codepoint != '\n') || codepoint == 127) {
     return;
   }
@@ -336,7 +336,7 @@ void handleCharInsertion(EditorContext* ctx, int key) {
   Char_U8 u8 = unicode_to_utf8(codepoint);
 
   if (!ilj_handleAutoPairs(fc, u8, history_frame, ctx->payload_state_change)) {
- *cursor = insertCharInLineC(*cursor, u8);
+    *cursor = insertCharInLineC(*cursor, u8);
     saveAction(history_frame, createInsertAction(*cursor, tmp), globalOnStateChange, cursor,
                (long*)&ctx->payload_state_change);
   }
@@ -465,12 +465,12 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
     case K_SPECIAL(K_MOD_CTRL, 'q'):
       return EVENT_QUIT;
     case K_SPECIAL(K_MOD_CTRL, 'w'):
- // Gate + didClose + close path live in editor_actions.c.
+      // Gate + didClose + close path live in editor_actions.c.
       act_CloseBuffer(ctx);
       break;
     case K_SPECIAL(K_MOD_CTRL, 's'):
- // The untitled-buffer guard lives in editor_actions.c; the
- // Saved-file save body (assert included) lives in act_Save.
+      // The untitled-buffer guard lives in editor_actions.c; the
+      // Saved-file save body (assert included) lives in act_Save.
       if (act_SaveNoneStatus(ctx)) {
         break;
       }
@@ -481,7 +481,7 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
       act_DeleteWordBackward(ctx);
       break;
     case H_KEY_SHIFT_ENTER:
- *cursor = goToEnd(*cursor);
+      *cursor = goToEnd(*cursor);
     case H_KEY_ENTER:
       act_NewLine(ctx);
       break;
@@ -520,7 +520,7 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key) {
       act_Dismiss(ctx);
       break;
     default:
- /* Unmapped command, release, or hotkey sequence: safely ignore it */
+      /* Unmapped command, release, or hotkey sequence: safely ignore it */
       logInput(key);
       return EVENT_READ_INPUT;
       break;

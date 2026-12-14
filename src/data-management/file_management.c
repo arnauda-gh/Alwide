@@ -37,38 +37,38 @@ void openNewFile(char* file_path, FileContainer** files, int* file_count, int* c
     return;
   }
 
- // Update editors vars
- *refresh_local_vars = true;
- *refresh_ofw = true;
+  // Update editors vars
+  *refresh_local_vars = true;
+  *refresh_ofw = true;
 
   char abs_path[PATH_MAX];
   char* res = realpath(file_path, abs_path);
- // Check for an existing buffer.
+  // Check for an existing buffer.
   if (res != NULL) {
     for (int i = 0; i < *file_count; i++) {
       if ((*files)[i].io_file.status != NONE && strcmp((*files)[i].io_file.path_abs, abs_path) == 0) {
- *current_file = i;
+        *current_file = i;
         return;
       }
     }
   }
 
- // Reallocate files to handle one more file.
+  // Reallocate files to handle one more file.
   (*file_count)++;
- // Check the realloc — on failure the OLD block stays valid: roll back the
- // Count and abort instead of doing NULL arithmetic at the setup call below.
+  // Check the realloc — on failure the OLD block stays valid: roll back the
+  // Count and abort instead of doing NULL arithmetic at the setup call below.
   FileContainer* new_files = realloc(*files, *file_count * sizeof(FileContainer));
   if (new_files == NULL) {
     (*file_count)--;
     fprintf(stderr, "Impossible to open file, out of memory.\r\n");
     return;
   }
- *files = new_files;
+  *files = new_files;
 
- // Setup new file container with clicked file
+  // Setup new file container with clicked file
   if (!setupFileContainer(file_path, *files + *file_count - 1)) {
- // OOM inside container setup — the slot was never fully
- // Initialized; roll back the count and abort the open.
+    // OOM inside container setup — the slot was never fully
+    // Initialized; roll back the count and abort the open.
     (*file_count)--;
     fprintf(stderr, "Impossible to open file, out of memory.\r\n");
     return;
@@ -82,7 +82,7 @@ void openNewFile(char* file_path, FileContainer** files, int* file_count, int* c
     free(dump);
   }
 
- *current_file = *file_count - 1;
+  *current_file = *file_count - 1;
 }
 
 void closeFile(FileContainer** files, int* file_count, int* current_file, bool* refresh_local_vars) {
@@ -90,24 +90,24 @@ void closeFile(FileContainer** files, int* file_count, int* current_file, bool* 
   {
     return;
   }
- // Clear current file
+  // Clear current file
   destroyFileContainer(*files + *current_file);
   memmove(*files + *current_file, *files + *current_file + 1,
           (*file_count - *current_file - 1) * sizeof(FileContainer));
 
- // Change vars
+  // Change vars
   if (*current_file != 0) {
     (*current_file)--;
   }
   (*file_count)--;
 
- // Shrink the files array to avoid excess memory; on OOM keep the old
- // (larger) block — realloc leaves it valid on failure, capacity > count is harmless.
+  // Shrink the files array to avoid excess memory; on OOM keep the old
+  // (larger) block — realloc leaves it valid on failure, capacity > count is harmless.
   FileContainer* shrunk = realloc(*files, *file_count * sizeof(FileContainer));
   if (shrunk != NULL) {
- *files = shrunk;
+    *files = shrunk;
   }
- *refresh_local_vars = true;
+  *refresh_local_vars = true;
 }
 
 Cursor createRoot(IO_FileID file, LF_Tabulation* tab) {
@@ -125,8 +125,8 @@ bool setupFileContainer(char* path, FileContainer* container) {
   container->old_screen_y = -1;
   container->history_root = malloc(sizeof(History));
   if (container->history_root == NULL) {
- // OOM — abort; the half-initialized container must not be used (callers
- // Roll back): a NULL root/frame would reach loadCurrentStateControl's saved_state_id deref.
+    // OOM — abort; the half-initialized container must not be used (callers
+    // Roll back): a NULL root/frame would reach loadCurrentStateControl's saved_state_id deref.
     fprintf(stderr, "Impossible to set up file container, out of memory.\r\n");
     return false;
   }
@@ -155,23 +155,23 @@ void setupLocalVars(FileContainer* files, int current_file, IO_FileID** io_file,
                     Cursor** select_cursor, Cursor** old_cur, int** desired_column, int** screen_x, int** screen_y,
                     int** old_screen_x, int** old_screen_y, History*** history_root, History*** history_frame,
                     TS_Data** highlight_data, LSP_Data** lsp_datas, LF_LanguageFeature** feature) {
- *io_file = &files[current_file].io_file; // Describe the IO file on OS
- *root = &files[current_file].root; // The root of the File object
- *cursor = &files[current_file].cursor; // The current cursor for the root File
- *select_cursor = &files[current_file].select_cursor; // The cursor used to make selection
- *old_cur = &files[current_file].old_cur; // Old cursor used to flag cursor change
- *desired_column = &files[current_file].desired_column; // Used on line change to try to reach column
- *screen_x = &files[current_file].screen_x; // The x coord of the top left corner of the current viewport of the file
- *screen_y = &files[current_file].screen_y; // The y coord of the top left corner of the current viewport of the file
- *old_screen_x = &files[current_file].old_screen_x; // old screen_x used to flag screen_x changes
- *old_screen_y = &files[current_file].old_screen_y; // old screen_y used to flag screen_y changes
- *history_root = &files[current_file].history_root; // Root of History object for the current File
- *history_frame = &files[current_file].history_frame; // Current node of the History. Before -> Undo, After -> Redo.
- *highlight_data =
+  *io_file = &files[current_file].io_file;               // Describe the IO file on OS
+  *root = &files[current_file].root;                     // The root of the File object
+  *cursor = &files[current_file].cursor;                 // The current cursor for the root File
+  *select_cursor = &files[current_file].select_cursor;   // The cursor used to make selection
+  *old_cur = &files[current_file].old_cur;               // Old cursor used to flag cursor change
+  *desired_column = &files[current_file].desired_column; // Used on line change to try to reach column
+  *screen_x = &files[current_file].screen_x; // The x coord of the top left corner of the current viewport of the file
+  *screen_y = &files[current_file].screen_y; // The y coord of the top left corner of the current viewport of the file
+  *old_screen_x = &files[current_file].old_screen_x;   // old screen_x used to flag screen_x changes
+  *old_screen_y = &files[current_file].old_screen_y;   // old screen_y used to flag screen_y changes
+  *history_root = &files[current_file].history_root;   // Root of History object for the current File
+  *history_frame = &files[current_file].history_frame; // Current node of the History. Before -> Undo, After -> Redo.
+  *highlight_data =
     &files[current_file].highlight_data;       // Object which represent the highlight data of the current file.
- **old_screen_y = -1; // Reset old_screen_y to force a viewport diff on next render.
- *lsp_datas = &files[current_file].lsp_datas; // Object which contains all the data of the active LSP server.
- *feature =
+  **old_screen_y = -1;                         // Reset old_screen_y to force a viewport diff on next render.
+  *lsp_datas = &files[current_file].lsp_datas; // Object which contains all the data of the active LSP server.
+  *feature =
     files[current_file].feature; // Language feature config detected for this file (tabs, pairs, LSP, comments).
 }
 
@@ -186,21 +186,21 @@ bool isFileContainerEmpty(FileContainer* container) {
 }
 
 bool setupOpenedFiles(int* file_count, char** file_names, FileContainer** files) {
- // Allocating space for file at open.
- *files = malloc(sizeof(FileContainer) * max(1, *file_count));
+  // Allocating space for file at open.
+  *files = malloc(sizeof(FileContainer) * max(1, *file_count));
   if (*files == NULL) {
- // OOM — no file container can be built at all; report and let the
- // Caller abort (the editor loop needs at least one container).
- *file_count = 0;
+    // OOM — no file container can be built at all; report and let the
+    // Caller abort (the editor loop needs at least one container).
+    *file_count = 0;
     fprintf(stderr, "Impossible to set up opened files, out of memory.\r\n");
     return false;
   }
 
- // Fill files with args
+  // Fill files with args
   for (int i = 0; i < *file_count; i++) {
     if (!setupFileContainer(file_names[i], *files + i)) {
- // OOM inside container setup — remaining files stay unopened;
- // The caller decides (startup aborts).
+      // OOM inside container setup — remaining files stay unopened;
+      // The caller decides (startup aborts).
       return false;
     }
 
@@ -212,9 +212,9 @@ bool setupOpenedFiles(int* file_count, char** file_names, FileContainer** files)
       free(dump);
     }
   }
- // If no args setup first untitled file.
+  // If no args setup first untitled file.
   if (*file_count == 0) {
- *file_count = 1;
+    *file_count = 1;
     if (!setupFileContainer("", *files)) {
       return false;
     }
@@ -248,7 +248,7 @@ Cursor moveRight(Cursor cursor) {
     cursor = moduloCursor(cursor);
   }
   else if (hasElementAfterFile(cursor.file_id)) {
- // If cursor is at the end of the line try to go on next line.
+    // If cursor is at the end of the line try to go on next line.
     cursor.file_id.relative_row++;
     cursor.file_id.absolute_row++;
     cursor = cursorOf(cursor.file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor.file_id), 0));
@@ -264,7 +264,7 @@ Cursor moveLeft(Cursor cursor) {
     cursor = moduloCursor(cursor);
   }
   else if (hasElementBeforeFile(cursor.file_id)) {
- // If the cursor is at the begin of the line try to reach previous line.
+    // If the cursor is at the begin of the line try to reach previous line.
     cursor.file_id.relative_row--;
     cursor.file_id.absolute_row--;
     cursor = cursorOf(cursor.file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor.file_id),
@@ -325,8 +325,8 @@ Cursor deleteLineAtCursor(Cursor cursor) {
     cursor = removeLineInFileC(cursor);
   }
   else {
- // Single-line branch — destroyFullLine leaves the FileNode caches stale, so zero
- // Them; the line itself stays, so keep its +1 newline slot and subtract only content bytes.
+    // Single-line branch — destroyFullLine leaves the FileNode caches stale, so zero
+    // Them; the line itself stays, so keep its +1 newline slot and subtract only content bytes.
     FileNode* file = cursor.file_id.file;
     destroyFullLine(cursor.line_id.line);
     file->byte_count -= file->lines_byte_count[0];
@@ -405,27 +405,27 @@ Cursor moveToPreviousWord(Cursor cursor) {
 }
 
 Cursor insertCharArrayAtCursor(Cursor cursor, char* chs, LF_Tabulation* tab) {
- // Duplicated search in project DUP_SCAN.
+  // Duplicated search in project DUP_SCAN.
 
   int index = 0;
 
   char c;
   while ((c = chs[index++]) != '\0') {
 #ifdef LOGS
- // Assert(checkFileIntegrity(root) == true);
+    // Assert(checkFileIntegrity(root) == true);
 #endif
- // Iscntrl's argument must be representable as unsigned char; a signed char
- // Is UB for every byte >= 0x80 (non-ASCII paste/undo).
+    // Iscntrl's argument must be representable as unsigned char; a signed char
+    // Is UB for every byte >= 0x80 (non-ASCII paste/undo).
     if (iscntrl((unsigned char)c)) {
       if (c == '\n') {
 #ifdef LOGS
- // Printf("Enter\r\n");
+        // Printf("Enter\r\n");
 #endif
         cursor = insertNewLineInLineC(cursor);
       }
       else if (c == 9) {
 #ifdef LOGS
- // Printf("Tab\r\n");
+        // Printf("Tab\r\n");
 #endif
         Char_U8 ch;
         if (!tab->use_space) {
@@ -441,9 +441,9 @@ Cursor insertCharArrayAtCursor(Cursor cursor, char* chs, LF_Tabulation* tab) {
       }
       else {
 #ifdef LOGS
- // Printf("Unsupported Char loaded from file: '%d'.\r\n", c);
+        // Printf("Unsupported Char loaded from file: '%d'.\r\n", c);
 #endif
- // Exit(0);
+        // Exit(0);
       }
     }
     else {
@@ -451,7 +451,7 @@ Cursor insertCharArrayAtCursor(Cursor cursor, char* chs, LF_Tabulation* tab) {
       index += sizeChar_U8(ch) - 1;
 #ifdef LOGS
       printChar_U8(stdout, ch);
- // Printf("\r\n");
+      // Printf("\r\n");
 #endif
       cursor = insertCharInLineC(cursor, ch);
     }
@@ -465,8 +465,7 @@ Cursor insertCharArrayAtCursorWithState(History** history_p, Cursor cursor, char
                                         PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
   CursorDescriptor tmp_desc = cursor_to_desc(cursor);
   cursor = insertCharArrayAtCursor(cursor, chs, tab);
-  saveAction(history_p, createInsertAction(cursor, tmp_desc), globalOnStateChange, &cursor,
-             payload_state_change);
+  saveAction(history_p, createInsertAction(cursor, tmp_desc), globalOnStateChange, &cursor, payload_state_change);
 
   return cursor;
 }
@@ -563,7 +562,7 @@ unsigned int byteBetween2Cursor(Cursor cur1, Cursor cur2) {
 
 void setSelectCursorOn(Cursor cursor, Cursor* select_cursor) {
   if (cursor_is_disabled(*select_cursor) == true) {
- *select_cursor = cursor;
+    *select_cursor = cursor;
   }
 }
 
@@ -575,40 +574,40 @@ void setSelectCursorOff(Cursor* cursor, Cursor* select_cursor, SELECT_OFF_STYLE 
 
   if (style == SELECT_OFF_RIGHT && cursor_le(*cursor, *select_cursor)) {
     Cursor tmp = *cursor;
- *cursor = *select_cursor;
- *select_cursor = tmp;
+    *cursor = *select_cursor;
+    *select_cursor = tmp;
   }
   else if (style == SELECT_OFF_LEFT && cursor_le(*select_cursor, *cursor)) {
     Cursor tmp = *cursor;
- *cursor = *select_cursor;
- *select_cursor = tmp;
+    *cursor = *select_cursor;
+    *select_cursor = tmp;
   }
 
- *select_cursor = cursor_disable(*select_cursor);
+  *select_cursor = cursor_disable(*select_cursor);
 }
 
 
 void selectWord(Cursor* cursor, Cursor* select_cursor) {
   if (cursor_col(*cursor) != 0 && isAWordLetter(getCharForLineIdentifier(cursor->line_id)) == true) {
- *cursor = moveToPreviousWord(*cursor);
+    *cursor = moveToPreviousWord(*cursor);
   }
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveToNextWord(*cursor);
+  *cursor = moveToNextWord(*cursor);
 }
 
 void selectLine(Cursor* cursor, Cursor* select_cursor) {
   Cursor tmp = cursorOf(cursor->file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor->file_id), 0));
   select_cursor->file_id = tryToReachAbsRow(cursor->file_id, cursor_row(*cursor) + 1);
   if (cursor_row(*select_cursor) == cursor_row(*cursor)) {
- // Last line — no next line to reach; moveLeft() would walk onto the previous
- // Line, making the selection span the newline boundary instead of the current line.
+    // Last line — no next line to reach; moveLeft() would walk onto the previous
+    // Line, making the selection span the newline boundary instead of the current line.
     select_cursor->line_id = getLastLineNode(getLineForFileIdentifier(cursor->file_id));
   }
   else {
     select_cursor->line_id = moduloLineIdentifierR(getLineForFileIdentifier(select_cursor->file_id), 0);
   }
 
- *cursor = tmp;
+  *cursor = tmp;
 }
 
 void deleteSelection(Cursor* cursor, Cursor* select_cursor) {
@@ -618,15 +617,15 @@ void deleteSelection(Cursor* cursor, Cursor* select_cursor) {
 
   if (cursor_le(*select_cursor, *cursor)) {
     Cursor tmp = *select_cursor;
- *select_cursor = *cursor;
- *cursor = tmp;
+    *select_cursor = *cursor;
+    *cursor = tmp;
   }
 
   assert(cursor_le(*cursor, *select_cursor));
 
- *cursor = bulkDelete(*cursor, *select_cursor);
+  *cursor = bulkDelete(*cursor, *select_cursor);
 
- *select_cursor = cursor_disable(*select_cursor);
+  *select_cursor = cursor_disable(*select_cursor);
 }
 
 void deleteSelectionWithState(History** history_p, Cursor* cursor, Cursor* select_cursor,
@@ -865,8 +864,8 @@ bool tb_handleKey(TextBuffer* tb, int key, PayloadStateChange* state_change) {
         char paste_buf[4096];
         int len = getClipboardText(paste_buf, sizeof(paste_buf));
         if (len > 0) {
- // InsertCharArrayAtCursorWithState already records the INSERT action; a second
- // SaveAction duplicates it — undo() coalesces same-timestamp reversals and double-deletes.
+          // InsertCharArrayAtCursorWithState already records the INSERT action; a second
+          // SaveAction duplicates it — undo() coalesces same-timestamp reversals and double-deletes.
           tb->cursor = insertCharArrayAtCursorWithState(&tb->history_frame, tb->cursor, paste_buf, state_change,
                                                         &tb->feature->tabulation);
         }
@@ -906,7 +905,7 @@ bool tb_handleKey(TextBuffer* tb, int key, PayloadStateChange* state_change) {
       return true;
   }
 
- // Printable UTF-8 codepoints
+  // Printable UTF-8 codepoints
   if (!K_IS_SPECIAL(key)) {
     int codepoint = K_CODE(key);
     if (codepoint != ERR && (codepoint >= 32 || codepoint == '\t' || codepoint == '\n') && codepoint != 127) {

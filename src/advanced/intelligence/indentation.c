@@ -7,7 +7,7 @@ void ilf_indentSelectedLines(FileContainer* fc, History** history_frame, Payload
   Cursor original_cursor = fc->cursor;
   Cursor original_select = fc->select_cursor;
 
- // Normalize range
+  // Normalize range
   Cursor start = original_cursor;
   Cursor end = original_select;
   if (cursor_is_disabled(end)) {
@@ -50,7 +50,7 @@ void ilf_indentSelectedLines(FileContainer* fc, History** history_frame, Payload
     Cursor it = tryToReachAbsPosition(original_cursor, r, 0);
     insertCharArrayAtCursorWithState(history_frame, it, indent_str, payload_state_change, tab);
 
- // Adjust column positions
+    // Adjust column positions
     if (r == cursor_row) {
       cursor_col += shift_amount;
     }
@@ -59,7 +59,7 @@ void ilf_indentSelectedLines(FileContainer* fc, History** history_frame, Payload
     }
   }
 
- // Restore cursor/selection
+  // Restore cursor/selection
   fc->cursor = tryToReachAbsPosition(original_cursor, cursor_row, cursor_col);
   if (!cursor_is_disabled(original_select)) {
     fc->select_cursor = tryToReachAbsPosition(original_cursor, select_row, select_col);
@@ -70,7 +70,7 @@ void ilf_deindentSelectedLines(FileContainer* fc, History** history_frame, Paylo
   Cursor original_cursor = fc->cursor;
   Cursor original_select = fc->select_cursor;
 
- // Normalize range
+  // Normalize range
   Cursor start = original_cursor;
   Cursor end = original_select;
   if (cursor_is_disabled(end)) {
@@ -115,7 +115,7 @@ void ilf_deindentSelectedLines(FileContainer* fc, History** history_frame, Paylo
       Cursor delete_end = tryToReachAbsPosition(it, r, to_delete);
       deleteSelectionWithState(history_frame, &delete_start, &delete_end, payload_state_change);
 
- // Adjust column positions
+      // Adjust column positions
       if (r == cursor_row) {
         cursor_col -= to_delete;
         if (cursor_col < 0) {
@@ -131,7 +131,7 @@ void ilf_deindentSelectedLines(FileContainer* fc, History** history_frame, Paylo
     }
   }
 
- // Restore cursor/selection
+  // Restore cursor/selection
   fc->cursor = tryToReachAbsPosition(original_cursor, cursor_row, cursor_col);
   if (!cursor_is_disabled(original_select)) {
     fc->select_cursor = tryToReachAbsPosition(original_cursor, select_row, select_col);

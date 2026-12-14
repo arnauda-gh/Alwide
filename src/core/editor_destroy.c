@@ -21,29 +21,29 @@
 #include "../terminal/windows/tpw.h"
 
 static void finalizeTerminal() {
- /// --- Teardown Terminal ---
- // Restore terminal state (cursor and mouse) and disable Kitty Keyboard Protocol
+  /// --- Teardown Terminal ---
+  // Restore terminal state (cursor and mouse) and disable Kitty Keyboard Protocol
   term_disableInputModes();
   fflush(stdout);
   kitty_disable();
 
- // End ncurses and clean input buffer
+  // End ncurses and clean input buffer
   usleep(30000);
   flushinp();
   endwin();
 }
 
 static void finalizeWorkspace(EditorContext* ctx) {
- /// --- Teardown Workspace ---
- // Free highlight descriptor
+  /// --- Teardown Workspace ---
+  // Free highlight descriptor
   whd_free(&ctx->highlight_descriptor);
 
- // Save workspace settings if they were used
+  // Save workspace settings if they were used
   if (workspace_settings.is_used == true) {
     Workspace new_settings;
     getWorkspaceForCurrentDir(&new_settings, ctx->files, ctx->file_count, ctx->current_file_index,
-                                      ctx->gui_context.ofw_context.ofw_height != 0,
-                                      ctx->gui_context.few_context.few_width != 0, FILE_EXPLORER_WIDTH);
+                              ctx->gui_context.ofw_context.ofw_height != 0, ctx->gui_context.few_context.few_width != 0,
+                              FILE_EXPLORER_WIDTH);
     saveNavigationHistoryToSettings(&new_settings, &ctx->nav_history);
     saveWorkspace(workspace_settings.dir_path, &new_settings);
     destroyWorkspace(&new_settings);
@@ -51,31 +51,31 @@ static void finalizeWorkspace(EditorContext* ctx) {
 }
 
 static void finalizeFileData(EditorContext* ctx) {
- /// --- Teardown File Data ---
- // Destroy all file containers
+  /// --- Teardown File Data ---
+  // Destroy all file containers
   for (int i = 0; i < ctx->file_count; i++) {
     destroyFileContainer(ctx->files + i);
   }
 
- // Destroy explorer folder and pwd
+  // Destroy explorer folder and pwd
   destroyFolder(&ctx->pwd);
 
- // Free the files array
+  // Free the files array
   free(ctx->files);
 }
 
 static void finalizeGlobalSystems() {
- /// --- Teardown Global Systems ---
- // Delete global configuration
+  /// --- Teardown Global Systems ---
+  // Delete global configuration
   cJSON_Delete(config);
 
- // Free language features
+  // Free language features
   destroyLanguageFeatureList(&language_features);
 
- // Destroy global parser list
+  // Destroy global parser list
   destroyParserList(&parsers);
 
- // Destroy global LSP server list
+  // Destroy global LSP server list
   destroyLSPServerList(&lsp_servers);
 }
 

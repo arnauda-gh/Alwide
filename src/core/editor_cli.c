@@ -80,7 +80,7 @@ CliOptions cli_parseArgs(int argc, char** argv) {
     return opts;
   }
 
- /* Compact file arguments in place inside argv + 1; stop option parsing after "--". */
+  /* Compact file arguments in place inside argv + 1; stop option parsing after "--". */
   bool stop_opts = false;
   for (int i = 1; i < argc; i++) {
     if (!stop_opts && strcmp(argv[i], "--") == 0) {
@@ -95,15 +95,15 @@ CliOptions cli_parseArgs(int argc, char** argv) {
       opts.disable_lsp = true;
       continue;
     }
- /* CWD./assets is an explicit developer opt-in, never a build-mode
- * Default (an untrusted repo must not be able to pin its own assets). */
+    /* CWD./assets is an explicit developer opt-in, never a build-mode
+     * Default (an untrusted repo must not be able to pin its own assets). */
     if (!stop_opts && strcmp(argv[i], "--dev-assets") == 0) {
       opts.dev_assets = true;
       continue;
     }
     if (!stop_opts && strcmp(argv[i], "--dump-state") == 0) {
- /* A bare --dump-state errors out; the value form refuses to eat an
- * Existing file that is not a previous alwide dump (O_TRUNC protection). */
+      /* A bare --dump-state errors out; the value form refuses to eat an
+       * Existing file that is not a previous alwide dump (O_TRUNC protection). */
       if (i + 1 >= argc) {
         opts.cli_error = true;
         opts.error_msg = DUMP_VALUE_ERROR;
@@ -120,8 +120,8 @@ CliOptions cli_parseArgs(int argc, char** argv) {
       continue;
     }
     if (!stop_opts && strncmp(argv[i], "--dump-state=", 13) == 0) {
- /* Explicit force form -- overwrites allowed, but never onto a
- * File opened as a buffer in the same run (checked after the loop). */
+      /* Explicit force form -- overwrites allowed, but never onto a
+       * File opened as a buffer in the same run (checked after the loop). */
       const char* value = argv[i] + 13;
       if (value[0] == '\0') {
         opts.cli_error = true;
@@ -134,8 +134,8 @@ CliOptions cli_parseArgs(int argc, char** argv) {
     opts.files[opts.file_count++] = argv[i];
   }
 
- /* With several args, drop directories (only meaningful as the sole
- * Workspace-root argument); elsewhere they became silently empty buffers. */
+  /* With several args, drop directories (only meaningful as the sole
+   * Workspace-root argument); elsewhere they became silently empty buffers. */
   if (opts.file_count > 1) {
     int kept = 0;
     for (int i = 0; i < opts.file_count; i++) {
@@ -148,8 +148,8 @@ CliOptions cli_parseArgs(int argc, char** argv) {
     opts.file_count = kept;
   }
 
- /* Dedup file args (samePath: realpath when resolvable) so `al a.c a.c`
- * Opens one buffer; first occurrence wins. */
+  /* Dedup file args (samePath: realpath when resolvable) so `al a.c a.c`
+   * Opens one buffer; first occurrence wins. */
   int kept = 0;
   for (int i = 0; i < opts.file_count; i++) {
     bool duplicate = false;
@@ -165,7 +165,7 @@ CliOptions cli_parseArgs(int argc, char** argv) {
   }
   opts.file_count = kept;
 
- /* Never dump state onto a file opened as a buffer in the same run. */
+  /* Never dump state onto a file opened as a buffer in the same run. */
   if (opts.dump_state_path != NULL) {
     for (int i = 0; i < opts.file_count; i++) {
       if (samePath(opts.dump_state_path, opts.files[i])) {

@@ -34,34 +34,34 @@ void gui_initGUIContext(gui_Context* gui_context) {
 
 void gui_initNCurses(gui_Context* gui_context) {
   set_escdelay(25);
- // Capture the shell's termios BEFORE initscr() rewrites the modes (see
- // Term_control.h for the two-phase restore lifecycle).
+  // Capture the shell's termios BEFORE initscr() rewrites the modes (see
+  // Term_control.h for the two-phase restore lifecycle).
   term_captureTerminalModes();
- // Init ncurses
+  // Init ncurses
   if (initscr() == NULL) {
     fprintf(stderr, "Error: Could not initialize ncurses. Check your terminal settings.\n");
     exit(EXIT_FAILURE);
   }
- // Arm the abnormal-exit terminal restore AFTER initscr: ncurses installs
- // Its own SIGTERM/SIGINT handlers there, ours must replace them (see
- // Term_control.h).
+  // Arm the abnormal-exit terminal restore AFTER initscr: ncurses installs
+  // Its own SIGTERM/SIGINT handlers there, ours must replace them (see
+  // Term_control.h).
   term_activateTerminalRestore();
   gui_resizeFEW(gui_context, -1);
   gui_resizeEDW(gui_context, -1);
   gui_resizeOFW(gui_context);
- // Keyboard setup
+  // Keyboard setup
   raw();
   keypad(stdscr, TRUE);
   noecho();
   curs_set(0);
- // Mouse setup
+  // Mouse setup
   mousemask(0, NULL);
   keyok(KEY_MOUSE, FALSE);
   timeout(TIME_OUT_DELAY);
   term_enableInputModes(); // mouse tracking (SGR 1006), bracketed paste, beam cursor
-  kitty_enable();                           // Enable Kitty Keyboard Protocol (flags 1 and 2)
+  kitty_enable();          // Enable Kitty Keyboard Protocol (flags 1 and 2)
   fflush(stdout);
- // Color setup
+  // Color setup
   if (has_colors()) {
     start_color();
     use_default_colors();
@@ -75,7 +75,7 @@ void gui_initNCurses(gui_Context* gui_context) {
 
     if (use_extended) {
 #if AL_HAS_EXTENDED_NCURSES_COLORS
- // Check if we can change colors. If not, we'll stick to default palette.
+      // Check if we can change colors. If not, we'll stick to default palette.
       if (can_change_color()) {
         init_extended_color(BG_COLOR_DEFAULT, 50, 50, 50);
         init_extended_color(BG_COLOR_HOVER, 200, 200, 200);
@@ -100,7 +100,7 @@ void gui_initNCurses(gui_Context* gui_context) {
 #endif
     }
     else {
- // Fallback
+      // Fallback
       init_pair(DEFAULT_COLOR_PAIR, COLOR_WHITE, COLOR_BLACK);
       init_pair(DEFAULT_COLOR_HOVER_PAIR, COLOR_WHITE, COLOR_BLACK);
       init_pair(ERROR_COLOR_PAIR, COLOR_RED, COLOR_BLACK);
@@ -136,7 +136,7 @@ LineMarker gui_getMarkerForCurrentLine(int row, WindowHighlightDescriptor* highl
                                        void** diagnostic) {
   LineMarker marker = LINE_MARKER_NONE;
   if (diagnostic != NULL) {
- *diagnostic = NULL;
+    *diagnostic = NULL;
   }
 
   while (whd_offset < highlight_descriptor->size &&
@@ -147,7 +147,7 @@ LineMarker gui_getMarkerForCurrentLine(int row, WindowHighlightDescriptor* highl
         if (highlight_descriptor->descriptors[whd_offset].line_marker < marker || marker == 0) {
           marker = highlight_descriptor->descriptors[whd_offset].line_marker;
           if (diagnostic != NULL) {
- *diagnostic = highlight_descriptor->descriptors[whd_offset].diagnostic;
+            *diagnostic = highlight_descriptor->descriptors[whd_offset].diagnostic;
           }
         }
       }
@@ -184,46 +184,46 @@ void moveScreenToMatchCursor(gui_Context* context, Cursor cursor, int* screen_x,
   int current_columns = getmaxx(context->edw_context.ftw);
 
   if (cursor.file_id.absolute_row - (*screen_y + current_lines) + 1 >= 0) {
- *screen_y = cursor.file_id.absolute_row - current_lines + 2;
+    *screen_y = cursor.file_id.absolute_row - current_lines + 2;
     if (*screen_y < 1) {
- *screen_y = 1;
+      *screen_y = 1;
     }
   }
   else if (cursor.file_id.absolute_row < *screen_y + 1) {
- *screen_y = cursor.file_id.absolute_row - 1;
+    *screen_y = cursor.file_id.absolute_row - 1;
     if (*screen_y < 1) {
- *screen_y = 1;
+      *screen_y = 1;
     }
   }
 
   int screen_x_wide_char = getScreenXForCursor(cursor, *screen_x, tab_size) + *screen_x;
   if (screen_x_wide_char - (*screen_x + current_columns - 8) >= 0) {
- *screen_x = screen_x_wide_char - current_columns + 8;
+    *screen_x = screen_x_wide_char - current_columns + 8;
     if (*screen_x < 1) {
- *screen_x = 1;
+      *screen_x = 1;
     }
   }
   else if (screen_x_wide_char - 5 < *screen_x) {
- *screen_x = screen_x_wide_char - 5;
+    *screen_x = screen_x_wide_char - 5;
     if (*screen_x < 1) {
- *screen_x = 1;
+      *screen_x = 1;
     }
   }
 }
 
 void centerCursorOnScreen(gui_Context* context, Cursor cursor, int* screen_x, int* screen_y, int tab_size) {
- // Center for y, but right for x.
- *screen_x = cursor.line_id.absolute_column - (COLS /*/ 2*/);
- *screen_y = cursor.file_id.absolute_row - (LINES / 2);
+  // Center for y, but right for x.
+  *screen_x = cursor.line_id.absolute_column - (COLS /*/ 2*/);
+  *screen_y = cursor.file_id.absolute_row - (LINES / 2);
 
   if (*screen_x < 1) {
- *screen_x = 1;
+    *screen_x = 1;
   }
   if (*screen_y < 1) {
- *screen_y = 1;
+    *screen_y = 1;
   }
 
- // To match right for x.
+  // To match right for x.
   moveScreenToMatchCursor(context, cursor, screen_x, screen_y, tab_size);
 }
 

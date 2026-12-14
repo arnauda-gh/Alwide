@@ -19,7 +19,7 @@ void receiveSignatureHelpData(cJSON* packet, FileContainer* file, gui_Context* g
     return;
   }
 
- // Calculate dimensions using countStringFrame
+  // Calculate dimensions using countStringFrame
   LSP_SignatureHelp* help = &file->lsp_datas.computed->signature_help;
   int sig_idx = help->activeSignature;
   if (sig_idx < 0 || sig_idx >= help->signatures_size) {
@@ -31,7 +31,7 @@ void receiveSignatureHelpData(cJSON* packet, FileContainer* file, gui_Context* g
   int global_max_width = 0;
   int max_popup_width = 100;
 
- // Signature Label
+  // Signature Label
   int label_rows = 0;
   int label_curr_col = 0;
   int label_max_w = max_popup_width;
@@ -39,7 +39,7 @@ void receiveSignatureHelpData(cJSON* packet, FileContainer* file, gui_Context* g
   total_height += (label_rows + 1);
   global_max_width = label_max_w;
 
- // Documentation
+  // Documentation
   if (sig->documentation[0] != '\0') {
     total_height++; // Separator line
     int doc_rows = 0;
@@ -55,7 +55,7 @@ void receiveSignatureHelpData(cJSON* packet, FileContainer* file, gui_Context* g
   int width = global_max_width;
   int height = total_height + 2; // +2 for spacing if doc exists, or just breathing room
 
- // Constrain dimensions
+  // Constrain dimensions
   if (width < 30) {
     width = 30;
   }
@@ -63,11 +63,11 @@ void receiveSignatureHelpData(cJSON* packet, FileContainer* file, gui_Context* g
     height = 15;
   }
 
- // Align '(' with editor
+  // Align '(' with editor
   char* paren_in_sig = strchr(sig->label, '(');
   int paren_offset_in_sig = paren_in_sig ? (paren_in_sig - sig->label) : 0;
 
- // Find the last '(' before the cursor on the current line to anchor the popup
+  // Find the last '(' before the cursor on the current line to anchor the popup
   int paren_col = -1;
   LineIdentifier it = cursor->line_id;
   while (hasElementBeforeLine(it)) {
@@ -89,7 +89,7 @@ void receiveSignatureHelpData(cJSON* packet, FileContainer* file, gui_Context* g
     popup_x = paren_screen_x - paren_offset_in_sig - 1;
   }
   else {
- // Fallback if no '(' found (shouldn't happen for signature help)
+    // Fallback if no '(' found (shouldn't happen for signature help)
     int cursor_screen_x = getScreenXForCursor(*cursor, *view_port.screen_x, LF_tab_size(file->feature));
     popup_x = cursor_screen_x - 1 - paren_offset_in_sig;
   }
@@ -127,16 +127,16 @@ bool adaptSignatureHelpOnDelete(Cursor cursor, Cursor select_cursor, LSP_Data* l
     cursor = tmp;
   }
 
- // DELETE_ONE Action
+  // DELETE_ONE Action
   if (cursor_eq(select_cursor, moveLeft(cursor))) {
 
- // Assert that we have a char under the cursor.
+    // Assert that we have a char under the cursor.
     if (cursor_col(cursor) != 0) {
       Char_U8 u8 = getCharAtCursor(cursor);
 
       if (areChar_U8Equals(u8, readChar_U8FromCharArray(",")) &&
           lsp_data->computed->signature_help.activeParameter > 0) {
- // We detect that it
+        // We detect that it
         lsp_data->computed->signature_help.activeParameter--;
         return true;
       }

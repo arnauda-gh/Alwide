@@ -15,8 +15,8 @@
 
 void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
- // Keep the request's id ITEM — the response must echo it verbatim
- // (servers may originate requests with string ids; a numeric cast would garble them).
+  // Keep the request's id ITEM — the response must echo it verbatim
+  // (servers may originate requests with string ids; a numeric cast would garble them).
   cJSON* id_item = cJSON_GetObjectItem(packet, "id");
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
@@ -28,7 +28,7 @@ void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
 
     LSP_destroyWorkspaceEdit(&edit);
 
- // Respond to server: { applied: true/false }
+    // Respond to server: { applied: true/false }
     cJSON* result = cJSON_CreateObject();
     cJSON_AddBoolToObject(result, "applied", applied);
     LSP_sendResponse(lsp, id_item, result);
@@ -36,8 +36,8 @@ void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     gui_updateGUI(data->view_port.gui);
   }
   else {
- // Per-method answers — result:null acks for showMessageRequest /
- // (un)registerCapability, -32601 MethodNotFound for everything unimplemented.
+    // Per-method answers — result:null acks for showMessageRequest /
+    // (un)registerCapability, -32601 MethodNotFound for everything unimplemented.
     fprintf(stderr, "Server request '%s' -> answering per-method\n", method);
     cJSON* answer = LSP_buildServerRequestAnswer(packet);
     if (answer != NULL) {
@@ -55,7 +55,7 @@ void dispatcher(cJSON* packet, LSP_Server* lsp, void* payload) {
   ModuleContext* data = payload;
   printPacket(packet, packet);
 
- // Dispatcher
+  // Dispatcher
   switch (LSP_getPacketType(packet)) {
     case LSP_REQUEST:
       handleServerRequest(packet, lsp, data);
@@ -99,7 +99,7 @@ int getIndexFileContainerForUri(ModuleContext* payload, cJSON* params) {
     return getIndexFileContainerForName(payload, canonical_path);
   }
 
- // If realpath fails (e.g. file doesn't exist), try to canonicalize the directory
+  // If realpath fails (e.g. file doesn't exist), try to canonicalize the directory
   char path_copy[PATH_MAX];
   snprintf(path_copy, sizeof(path_copy), "%s", decoded_path);
   char* dname = dirname(path_copy);

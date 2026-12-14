@@ -29,7 +29,7 @@ static void term_writeRestoreSequences(void) {
 static void term_restoreTerminal(void) {
   term_writeRestoreSequences();
   if (termios_saved) {
- /* Tcsetattr is async-signal-safe (POSIX); TCSANOW: restore immediately. */
+    /* Tcsetattr is async-signal-safe (POSIX); TCSANOW: restore immediately. */
     tcsetattr(STDIN_FILENO, TCSANOW, &saved_termios);
   }
 }
@@ -48,8 +48,8 @@ static void term_restoreSignal(int sig) {
   }
   restore_running = 1;
   term_restoreTerminal();
- /* Preserve the fatal semantics (core dump / exit code): SA_RESETHAND reset
- * The disposition on entry, so re-raising hits the default action. */
+  /* Preserve the fatal semantics (core dump / exit code): SA_RESETHAND reset
+   * The disposition on entry, so re-raising hits the default action. */
   raise(sig);
 }
 
@@ -61,13 +61,9 @@ void term_captureTerminalModes(void) {
 
 /* App-level input modes, raw escape sequences on stdout (normal paths only —
  * The signal/atexit restore path uses term_writeRestoreSequences above). */
-void term_enableInputModes(void) {
-  printf("\033[?1003h\033[?1006h\033[?2004h\033[5 q");
-}
+void term_enableInputModes(void) { printf("\033[?1003h\033[?1006h\033[?2004h\033[5 q"); }
 
-void term_disableInputModes(void) {
-  printf("\033[?1003l\033[?1006l\033[?2004l\033[0 q\n");
-}
+void term_disableInputModes(void) { printf("\033[?1003l\033[?1006l\033[?2004l\033[0 q\n"); }
 
 void term_activateTerminalRestore(void) {
   atexit(term_restoreAtExit);

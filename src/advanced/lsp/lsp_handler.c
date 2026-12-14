@@ -17,13 +17,13 @@ void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feat
   lsp_data->computed = NULL;
   snprintf(lsp_data->path_abs, sizeof(lsp_data->path_abs), "%s", io_file.path_abs);
 
- // Formatting staleness guard — ULLONG_MAX means "no request recorded":
- // A response without a matching recording is discarded as stale.
+  // Formatting staleness guard — ULLONG_MAX means "no request recorded":
+  // A response without a matching recording is discarded as stale.
   lsp_data->edit_count = 0;
   lsp_data->formatting_guard = ULLONG_MAX;
 
- // Untitled buffers (FILE_STATUS NONE, path "untitled") have no real path —
- // Server echo-backs can't be matched to them. Decline LSP engagement entirely.
+  // Untitled buffers (FILE_STATUS NONE, path "untitled") have no real path —
+  // Server echo-backs can't be matched to them. Decline LSP engagement entirely.
   if (io_file.status == NONE) {
     lsp_data->is_enable = false;
     return;
@@ -49,13 +49,13 @@ void destroyLspDatas(LSP_Data* lsp_datas) {
 // Server-side leak / late diagnostics / reopen version regression); every closeFile site.
 void LSP_notifyLspFileDidCloseForBuffer(LSP_Data* lsp_datas, const char* path_abs) {
   if (lsp_datas == NULL || !lsp_datas->is_enable || path_abs == NULL || path_abs[0] == '\0') {
- // Is_enable == false (untitled, --no-lsp, no configured server) means
- // No didOpen was ever sent — nothing to close.
+    // Is_enable == false (untitled, --no-lsp, no configured server) means
+    // No didOpen was ever sent — nothing to close.
     return;
   }
 
- // Direct, NON-recovering lookup: closing must NOT resurrect a dead server just
- // To send it a close notification. Skip missing/dead cells; the send no-ops.
+  // Direct, NON-recovering lookup: closing must NOT resurrect a dead server just
+  // To send it a close notification. Skip missing/dead cells; the send no-ops.
   LSPServerLinkedList_Cell* cell = lsp_servers.head;
   while (cell != NULL && strcmp(cell->lsp_server.language, lsp_datas->lang_id) != 0) {
     cell = cell->next;
@@ -72,51 +72,51 @@ void LSP_destroyComputedData(LSP_ComputedData* lsp_payload) {
   if (!lsp_payload) {
     return;
   }
- // Free diagnostics
+  // Free diagnostics
   LSP_destroyDiagnosticList(&lsp_payload->diagnostics);
 
- // Free completions
+  // Free completions
   LSP_destroyCompletionList(&lsp_payload->completions);
 
- // Free hoverlist
+  // Free hoverlist
   LSP_destroyHover(&lsp_payload->hover);
 
- // Free signature help
+  // Free signature help
   LSP_destroySignatureHelp(&lsp_payload->signature_help);
 
- // Free code actions
+  // Free code actions
   LSP_destroyCodeActionList(&lsp_payload->code_actions);
 
- // Free definition-like lists
+  // Free definition-like lists
   LSP_destroyLocationArray(&lsp_payload->gotos);
 }
 
 void LSP_initComputedData(LSP_ComputedData* payload) {
- // TODO create LSP_init***** to avoid initializing every fields of every fields...
+  // TODO create LSP_init***** to avoid initializing every fields of every fields...
 
- // Init diagnostics
+  // Init diagnostics
   LSP_initDiagnosticList(&payload->diagnostics);
 
- // Init completions
+  // Init completions
   payload->completions.completions.items = NULL;
   payload->completions.completions.size = 0;
   payload->completions.isIncomplete = false;
 
- // Init code actions
+  // Init code actions
   LSP_initCodeActionList(&payload->code_actions);
 
- // Init hover
+  // Init hover
   payload->hover.size = 0;
   payload->hover.contents = NULL;
   payload->hover.is_range = false;
 
- // Init signature help
+  // Init signature help
   payload->signature_help.signatures = NULL;
   payload->signature_help.signatures_size = 0;
   payload->signature_help.activeSignature = -1;
   payload->signature_help.activeParameter = -1;
 
- // Init definition-like lists
+  // Init definition-like lists
   payload->gotos.items = NULL;
   payload->gotos.size = 0;
   payload->goto_type = LSP_GOTO_DEFINITION;
@@ -171,16 +171,16 @@ void addLSPServerCellToLSPServerList(LSPServerLinkedList* list, LSPServerLinkedL
 static void recoverDeadLSPServer(LSPServerLinkedList_Cell* cell) {
   LSP_Server* server = &cell->lsp_server;
 
- // Snapshot the language BEFORE teardown — LSP_openLSPServer memsets
- // The struct first; passing &server->language back in would alias a zeroed buffer.
+  // Snapshot the language BEFORE teardown — LSP_openLSPServer memsets
+  // The struct first; passing &server->language back in would alias a zeroed buffer.
   char language[LANGUAGE_ID_LENGTH];
   snprintf(language, sizeof(language), "%s", server->language);
 
   if (cell->death_notified) {
- // Cap already hit and reported: stay dead, stay quiet (no notify spam on
- // Every later LSP call). Features for this language no-op via
- // LSP_isServerReady, exactly as before the fix — but now with a reason the
- // User was told about.
+    // Cap already hit and reported: stay dead, stay quiet (no notify spam on
+    // Every later LSP call). Features for this language no-op via
+    // LSP_isServerReady, exactly as before the fix — but now with a reason the
+    // User was told about.
     return;
   }
 
@@ -194,13 +194,13 @@ static void recoverDeadLSPServer(LSPServerLinkedList_Cell* cell) {
   }
 
   cell->respawn_attempts++;
-  notifyUser(NULL, LOG_WARNING, "LSP server for language '%s' died — respawning (attempt %d of %d).",
-             language, cell->respawn_attempts, LSP_MAX_SERVER_RESPAWNS);
+  notifyUser(NULL, LOG_WARNING, "LSP server for language '%s' died — respawning (attempt %d of %d).", language,
+             cell->respawn_attempts, LSP_MAX_SERVER_RESPAWNS);
 
   LSP_closeLSPServer(server);
   if (!loadNewLSPServer(server, language)) {
- // LSP_openLSPServer already reported why (e.g. exe not found) and left the
- // Struct reset (pid -1, no lock): LSP features for this language no-op.
+    // LSP_openLSPServer already reported why (e.g. exe not found) and left the
+    // Struct reset (pid -1, no lock): LSP features for this language no-op.
     notifyUser(NULL, LOG_ERROR, "Could not respawn the LSP server for language '%s'.", language);
   }
 }
@@ -216,24 +216,24 @@ LSP_Server* getLSPServerForLanguage(LSPServerLinkedList* list, char* language) {
   }
 
   if (cell == NULL) {
- // If the cell is null, it will try to open the lsp_server associated.
+    // If the cell is null, it will try to open the lsp_server associated.
     cell = malloc(sizeof(LSPServerLinkedList_Cell));
     cell->respawn_attempts = 0;
     cell->death_notified = false;
     bool load_result = loadNewLSPServer(&cell->lsp_server, language);
 
- // Open failed.
+    // Open failed.
     if (load_result == false) {
       free(cell);
       return NULL;
     }
 
- // Open success. Adding the lsp_server to the current list.
+    // Open success. Adding the lsp_server to the current list.
     addLSPServerCellToLSPServerList(&lsp_servers, cell);
   }
   else if (cell->lsp_server.is_dead) {
- // A dead cell is no longer terminal — capped respawn (recoverDeadLSPServer).
- // The relaxed is_dead read is deliberate (worst case: one event-loop tick late).
+    // A dead cell is no longer terminal — capped respawn (recoverDeadLSPServer).
+    // The relaxed is_dead read is deliberate (worst case: one event-loop tick late).
     recoverDeadLSPServer(cell);
   }
 
@@ -248,8 +248,8 @@ static char* getLSPWorkspacePath(void) {
 
 void* sendInit(void* args) {
   LSP_Server* container = args;
- // Defense in depth: loadNewLSPServer already refuses a missing workspace
- // Path; abort anyway rather than passing NULL into LSP_initializeServer.
+  // Defense in depth: loadNewLSPServer already refuses a missing workspace
+  // Path; abort anyway rather than passing NULL into LSP_initializeServer.
   char* workspace_path = getLSPWorkspacePath();
   if (workspace_path == NULL) {
     return 0;
@@ -264,8 +264,8 @@ bool loadNewLSPServer(LSP_Server* container, char* language) {
     return false;
   }
 
- // No workspace path: SKIP the launch, NOT a "/" fallback — 
- // Confines server targets to the workspace; a "/" root would expose the whole fs.
+  // No workspace path: SKIP the launch, NOT a "/" fallback —
+  // Confines server targets to the workspace; a "/" root would expose the whole fs.
   if (getLSPWorkspacePath() == NULL) {
     static bool workspace_path_missing_notified = false;
     if (!workspace_path_missing_notified) {
@@ -281,7 +281,7 @@ bool loadNewLSPServer(LSP_Server* container, char* language) {
 
 
   if (opening_result) {
- // Execute the init in another thread to avoid blocking on the opening of a new thread.
+    // Execute the init in another thread to avoid blocking on the opening of a new thread.
     if (pthread_create(&container->init_thread, NULL, sendInit, container) == 0) {
       container->has_init_thread = true;
     }

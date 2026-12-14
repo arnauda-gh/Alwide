@@ -6,24 +6,24 @@
 #include "key_management.h"
 
 void kitty_enable(void) {
- /* Enable flag 1 (disambiguate) and flag 2 (event types/releases) */
+  /* Enable flag 1 (disambiguate) and flag 2 (event types/releases) */
   printf("\033[=1u");
   fflush(stdout);
 }
 
 void kitty_disable(void) {
- /* Reset keyboard mode */
+  /* Reset keyboard mode */
   printf("\033[0u");
   fflush(stdout);
 }
 
 bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_event, int* out_unread) {
- *out_unread = ERR;
+  *out_unread = ERR;
   if (first_char != 27) {
     return false;
   }
 
- /* Patience: Wait up to 100ms for the very first char after Escape */
+  /* Patience: Wait up to 100ms for the very first char after Escape */
   int next = getch();
 
   if (next == ERR) {
@@ -34,26 +34,26 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
   }
 
   if (next != '[' && next != 'O') {
- /* Legacy Fallback: ESC + Enter/Newline is often Shift+Enter or Alt+Enter */
+    /* Legacy Fallback: ESC + Enter/Newline is often Shift+Enter or Alt+Enter */
     if (next == '\r' || next == '\n') {
       event->key_code = 13;
       event->modifiers = 2; /* Map to Shift bitmask */
       event->type = KITTY_EVENT_PRESS;
       return true;
     }
- *out_unread = next;
+    *out_unread = next;
     event->key_code = 27;
     event->modifiers = 1;
     event->type = KITTY_EVENT_PRESS;
     return true;
   }
 
- /* We are inside a sequence (CSI or SS3). Consume until terminator. */
+  /* We are inside a sequence (CSI or SS3). Consume until terminator. */
   char buf[64];
   int len = 0;
   char terminator = '\0';
 
- /* For the body of the sequence, wait up to 100ms per byte */
+  /* For the body of the sequence, wait up to 100ms per byte */
   while (len < (int)sizeof(buf) - 1) {
     int c = getch();
     if (c == ERR) {
@@ -69,14 +69,14 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
   buf[len] = '\0';
 
   if (terminator == '\0') {
- /* Premature end: swallow what we have to avoid garbage */
+    /* Premature end: swallow what we have to avoid garbage */
     event->key_code = -2;
     event->modifiers = 1;
     event->type = KITTY_EVENT_PRESS;
     return true;
   }
 
- /* 1.5 Parse SGR mouse sequence */
+  /* 1.5 Parse SGR mouse sequence */
   if (buf[0] == '<') {
     int button = 0, x = 0, y = 0;
     if (sscanf(buf + 1, "%d;%d;%d", &button, &x, &y) == 3) {
@@ -111,9 +111,9 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON4_PRESSED;
       }
       else if (base_button == 65) {
-        #ifdef BUTTON5_PRESSED
-          mouse_event->bstate |= BUTTON5_PRESSED;
-        #endif
+#ifdef BUTTON5_PRESSED
+        mouse_event->bstate |= BUTTON5_PRESSED;
+#endif
       }
       else if (base_button == 66) {
         mouse_event->bstate |= BUTTON6_PRESSED;
@@ -122,8 +122,8 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON7_PRESSED;
       }
       else if (base_button == 128) {
- /* Press only — SGR reports releases ('m') for buttons 8/9
-           too; acting on both would navigate twice per click. */
+        /* Press only — SGR reports releases ('m') for buttons 8/9
+                  too; acting on both would navigate twice per click. */
         if (terminator == 'M') {
           mouse_event->bstate |= BUTTON8_PRESSED;
         }
@@ -168,7 +168,7 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
     }
   }
   else if (terminator == 'M' && len == 0) {
- /* Legacy X10/Xterm mouse sequence: \033[M + 3 bytes */
+    /* Legacy X10/Xterm mouse sequence: \033[M + 3 bytes */
     int b = getch();
     int x = getch();
     int y = getch();
@@ -205,9 +205,9 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON4_PRESSED;
       }
       else if (base_button == 65) {
-        #ifdef BUTTON5_PRESSED
+#ifdef BUTTON5_PRESSED
         mouse_event->bstate |= BUTTON5_PRESSED;
-        #endif
+#endif
       }
       else if (base_button == 66) {
         mouse_event->bstate |= BUTTON6_PRESSED;
@@ -244,7 +244,7 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
     }
   }
 
- /* 1. Parse parameters manually to handle empty fields (e.g., [;5A) */
+  /* 1. Parse parameters manually to handle empty fields (e.g., [;5A) */
   int p[3] = {1, 1, 1};
   int p_idx = 0;
   char* ptr = buf;
@@ -268,7 +268,7 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
 
   int p1 = p[0], p2 = p[1], p3 = p[2];
 
- /* 2. Map terminators */
+  /* 2. Map terminators */
   event->modifiers = p2;
   event->type = (KittyEventType)p3;
 
@@ -277,7 +277,7 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
     return true;
   }
 
- /* Map ANSI terminators */
+  /* Map ANSI terminators */
   switch (terminator) {
     case 'A':
       event->key_code = 57352;
@@ -343,7 +343,7 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
 bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
   int key = event->key_code;
   if (key == H_KEY_MOUSE || key == H_KEY_PASTE_START || key == H_KEY_PASTE_END) {
- *out_unified = key;
+    *out_unified = key;
     return true;
   }
   int mods = event->modifiers;
@@ -368,7 +368,7 @@ bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
     unified_mods |= K_MOD_SUPER;
   }
 
- /* Filter releases: pass only modifier key state changes or Ctrl releases */
+  /* Filter releases: pass only modifier key state changes or Ctrl releases */
   bool is_release = (event->type == KITTY_EVENT_RELEASE);
   if (is_release) {
     bool is_mod_key = (key >= 57441 && key <= 57452);
@@ -434,7 +434,7 @@ bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
     }
   }
   else if (key >= 57399 && key <= 57427) {
- /* Numpad Mapping */
+    /* Numpad Mapping */
     switch (key) {
       case 57399:
         translated_key = '0';
@@ -552,9 +552,9 @@ bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
   }
 
   if (is_functional) {
- *out_unified = K_SPECIAL(unified_mods, translated_key);
+    *out_unified = K_SPECIAL(unified_mods, translated_key);
     if (is_release) {
- *out_unified |= K_FLAG_RELEASE;
+      *out_unified |= K_FLAG_RELEASE;
     }
     return true;
   }
@@ -563,16 +563,16 @@ bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
     if (translated_key >= 'A' && translated_key <= 'Z') {
       translated_key += ('a' - 'A');
     }
- *out_unified = K_SPECIAL(unified_mods, translated_key);
+    *out_unified = K_SPECIAL(unified_mods, translated_key);
     if (is_release) {
- *out_unified |= K_FLAG_RELEASE;
+      *out_unified |= K_FLAG_RELEASE;
     }
   }
   else {
     if (shift && translated_key >= 'a' && translated_key <= 'z') {
       translated_key -= ('a' - 'A');
     }
- *out_unified = translated_key;
+    *out_unified = translated_key;
   }
 
   return true;

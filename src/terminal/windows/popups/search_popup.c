@@ -30,19 +30,19 @@ static void paint_search_popup(gui_TPW* popup, void* payload) {
   werase(w);
   box(w, 0, 0);
 
- // Centered Premium Title
+  // Centered Premium Title
   wattron(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
   mvwprintw(w, 0, (width - 16) / 2, " [ Find Text ] ");
   wattroff(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
 
- // Options status
+  // Options status
   mvwprintw(w, 1, 2, "[Aa] Case-sensitive: %s (Ctrl+G to toggle)", state->case_sensitive ? "ON" : "OFF");
 
- // Query Field
+  // Query Field
   mvwprintw(w, 2, 2, "Search: ");
   renderTextBuffer(w, &state->query_buffer, 10, 2, width - 12, 1);
 
- // Status message / Instruction footer
+  // Status message / Instruction footer
   if (state->last_search_failed) {
     wattron(w, COLOR_PAIR(ERROR_COLOR_PAIR) | A_BOLD);
     mvwprintw(w, 3, 2, "Status: No matches found!");
@@ -92,7 +92,7 @@ static bool input_search_popup(gui_TPW* popup, int key, MEVENT* m_event, void* p
   SearchPopupContext* state = (SearchPopupContext*)payload;
   FileContainer* fc = &state->ctx->files[state->ctx->current_file_index];
 
- // 2. Ctrl+G: Toggle Case Sensitivity
+  // 2. Ctrl+G: Toggle Case Sensitivity
   if (key == K_SPECIAL(K_MOD_CTRL, 'g')) {
     state->case_sensitive = !state->case_sensitive;
     perform_incremental_search(state);
@@ -100,7 +100,7 @@ static bool input_search_popup(gui_TPW* popup, int key, MEVENT* m_event, void* p
     return true;
   }
 
- // 3. ENTER / Find Next
+  // 3. ENTER / Find Next
   if (key == H_KEY_ENTER) {
     Cursor start = tryToReachAbsPosition(state->query_buffer.cursor, 1, 0);
     Cursor end = tryToReachAbsPosition(state->query_buffer.cursor, INT_MAX, INT_MAX);
@@ -123,7 +123,7 @@ static bool input_search_popup(gui_TPW* popup, int key, MEVENT* m_event, void* p
     return true;
   }
 
- // 4. Ctrl+P: Find Prev
+  // 4. Ctrl+P: Find Prev
   if (key == K_SPECIAL(K_MOD_CTRL, 'p')) {
     Cursor start = tryToReachAbsPosition(state->query_buffer.cursor, 1, 0);
     Cursor end = tryToReachAbsPosition(state->query_buffer.cursor, INT_MAX, INT_MAX);
@@ -146,14 +146,14 @@ static bool input_search_popup(gui_TPW* popup, int key, MEVENT* m_event, void* p
     return true;
   }
 
- // 5. Delegate text editing, navigation, selection, copy/cut/paste, and undo/redo
+  // 5. Delegate text editing, navigation, selection, copy/cut/paste, and undo/redo
   if (tb_handleKey(&state->query_buffer, key, NULL)) {
     perform_incremental_search(state);
     gui_updateGUI(&state->ctx->gui_context);
     return true;
   }
 
- // Consume any other key inputs so they do not fall back into the editor
+  // Consume any other key inputs so they do not fall back into the editor
   return true;
 }
 
@@ -187,8 +187,8 @@ void gui_openSearchPopup(EditorContext* ctx, char* query) {
   FileContainer* fc = &ctx->files[ctx->current_file_index];
   state->initial_cursor = fc->cursor;
 
- // Position at the bottom-right corner: height=5, width=50
-  gui_showTPWPositioned(&ctx->gui_context, 5, 50, GUI_TPW_POS_BOTTOM_RIGHT, paint_search_popup,
-                                    input_search_popup, destroy_search_popup, state);
+  // Position at the bottom-right corner: height=5, width=50
+  gui_showTPWPositioned(&ctx->gui_context, 5, 50, GUI_TPW_POS_BOTTOM_RIGHT, paint_search_popup, input_search_popup,
+                        destroy_search_popup, state);
   gui_updateGUI(&ctx->gui_context);
 }

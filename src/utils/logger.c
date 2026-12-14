@@ -47,7 +47,7 @@ void notifyUser(EditorContext* ctx, LogLevel level, const char* format, ...) {
   vsnprintf(message, sizeof(message), format, args);
   va_end(args);
 
- // 1. Log to stderr (logs.txt)
+  // 1. Log to stderr (logs.txt)
   time_t now = time(NULL);
   struct tm* tm_info = localtime(&now);
   char time_str[26];
@@ -68,7 +68,7 @@ void notifyUser(EditorContext* ctx, LogLevel level, const char* format, ...) {
     fflush(stderr);
   }
 
- // 2. Visual notification if above threshold
+  // 2. Visual notification if above threshold
   if (ctx == NULL) {
     ctx = active_context;
   }

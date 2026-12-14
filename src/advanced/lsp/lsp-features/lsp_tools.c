@@ -12,37 +12,37 @@
 #include "../../tree-sitter/tree_manager.h"
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
-                   PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
- // Malformed edits carry new_text == NULL — skip them; inserting ""
- // Would silently delete the range.
+                   PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
+  // Malformed edits carry new_text == NULL — skip them; inserting ""
+  // Would silently delete the range.
   if (text_edit->new_text == NULL) {
     return;
   }
 
- // As a text edit can represent a "replacement" we have to handle this deleting old text and inserting new text after.
- // Delete part
- *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos1);
+  // As a text edit can represent a "replacement" we have to handle this deleting old text and inserting new text after.
+  // Delete part
+  *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos1);
   Cursor end = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos2);
   deleteSelectionWithState(history_p, cursor, &end, payload_state_change);
- // Insert part
- *cursor = insertCharArrayAtCursorWithState(history_p, *cursor, text_edit->new_text, payload_state_change, tab);
+  // Insert part
+  *cursor = insertCharArrayAtCursorWithState(history_p, *cursor, text_edit->new_text, payload_state_change, tab);
 }
 
 void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, int edits_size, History** history_p,
-                         PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
+                         PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
   if (edits_size <= 0) {
     return;
   }
 
- // Sort edits from bottom to top to avoid offset issues
+  // Sort edits from bottom to top to avoid offset issues
   qsort(edits, edits_size, sizeof(LSP_TextEdit), compareTextEdit);
 
- // Tracker for the cursor position (0-based LSP)
+  // Tracker for the cursor position (0-based LSP)
   LSP_Position tracker = LSP_pos_from_cursor(lsp, *cursor);
 
   for (int i = 0; i < edits_size; i++) {
- // Skip malformed edits (new_text == NULL) before any tracker
- // Arithmetic — they are not applied, so the cursor must not shift for them.
+    // Skip malformed edits (new_text == NULL) before any tracker
+    // Arithmetic — they are not applied, so the cursor must not shift for them.
     if (edits[i].new_text == NULL) {
       continue;
     }
@@ -51,27 +51,27 @@ void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, i
     LSP_Position edit_end = edits[i].range.pos2;
     LSP_Position new_text_end = calculateEndPos(lsp, edit_start, edits[i].new_text);
 
- // Apply the edit
+    // Apply the edit
     applyTextEdit(lsp, cursor, &edits[i], history_p, payload_state_change, tab);
 
- // Track the cursor shift
+    // Track the cursor shift
     if (compareLSPPos(tracker, edit_end) >= 0) {
- // Tracker is AFTER or AT the end of the original edit range
+      // Tracker is AFTER or AT the end of the original edit range
       if (tracker.row == edit_end.row) {
- // Tracker is on the same line as the end of the edit
+        // Tracker is on the same line as the end of the edit
         tracker.column = new_text_end.column + (tracker.column - edit_end.column);
       }
       tracker.row += (new_text_end.row - edit_end.row);
     }
     else if (compareLSPPos(tracker, edit_start) > 0) {
- // Tracker is INSIDE the edit range
- // Move tracker to the end of the new text
+      // Tracker is INSIDE the edit range
+      // Move tracker to the end of the new text
       tracker = new_text_end;
     }
   }
 
- // Restore cursor at tracked position
- *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, tracker);
+  // Restore cursor at tracked position
+  *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, tracker);
 }
 
 static bool listContainsName(const char* buf, const char* name) {
@@ -181,7 +181,7 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
         active_modified = true;
       }
       else {
- *refresh_ofw_ptr = true;
+        *refresh_ofw_ptr = true;
         if (!listContainsName(newly_opened_names, bname)) {
           other_open_count++;
           appendUniqueName(other_open_names, sizeof(other_open_names), bname);
@@ -199,8 +199,8 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
       openNewFile(canonical_path, data->files_state.files, data->files_state.size, data->files_state.current_file_index,
                   refresh_ofw_ptr, refresh_local_ptr);
       int new_idx = *data->files_state.current_file_index;
- /* Restore active tab focus while keeping the new buffer loaded. */
- *data->files_state.current_file_index = saved_active;
+      /* Restore active tab focus while keeping the new buffer loaded. */
+      *data->files_state.current_file_index = saved_active;
 
       if (new_idx >= 0 && new_idx < *data->files_state.size) {
         FileContainer* new_fc = &(*data->files_state.files)[new_idx];
@@ -217,7 +217,7 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
   }
 
   if (opened_any && active_idx >= 0 && active_idx < *data->files_state.size) {
- /* Refresh cursor pointer in case openNewFile() reallocated the files array. */
+    /* Refresh cursor pointer in case openNewFile() reallocated the files array. */
     FileContainer* active_fc = &(*data->files_state.files)[active_idx];
     data->cursor = &active_fc->cursor;
     if (active_modified && active_fc->highlight_data.is_active) {
@@ -239,8 +239,8 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
 int compareTextEdit(const void* e1_p, const void* e2_p) {
   LSP_TextEdit* e1 = (LSP_TextEdit*)e1_p;
   LSP_TextEdit* e2 = (LSP_TextEdit*)e2_p;
- // Qsort needs a strict weak ordering — 0 only for fully equal edits;
- // Bottom-to-top, end position as stable secondary key (deterministic for same-position edits).
+  // Qsort needs a strict weak ordering — 0 only for fully equal edits;
+  // Bottom-to-top, end position as stable secondary key (deterministic for same-position edits).
   if (e1->range.pos1.row < e2->range.pos1.row) {
     return 1;
   }

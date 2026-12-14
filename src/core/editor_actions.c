@@ -65,8 +65,8 @@ static void appendPasteByte(char** buf, size_t* len, size_t* cap, size_t* droppe
       }
       return;
     }
- *buf = grown;
- *cap = new_cap;
+    *buf = grown;
+    *cap = new_cap;
   }
   (*buf)[(*len)++] = c;
 }
@@ -88,12 +88,12 @@ static bool hasFocusedTPW(gui_Context* gui) {
 
 static void handleTabInsertion(FileContainer* fc, Cursor* cursor) {
   if (!LF_tab_use_space(fc->feature)) {
- *cursor = insertCharInLineC(*cursor, unicode_to_utf8('\t'));
+    *cursor = insertCharInLineC(*cursor, unicode_to_utf8('\t'));
   }
   else {
     int tab_size = LF_tab_size(fc->feature);
     for (int i = 0; i < tab_size; i++) {
- *cursor = insertCharInLineC(*cursor, unicode_to_utf8(' '));
+      *cursor = insertCharInLineC(*cursor, unicode_to_utf8(' '));
     }
   }
 }
@@ -103,20 +103,20 @@ static void handleTabInsertion(FileContainer* fc, Cursor* cursor) {
 // ---------------------------------------------------------------------------
 
 bool act_Quit(EditorContext* ctx, EventLoopAction* out_action) {
- // While the close-confirmation popup is focused, let it handle Ctrl+Q
- // (cancel); hijacking it into the quit flow would bypass the prompt.
+  // While the close-confirmation popup is focused, let it handle Ctrl+Q
+  // (cancel); hijacking it into the quit flow would bypass the prompt.
   if (gui_isClosePopupActive(ctx)) {
     return false;
   }
 
- // Save-as flow: while the save-as filename popup is focused, let it handle
- // Ctrl+Q (cancel) instead of opening the quit popup on top of it.
+  // Save-as flow: while the save-as filename popup is focused, let it handle
+  // Ctrl+Q (cancel) instead of opening the quit popup on top of it.
   if (gui_isSaveAsPopupActive(ctx)) {
     return false;
   }
 
   if (gui_isQuitPopupActive(ctx)) {
- *out_action = EVENT_QUIT;
+    *out_action = EVENT_QUIT;
     return true;
   }
 
@@ -130,23 +130,23 @@ bool act_Quit(EditorContext* ctx, EventLoopAction* out_action) {
 
   if (any_edited) {
     gui_openQuitPopup(ctx);
- *out_action = EVENT_CONTINUE;
+    *out_action = EVENT_CONTINUE;
     return true;
   }
 
- *out_action = EVENT_QUIT;
+  *out_action = EVENT_QUIT;
   return true;
 }
 
 void act_CloseBuffer(EditorContext* ctx) {
- // Never destroy an edited buffer silently — confirm first with the
- // Save/discard/cancel popup; unedited buffers still close instantly.
+  // Never destroy an edited buffer silently — confirm first with the
+  // Save/discard/cancel popup; unedited buffers still close instantly.
   if (ctx->file_count > 1 && isFileEdited(&ctx->files[ctx->current_file_index])) {
     gui_openClosePopup(ctx, ctx->current_file_index);
     return;
   }
- // Send didClose before closeFile destroys the buffer; mirror
- // CloseFile's keep-one-buffer guard. The popup path sends its own.
+  // Send didClose before closeFile destroys the buffer; mirror
+  // CloseFile's keep-one-buffer guard. The popup path sends its own.
   if (ctx->file_count > 1) {
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);
@@ -157,8 +157,8 @@ void act_CloseBuffer(EditorContext* ctx) {
 }
 
 bool act_SaveNoneStatus(EditorContext* ctx) {
- // Superseded by the save-as flow: untitled buffers open the filename
- // Popup (cancel keeps the buffer intact); saved buffers take the normal path.
+  // Superseded by the save-as flow: untitled buffers open the filename
+  // Popup (cancel keeps the buffer intact); saved buffers take the normal path.
   FileContainer* fc = &ctx->files[ctx->current_file_index];
   if (fc->io_file.status != NONE) {
     return false;
@@ -176,15 +176,15 @@ bool act_SaveAsCommit(EditorContext* ctx, int file_index, char* path) {
     return false; // Defensive: save-as only renames untitled buffers.
   }
 
- // Make the io_file look like a normal file buffer BEFORE invoking the
- // Existing save: setupFile() is the same primitive the open path uses —
- // Relative paths resolve against the editor CWD, path_args/path_abs are
- // Filled and status becomes EXIST (target on disk) or DONT_EXIST (new file).
+  // Make the io_file look like a normal file buffer BEFORE invoking the
+  // Existing save: setupFile() is the same primitive the open path uses —
+  // Relative paths resolve against the editor CWD, path_args/path_abs are
+  // Filled and status becomes EXIST (target on disk) or DONT_EXIST (new file).
   setupFile(path, &fc->io_file);
 
   if (!saveFileContainer(fc)) {
- // Revert to untitled if the target never reached EXIST, so a later Ctrl+S
- // Can never trip 's assert on a half-saved DONT_EXIST file.
+    // Revert to untitled if the target never reached EXIST, so a later Ctrl+S
+    // Can never trip 's assert on a half-saved DONT_EXIST file.
     if (fc->io_file.status != EXIST) {
       fc->io_file.status = NONE;
       snprintf(fc->io_file.path_args, sizeof(fc->io_file.path_args), "untitled");
@@ -194,12 +194,11 @@ bool act_SaveAsCommit(EditorContext* ctx, int file_index, char* path) {
     return false;
   }
 
- // Post-save wiring identical to the Ctrl+S saved-file body (act_Save; minus
- // The LSP formatting step: an untitled buffer has no LSP engaged, and the
- // Normal save path engages no LSP either — didOpen only happens at file
- // Open).
-  setlastFilePosition(fc->io_file.path_abs, cursor_row(fc->cursor), cursor_col(fc->cursor), fc->screen_x,
-                      fc->screen_y);
+  // Post-save wiring identical to the Ctrl+S saved-file body (act_Save; minus
+  // The LSP formatting step: an untitled buffer has no LSP engaged, and the
+  // Normal save path engages no LSP either — didOpen only happens at file
+  // Open).
+  setlastFilePosition(fc->io_file.path_abs, cursor_row(fc->cursor), cursor_col(fc->cursor), fc->screen_x, fc->screen_y);
   if (!saveCurrentStateControl(*fc->history_root, fc->history_frame, fc->io_file.path_abs)) {
     notifyUser(ctx, LOG_WARNING, "Failed to save undo history state.");
   }
@@ -262,8 +261,8 @@ void act_BracketedPaste(EditorContext* ctx) {
   while (true) {
     int raw = getch();
     if (raw == ERR) {
- /* Idle is not the end of a paste — keep draining until the
- * Progress deadline expires (fragmented links split pastes). */
+      /* Idle is not the end of a paste — keep draining until the
+       * Progress deadline expires (fragmented links split pastes). */
       if (diff2Time(timeInMilliseconds(), last_byte) >= PASTE_STALL_DEADLINE_MS) {
         break;
       }
@@ -271,7 +270,7 @@ void act_BracketedPaste(EditorContext* ctx) {
     }
     last_byte = timeInMilliseconds();
     if (raw < 0 || raw > 255) {
- /* Skip ncurses multi-byte keycodes (e.g. KEY_RESIZE) before casting to byte. */
+      /* Skip ncurses multi-byte keycodes (e.g. KEY_RESIZE) before casting to byte. */
       continue;
     }
     unsigned char uc = (unsigned char)raw;
@@ -323,8 +322,8 @@ void act_BracketedPaste(EditorContext* ctx) {
                PASTE_STALL_DEADLINE_MS);
   }
   if (dropped > 0) {
-    notifyUser(ctx, LOG_WARNING, "paste truncated: %zu byte(s) dropped at the %zu byte limit.",
-               dropped, MAX_PASTE_BYTES);
+    notifyUser(ctx, LOG_WARNING, "paste truncated: %zu byte(s) dropped at the %zu byte limit.", dropped,
+               MAX_PASTE_BYTES);
   }
 
   if (paste_buf == NULL || paste_len == 0) {
@@ -349,14 +348,14 @@ void act_BracketedPaste(EditorContext* ctx) {
     gui_closeEDWPopup(&ctx->gui_context);
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     deleteSelectionWithState(&fc->history_frame, &fc->cursor, &fc->select_cursor, &ctx->payload_state_change);
-    fc->cursor = insertCharArrayAtCursorWithState(&fc->history_frame, fc->cursor, paste_buf,
-                                                  &ctx->payload_state_change, LF_tab(fc->feature));
+    fc->cursor = insertCharArrayAtCursorWithState(&fc->history_frame, fc->cursor, paste_buf, &ctx->payload_state_change,
+                                                  LF_tab(fc->feature));
     setDesiredColumn(fc->cursor, &fc->desired_column);
     gui_updateEDW(&ctx->gui_context);
   }
   else {
- /* The file explorer (the only other panel) has no paste target —
- * Say so instead of swallowing the paste silently. */
+    /* The file explorer (the only other panel) has no paste target —
+     * Say so instead of swallowing the paste silently. */
     notifyUser(ctx, LOG_WARNING, "Paste ignored: the file explorer is focused, not the editor.");
   }
 
@@ -364,8 +363,8 @@ void act_BracketedPaste(EditorContext* ctx) {
 }
 
 void act_Resize(EditorContext* ctx) {
- // A shrink can leave few_width >= COLS, pushing the editor windows
- // Off-screen; gui_resizeFEW(-1) re-clamps and re-lays out OFW/EDW.
+  // A shrink can leave few_width >= COLS, pushing the editor windows
+  // Off-screen; gui_resizeFEW(-1) re-clamps and re-lays out OFW/EDW.
   gui_FEW* few = &ctx->gui_context.few_context;
   if (few->few != NULL && few->few_width > COLS - FILE_EXPLORER_WIDTH_RESERVE) {
     gui_resizeFEW(&ctx->gui_context, -1);
@@ -387,7 +386,7 @@ void act_MoveRight(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   if (cursor_is_disabled(*select_cursor)) {
- *cursor = moveRight(*cursor);
+    *cursor = moveRight(*cursor);
     if (areChar_U8Equals(getCharAtCursor(*cursor), readChar_U8FromCharArray(")")) &&
         ctx->gui_context.edw_context.pow_owner == SIGNATURE_HELP) {
       gui_closeEDWPopup(&ctx->gui_context);
@@ -409,7 +408,7 @@ void act_MoveLeft(EditorContext* ctx) {
         ctx->gui_context.edw_context.pow_owner == SIGNATURE_HELP) {
       gui_closeEDWPopup(&ctx->gui_context);
     }
- *cursor = moveLeft(*cursor);
+    *cursor = moveLeft(*cursor);
   }
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_LEFT);
   setDesiredColumn(*cursor, desired_column);
@@ -422,7 +421,7 @@ void act_MoveUp(EditorContext* ctx) {
   Cursor* select_cursor = &fc->select_cursor;
   int* desired_column = &fc->desired_column;
 
- *cursor = moveUp(*cursor, *desired_column);
+  *cursor = moveUp(*cursor, *desired_column);
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_LEFT);
   gui_closeEDWPopup(&ctx->gui_context);
 }
@@ -433,7 +432,7 @@ void act_MoveDown(EditorContext* ctx) {
   Cursor* select_cursor = &fc->select_cursor;
   int* desired_column = &fc->desired_column;
 
- *cursor = moveDown(*cursor, *desired_column);
+  *cursor = moveDown(*cursor, *desired_column);
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_RIGHT);
   gui_closeEDWPopup(&ctx->gui_context);
 }
@@ -445,7 +444,7 @@ void act_SelectRight(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveRight(*cursor);
+  *cursor = moveRight(*cursor);
   setDesiredColumn(*cursor, desired_column);
 }
 
@@ -456,7 +455,7 @@ void act_SelectLeft(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveLeft(*cursor);
+  *cursor = moveLeft(*cursor);
   setDesiredColumn(*cursor, desired_column);
 }
 
@@ -467,7 +466,7 @@ void act_SelectUp(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveUp(*cursor, *desired_column);
+  *cursor = moveUp(*cursor, *desired_column);
   gui_closeEDWPopup(&ctx->gui_context);
 }
 
@@ -478,7 +477,7 @@ void act_SelectDown(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveDown(*cursor, *desired_column);
+  *cursor = moveDown(*cursor, *desired_column);
   gui_closeEDWPopup(&ctx->gui_context);
 }
 
@@ -489,7 +488,7 @@ void act_MoveWordRight(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_RIGHT);
- *cursor = moveToNextWord(*cursor);
+  *cursor = moveToNextWord(*cursor);
   if (areChar_U8Equals(getCharAtCursor(*cursor), readChar_U8FromCharArray(")")) &&
       ctx->gui_context.edw_context.pow_owner == SIGNATURE_HELP) {
     gui_closeEDWPopup(&ctx->gui_context);
@@ -509,7 +508,7 @@ void act_MoveWordLeft(EditorContext* ctx) {
       ctx->gui_context.edw_context.pow_owner == SIGNATURE_HELP) {
     gui_closeEDWPopup(&ctx->gui_context);
   }
- *cursor = moveToPreviousWord(*cursor);
+  *cursor = moveToPreviousWord(*cursor);
   setDesiredColumn(*cursor, desired_column);
   askCompletion(&ctx->gui_context, fc, true, false);
 }
@@ -521,7 +520,7 @@ void act_SelectWordRight(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveToNextWord(*cursor);
+  *cursor = moveToNextWord(*cursor);
   setDesiredColumn(*cursor, desired_column);
 }
 
@@ -532,7 +531,7 @@ void act_SelectWordLeft(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveToPreviousWord(*cursor);
+  *cursor = moveToPreviousWord(*cursor);
   setDesiredColumn(*cursor, desired_column);
 }
 
@@ -561,13 +560,13 @@ void act_GoToBegin(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_LEFT);
- *cursor = goToBegin(*cursor);
+  *cursor = goToBegin(*cursor);
   setDesiredColumn(*cursor, desired_column);
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_RIGHT);
- *cursor = moveToNextWord(*cursor);
+  *cursor = moveToNextWord(*cursor);
   setDesiredColumn(*cursor, desired_column);
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_LEFT);
- *cursor = moveToPreviousWord(*cursor);
+  *cursor = moveToPreviousWord(*cursor);
   setDesiredColumn(*cursor, desired_column);
   gui_closeEDWPopup(&ctx->gui_context);
 }
@@ -579,7 +578,7 @@ void act_GoToEnd(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_RIGHT);
- *cursor = goToEnd(*cursor);
+  *cursor = goToEnd(*cursor);
   setDesiredColumn(*cursor, desired_column);
 }
 
@@ -590,7 +589,7 @@ void act_SelectToEnd(EditorContext* ctx) {
   int* desired_column = &fc->desired_column;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = goToEnd(*cursor);
+  *cursor = goToEnd(*cursor);
   setDesiredColumn(*cursor, desired_column);
   gui_closeEDWPopup(&ctx->gui_context);
 }
@@ -608,8 +607,7 @@ void act_Undo(EditorContext* ctx) {
   History** history_frame = &fc->history_frame;
 
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_LEFT);
- *cursor =
-    undo(history_frame, *cursor, globalOnStateChange, (long*)&ctx->payload_state_change, LF_tab(fc->feature));
+  *cursor = undo(history_frame, *cursor, globalOnStateChange, (long*)&ctx->payload_state_change, LF_tab(fc->feature));
   ctx->old_history_frame = NULL;
   setDesiredColumn(*cursor, desired_column);
   gui_updateEDW(&ctx->gui_context);
@@ -624,8 +622,7 @@ void act_Redo(EditorContext* ctx) {
   History** history_frame = &fc->history_frame;
 
   setSelectCursorOff(cursor, select_cursor, SELECT_OFF_LEFT);
- *cursor =
-    redo(history_frame, *cursor, globalOnStateChange, (long*)&ctx->payload_state_change, LF_tab(fc->feature));
+  *cursor = redo(history_frame, *cursor, globalOnStateChange, (long*)&ctx->payload_state_change, LF_tab(fc->feature));
   ctx->old_history_frame = NULL;
   setDesiredColumn(*cursor, desired_column);
   gui_updateEDW(&ctx->gui_context);
@@ -637,8 +634,8 @@ void act_SelectAll(EditorContext* ctx) {
   Cursor* cursor = &fc->cursor;
   Cursor* select_cursor = &fc->select_cursor;
 
- *select_cursor = tryToReachAbsPosition(*cursor, 1, 0);
- *cursor = tryToReachAbsPosition(*cursor, INT_MAX, INT_MAX);
+  *select_cursor = tryToReachAbsPosition(*cursor, 1, 0);
+  *cursor = tryToReachAbsPosition(*cursor, INT_MAX, INT_MAX);
 }
 
 void act_Search(EditorContext* ctx) {
@@ -674,12 +671,11 @@ void act_Paste(EditorContext* ctx) {
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
   CursorDescriptor tmp = cursor_to_desc(*cursor);
   bool clip_error = false;
- *cursor = loadFromClipBoard(fc, &clip_error);
+  *cursor = loadFromClipBoard(fc, &clip_error);
   if (clip_error) {
- /* Notify on ANY clipboard paste error — policy lives in core (where
- * NotifyUser is); clipboard_manager only reports via paste_error. */
-    notifyUser(ctx, LOG_WARNING,
-               "Clipboard paste failed or stalled — pasted content may be incomplete.");
+    /* Notify on ANY clipboard paste error — policy lives in core (where
+     * NotifyUser is); clipboard_manager only reports via paste_error. */
+    notifyUser(ctx, LOG_WARNING, "Clipboard paste failed or stalled — pasted content may be incomplete.");
   }
   saveAction(history_frame, createInsertAction(*cursor, tmp), globalOnStateChange, cursor,
              (long*)&ctx->payload_state_change);
@@ -705,7 +701,7 @@ void act_NewLine(EditorContext* ctx) {
   gui_closeEDWPopup(&ctx->gui_context);
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
   CursorDescriptor tmp = cursor_to_desc(*cursor);
- *cursor = insertNewLineInLineC(*cursor);
+  *cursor = insertNewLineInLineC(*cursor);
   saveAction(history_frame, createInsertAction(*cursor, tmp), globalOnStateChange, cursor,
              (long*)&ctx->payload_state_change);
   setDesiredColumn(*cursor, desired_column);
@@ -721,7 +717,7 @@ void act_DeleteWordBackward(EditorContext* ctx) {
   LSP_Data* lsp_data = &fc->lsp_datas;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveToPreviousWord(*cursor);
+  *cursor = moveToPreviousWord(*cursor);
   bool need_reask_signature = adaptSignatureHelpOnDelete(*cursor, *select_cursor, lsp_data, ctx);
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
   setDesiredColumn(*cursor, desired_column);
@@ -745,7 +741,7 @@ void act_DeleteBackward(EditorContext* ctx) {
       askCompletion(&ctx->gui_context, fc, false, false);
       return;
     }
- *select_cursor = moveLeft(*cursor);
+    *select_cursor = moveLeft(*cursor);
   }
   bool need_reask_signature = adaptSignatureHelpOnDelete(*cursor, *select_cursor, lsp_data, ctx);
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
@@ -764,7 +760,7 @@ void act_DeleteForward(EditorContext* ctx) {
   History** history_frame = &fc->history_frame;
 
   if (cursor_is_disabled(*select_cursor)) {
- *select_cursor = moveRight(*cursor);
+    *select_cursor = moveRight(*cursor);
   }
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
   setDesiredColumn(*cursor, desired_column);
@@ -780,7 +776,7 @@ void act_DeleteWordForward(EditorContext* ctx) {
   History** history_frame = &fc->history_frame;
 
   setSelectCursorOn(*cursor, select_cursor);
- *cursor = moveToNextWord(*cursor);
+  *cursor = moveToNextWord(*cursor);
   deleteSelectionWithState(history_frame, cursor, select_cursor, &ctx->payload_state_change);
   setDesiredColumn(*cursor, desired_column);
   askCompletion(&ctx->gui_context, fc, false, false);

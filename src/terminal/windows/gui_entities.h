@@ -33,22 +33,22 @@ struct gui_TPW {
 
 
 typedef struct {
- // NCurses items
+  // NCurses items
   WINDOW* ofw; // Opened Files Window
 
- // Local data
+  // Local data
   bool refresh_ofw; // Need to reprint opened file window
 
   int current_file_offset;
   int ofw_height; // Height of Opened Files Window. 0 => Disabled on start.   OPENED_FILE_WINDOW_HEIGHT => Enabled on
- // Start.
+                  // Start.
 } gui_OFW;
 
 typedef struct {
- // NCurses items
+  // NCurses items
   WINDOW* few; // File Explorer Window
 
- // Local data
+  // Local data
   bool refresh_few; // Need to reprint file explorer window
 
   int few_width; // File explorer width
@@ -62,22 +62,22 @@ typedef struct {
 typedef enum { DIAGNOSTICS, COMPLETION, HOVER_DIAGNOSTICS, GOTO_CHOICE, SIGNATURE_HELP, NO_OWNER } PopupOwner;
 
 typedef struct {
- // NCurses items
+  // NCurses items
   WINDOW* ftw; // File Text Window
   WINDOW* lnw; // Line Number Window
   WINDOW* pow; // Popup Window
   WINDOW* sbw; // Status Bar Window
 
- // Local data
+  // Local data
   bool refresh_edw;        // Need to reprint editor window
   bool show_sbw;           // Status Bar Toggle
   bool sbw_hovered;        // Status Bar Hover state
   bool sbw_button_hovered; // Status Bar Button Hover state
 
- // Lnw vars
+  // Lnw vars
   int length_line_number;
 
- // Popup vars
+  // Popup vars
   bool show_pow;
   PopupOwner pow_owner;
   int item_selected;
@@ -102,22 +102,22 @@ struct Notification {
 typedef enum { PANEL_EDITOR, PANEL_FILE_EXPLORER } FocusedPanel;
 
 struct gui_Context {
- // Init GUI vars
+  // Init GUI vars
   gui_EDW edw_context; // Editor Window Context
   gui_OFW ofw_context; // Opened File Context
   gui_FEW few_context; // File Explorer Context
 
- // Used to set the window where start mouse drag
+  // Used to set the window where start mouse drag
   WINDOW* focus_w;
 
- // Track active keyboard focus panel
+  // Track active keyboard focus panel
   FocusedPanel focused_panel;
 
- // Toplevel popup list head
+  // Toplevel popup list head
   gui_TPW* toplevel_popups;
   bool refresh_tpw;
 
- // Notifications
+  // Notifications
   Notification* active_notifications;
   int notification_count;
 };

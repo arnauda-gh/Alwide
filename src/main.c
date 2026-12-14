@@ -32,82 +32,83 @@ Workspace workspace_settings;
 
 int main(int argc, char** argv) {
   CliOptions cli = cli_parseArgs(argc, argv);
- // Usage errors and --help are handled before any terminal/config setup.
+  // Usage errors and --help are handled before any terminal/config setup.
   cli_handleUsage(&cli);
- /// --- Setup Program ---
+  /// --- Setup Program ---
   setupProgramEnvironnemnt();
 
- /// --- Init global vars ---
- // Load config (CWD./assets only via the explicit --dev-assets flag)
+  /// --- Init global vars ---
+  // Load config (CWD./assets only via the explicit --dev-assets flag)
   config = loadConfig(cli.dev_assets);
- // Language features
+  // Language features
   LF_loadLanguageFeatures();
- // Parser Datas
+  // Parser Datas
   initParserList(&parsers);
- // LSP Datas
+  // LSP Datas
   initLSPServerList(&lsp_servers);
   setLSPServersDisabled(&lsp_servers, cli.disable_lsp);
 
- /// --- Initiate EditorContext ---
+  /// --- Initiate EditorContext ---
   EditorContext ctx;
   initDefaultContext(cli.file_count, &ctx);
   setActiveContext(&ctx);
- // Init context structs
+  // Init context structs
   whd_init(&ctx.highlight_descriptor);
 
- /// --- Init TUI ---
- // Init GUIContext
+  /// --- Init TUI ---
+  // Init GUIContext
   gui_initGUIContext(&ctx.gui_context);
- // Init terminal with ncurses
+  // Init terminal with ncurses
   gui_initNCurses(&ctx.gui_context);
 
- /// --- Setup Workspace Settings ---
+  /// --- Setup Workspace Settings ---
   setupWorkspace(&workspace_settings, &ctx.file_count, &cli.files, &ctx.gui_context, &ctx.current_file_index);
   if (workspace_settings.is_used) {
     restoreNavigationHistory(&ctx.nav_history, &workspace_settings);
   }
 
- /// --- Setup Opened Files ---
+  /// --- Setup Opened Files ---
   if (!setupOpenedFiles(&ctx.file_count, cli.files, &ctx.files)) {
- // Unrecoverable OOM before the editor loop — no file container
- // Exists; abort with an error instead of dereferencing NULL.
+    // Unrecoverable OOM before the editor loop — no file container
+    // Exists; abort with an error instead of dereferencing NULL.
     fprintf(stderr, "FATAL: out of memory while setting up opened files.\r\n");
     endwin();
     return 1;
   }
 
- /// --- Setup File Explorer ---
+  /// --- Setup File Explorer ---
   setupFileExplorer(&ctx);
 
- /// --- Main Loop ---
+  /// --- Main Loop ---
   while (true) {
- // Automated behaviors
+    // Automated behaviors
     runPostProcessing(&ctx);
- // Update GUI
+    // Update GUI
     runGuiUpdate(&ctx);
 
- // Read from input stream
+    // Read from input stream
   read_input:;
     int key = readNextInput(&ctx);
     logInput(key);
 
- //// ---- BEGIN background / delayed operations BLOCK ----
+    //// ---- BEGIN background / delayed operations BLOCK ----
 
- // Run background tasks (notifications expiry, etc.)
+    // Run background tasks (notifications expiry, etc.)
     runBackgroundProcess(&ctx, &key);
 
- // If a background process ask to refresh local_vars we have to execute post processing
+    // If a background process ask to refresh local_vars we have to execute post processing
     if (ctx.refresh_local_vars) {
- // Drop the key on purpose: refresh_local_vars means the buffer changed under it (e.g. an LSP goto), so it no longer applies.
+      // Drop the key on purpose: refresh_local_vars means the buffer changed under it (e.g. an LSP goto), so it no
+      // longer applies.
       continue;
     }
 
- //// ---- END background / delayed operations BLOCK ----
+    //// ---- END background / delayed operations BLOCK ----
 
- // Dispatch and process input
+    // Dispatch and process input
     EventLoopAction loopEnd = dispatchInput(&ctx, key);
 
- // Process the loop end behavior
+    // Process the loop end behavior
     switch (loopEnd) {
       case EVENT_QUIT:
         goto end;
@@ -123,12 +124,12 @@ int main(int argc, char** argv) {
     }
   }
 
- /// --- Editor Destroy ---
+  /// --- Editor Destroy ---
 end:;
   if (cli.dump_state_path != NULL) {
     dumpEditorStateToJson(&ctx, cli.dump_state_path);
   }
- // Release ressources
+  // Release ressources
   finalizeEditor(&ctx);
 
   return 0;

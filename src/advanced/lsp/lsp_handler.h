@@ -14,7 +14,7 @@ typedef struct {
   LSP_Hover hover;
   LSP_SignatureHelp signature_help;
   LSP_CodeActionList code_actions;
- // Used by the TUI when multiple choice happens to let choose the user.
+  // Used by the TUI when multiple choice happens to let choose the user.
   LSP_LocationArray gotos;
   LSP_GOTO_TYPE goto_type;
 } LSP_ComputedData;
@@ -27,8 +27,8 @@ typedef struct {
   bool is_enable;
   LSP_ComputedData* computed;
   char path_abs[PATH_MAX];
- // Formatting staleness guard — `formatting_guard` snapshots `edit_count`
- // At request time; a mismatch at response time means the buffer changed (stale).
+  // Formatting staleness guard — `formatting_guard` snapshots `edit_count`
+  // At request time; a mismatch at response time means the buffer changed (stale).
   unsigned long long edit_count;
   unsigned long long formatting_guard;
 } LSP_Data;
@@ -36,12 +36,12 @@ typedef struct {
 struct _LSPServerLinkedList_Cell {
   LSP_Server lsp_server;
   struct _LSPServerLinkedList_Cell* next;
- // Death-recovery bookkeeping on the CELL (not LSP_Server):
- // LSP_resetServerStruct memsets the server on every (re)spawn, wiping counters.
+  // Death-recovery bookkeeping on the CELL (not LSP_Server):
+  // LSP_resetServerStruct memsets the server on every (re)spawn, wiping counters.
   int respawn_attempts;
- // True once the respawn cap has been hit and the user has been notified
- // ("giving up"): keeps the dead cell quiet (no notify spam on every later
- // LSP call) while LSP features for the language stay disabled.
+  // True once the respawn cap has been hit and the user has been notified
+  // ("giving up"): keeps the dead cell quiet (no notify spam on every later
+  // LSP call) while LSP features for the language stay disabled.
   bool death_notified;
 };
 

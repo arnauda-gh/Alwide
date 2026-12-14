@@ -149,7 +149,8 @@
 #define BUTTON7_PRESSED 0x80000000
 #endif
 /* 32-bit ncurses lacks BUTTON8/9_PRESSED (the 64-bit fallback truncates to 0; `2 << 35` is UB on
-   newer ncurses) — use the unused triple-click bits 29/24 (never set: the app parses SGR/X10 itself; gated to PRESS at the use site). */
+   newer ncurses) — use the unused triple-click bits 29/24 (never set: the app parses SGR/X10 itself; gated to PRESS at
+   the use site). */
 #ifdef BUTTON8_PRESSED
 #undef BUTTON8_PRESSED
 #endif

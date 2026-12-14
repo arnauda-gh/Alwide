@@ -9,7 +9,7 @@
 #include "../lsp_dispatcher.h"
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
-                   PayloadStateChange *payload_state_change, LF_Tabulation* tab);
+                   PayloadStateChange* payload_state_change, LF_Tabulation* tab);
 
 
 /**
@@ -18,7 +18,7 @@ void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, His
  * The cursor position is tracked and updated based on the shifts.
  */
 void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, int edits_size, History** history_p,
-                         PayloadStateChange *payload_state_change, LF_Tabulation* tab);
+                         PayloadStateChange* payload_state_change, LF_Tabulation* tab);
 
 /**
  * Applies a WorkspaceEdit across all targeted documents:

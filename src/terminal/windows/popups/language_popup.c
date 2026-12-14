@@ -29,18 +29,18 @@ static void paint_lang_popup(gui_TPW* popup, void* payload) {
   werase(w);
   box(w, 0, 0);
 
- // Sleek Title
+  // Sleek Title
   wattron(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
   mvwprintw(w, 0, (width - 15) / 2, " [ Languages ] ");
   wattroff(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
 
- // List all language features
+  // List all language features
   for (int i = 0; i < language_features.size; i++) {
     bool is_selected = (i == state->selected_index);
     if (is_selected) {
       wattron(w, A_REVERSE | A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
     }
- // Print label padded to fill the row beautifully
+    // Print label padded to fill the row beautifully
     mvwprintw(w, i + 1, 2, "%-21s", language_features.list[i].label);
     if (is_selected) {
       wattroff(w, A_REVERSE | A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
@@ -60,7 +60,7 @@ static void apply_language_change(EditorContext* ctx, int index) {
     return; // No change
   }
 
- // Notify old LSP server that file is closed
+  // Notify old LSP server that file is closed
   if (fc->lsp_datas.is_enable) {
     LSP_Server* old_server = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
     if (old_server != NULL) {
@@ -68,7 +68,7 @@ static void apply_language_change(EditorContext* ctx, int index) {
     }
   }
 
- // Free/Clean old LSP/Highlight data
+  // Free/Clean old LSP/Highlight data
   if (fc->highlight_data.tree != NULL) {
     ts_tree_delete(fc->highlight_data.tree);
     fc->highlight_data.tree = NULL;
@@ -76,21 +76,20 @@ static void apply_language_change(EditorContext* ctx, int index) {
   destroyLspDatas(&fc->lsp_datas);
   fc->lsp_datas.computed = NULL; // prevent double free later
 
- // Set the new feature
+  // Set the new feature
   fc->feature = new_feature;
 
- // Initialize highlighting/LSP with new feature
+  // Initialize highlighting/LSP with new feature
   setFileHighlightDatas(&fc->highlight_data, fc->feature);
   setLspDatas(&fc->lsp_datas, fc->io_file, fc->feature);
 
- // Untitled buffers have no real file path — setLspDatas declines to engage
- // LSP for them; tell the user once, right here on this explicit action.
+  // Untitled buffers have no real file path — setLspDatas declines to engage
+  // LSP for them; tell the user once, right here on this explicit action.
   if (fc->io_file.status == NONE && LF_lsp_exe(new_feature)[0] != '\0') {
-    notifyUser(NULL, LOG_INFO,
-               "Untitled buffer has no file path - LSP is not engaged for it (no requests sent).");
+    notifyUser(NULL, LOG_INFO, "Untitled buffer has no file path - LSP is not engaged for it (no requests sent).");
   }
 
- // Notify new LSP server that file is opened
+  // Notify new LSP server that file is opened
   if (fc->lsp_datas.is_enable) {
     char* dump =
       dumpSelection(tryToReachAbsPosition(fc->cursor, 1, 0), tryToReachAbsPosition(fc->cursor, INT_MAX, INT_MAX));
@@ -101,7 +100,7 @@ static void apply_language_change(EditorContext* ctx, int index) {
     free(dump);
   }
 
- // Refresh the editor and status bar
+  // Refresh the editor and status bar
   ctx->gui_context.edw_context.refresh_edw = true;
   ctx->refresh_local_vars = true;
   gui_updateGUI(&ctx->gui_context);
@@ -111,7 +110,7 @@ static bool input_lang_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
   LanguageSelectPopupContext* state = payload;
   EditorContext* ctx = state->ctx;
 
- // Q: quit
+  // Q: quit
   if (key == 'q') {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
@@ -185,7 +184,7 @@ void gui_openLanguageSelectPopup(void* ctx_void) {
   state->ctx = ctx;
   state->selected_index = 0;
 
- // Find currently selected language
+  // Find currently selected language
   FileContainer* fc = &ctx->files[ctx->current_file_index];
   for (int i = 0; i < language_features.size; i++) {
     if (fc->feature == &language_features.list[i]) {
@@ -202,8 +201,8 @@ void gui_openLanguageSelectPopup(void* ctx_void) {
   gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, popup_y, popup_x, popup_h, popup_w, paint_lang_popup,
                                            input_lang_popup, destroy_lang_popup, state);
   if (popup == NULL) {
- // Creation failed (e.g. newwin rejection on a tiny terminal);
- // Gui_createToplevelPopup leaves the payload to the caller — release it.
+    // Creation failed (e.g. newwin rejection on a tiny terminal);
+    // Gui_createToplevelPopup leaves the payload to the caller — release it.
     free(state);
     return;
   }

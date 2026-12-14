@@ -15,14 +15,14 @@ void receiveCodeActionData(cJSON* packet, FileContainer* file, ModuleContext* da
 
   LSP_ComputedData* computed = file->lsp_datas.computed;
 
- // Clean up old code actions before storing new ones
+  // Clean up old code actions before storing new ones
   LSP_destroyCodeActionList(&computed->code_actions);
 
- // Parse new actions from JSON
+  // Parse new actions from JSON
   computed->code_actions.size = cJSON_GetArraySize(result);
   if (computed->code_actions.size == 0) {
     computed->code_actions.items = NULL;
- // If there is no data we close the popup
+    // If there is no data we close the popup
     if (computed->completions.completions.size == 0) {
       if (data->view_port.gui->edw_context.pow_owner == COMPLETION) {
         gui_closeEDWPopup(data->view_port.gui);
@@ -36,13 +36,13 @@ void receiveCodeActionData(cJSON* packet, FileContainer* file, ModuleContext* da
     computed->code_actions.items[i] = LSP_getCodeActionFromJSON(cJSON_GetArrayItem(result, i));
   }
 
- // Update UI if COMPLETION popup is active, or open it if it's a direct code action request
+  // Update UI if COMPLETION popup is active, or open it if it's a direct code action request
   if (data->view_port.gui->edw_context.pow_owner == COMPLETION && data->view_port.gui->edw_context.show_pow) {
     gui_updateEDW(data->view_port.gui);
   }
   else {
     ViewPort view_port = viewPortOf(data->view_port.gui, &file->screen_x, &file->screen_y);
- // We use COMPLETION owner for the unified list
+    // We use COMPLETION owner for the unified list
     gui_showGenericPopupWithTextAnchor(&view_port, data->cursor, computed->code_actions.size + 2, 45, COMPLETION,
                                        LF_tab_size(file->feature));
     gui_updateEDW(data->view_port.gui);
@@ -62,8 +62,8 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
   LSP_ComputedData* computed = file->lsp_datas.computed;
   int lsp_row = cursor_row(*cursor) - 1;
 
- // Gathers up to 10 diagnostics overlapping the current line to help the server
- // Find relevant quick-fixes.
+  // Gathers up to 10 diagnostics overlapping the current line to help the server
+  // Find relevant quick-fixes.
   LSP_Diagnostic context_diags[10];
   int diags_count = 0;
 
@@ -74,7 +74,7 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
     }
   }
 
- // Request code actions for the whole current line
+  // Request code actions for the whole current line
   LSP_Position start_pos = LSP_pos(lsp_row, 0);
   LSP_Position end_pos = LSP_pos_from_cursor(lsp, goToEnd(*cursor));
   LSP_Range range = LSP_range(start_pos, end_pos);
@@ -94,7 +94,7 @@ void executeCodeAction(FileContainer* fc, Cursor* cursor, LSP_CodeAction* action
   snprintf(path_abs, sizeof(path_abs), "%s", fc->io_file.path_abs);
 
   if (action->has_edit) {
- // Apply the WorkspaceEdit across active, open, or newly opened files
+    // Apply the WorkspaceEdit across active, open, or newly opened files
     applyWorkspaceEditToFiles(data, &action->edit);
   }
 

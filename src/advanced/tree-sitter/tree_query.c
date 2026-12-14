@@ -112,8 +112,8 @@ bool match(ProcessPredicatePayload* payload, bool any, bool not) {
   predicates_consumeString(payload->stream, payload->query, &regex_pattern_string);
 
   regex_t regex;
- // Invalid pattern -> regcomp failed (warned in addRegexPatternToRegexMap);
- // Skip the predicate gracefully instead of regexec'ing an uninitialized regex_t.
+  // Invalid pattern -> regcomp failed (warned in addRegexPatternToRegexMap);
+  // Skip the predicate gracefully instead of regexec'ing an uninitialized regex_t.
   if (getOrCreateRegex(payload, regex_pattern_string, regex_id, &regex) == false) {
     return false;
   }
@@ -135,8 +135,8 @@ bool executeCurrentPredicate(ProcessPredicatePayload* payload) {
   String str;
   predicates_consumeString(payload->stream, payload->query, &str);
 
- // No need to check the str.content length. Query parser assert that there is
- // Atleast a predicate with 1 letter. Minimal predicate '#a?'.
+  // No need to check the str.content length. Query parser assert that there is
+  // Atleast a predicate with 1 letter. Minimal predicate '#a?'.
   if (str.content[str.length - 1] != '?' && str.content[str.length - 1] != '!') {
     fprintf(stderr, "Unsupported predicates '%c' : '%s'.\n", str.content[str.length - 1], str.content);
     return false;
@@ -179,8 +179,8 @@ bool executeCurrentPredicate(ProcessPredicatePayload* payload) {
       return false;
     }
     predicates_consumeString(payload->stream, payload->query, &capture_name);
- // Valueless `#set! property` -- tree-sitter treats a bare-symbol predicate as a
- // Truthy flag; the vendored parser encodes it as [set!, property, Done], so store True.
+    // Valueless `#set! property` -- tree-sitter treats a bare-symbol predicate as a
+    // Truthy flag; the vendored parser encodes it as [set!, property, Done], so store True.
     if (predicates_peekType(payload->stream) == TSQueryPredicateStepTypeDone) {
       cJSON_AddItemToObject(payload->predicate_result, capture_name.content, cJSON_CreateTrue());
       return true;
@@ -208,7 +208,7 @@ bool arePredicatesMatching(Cursor* tmp, TSQuery* query, TSQueryMatch qmatch, con
   payload.tmp = tmp;
   payload.regex_map = regex_map;
   payload.predicate_result = NULL;
- *predicate_result = NULL;
+  *predicate_result = NULL;
 
   while (predicates_hasNext(&stream)) {
     if (executeCurrentPredicate(&payload) == false) {
@@ -218,7 +218,7 @@ bool arePredicatesMatching(Cursor* tmp, TSQuery* query, TSQueryMatch qmatch, con
     predicates_consumeEND(&stream);
   }
 
- *predicate_result = payload.predicate_result;
+  *predicate_result = payload.predicate_result;
   return true;
 }
 
@@ -227,8 +227,8 @@ bool extractInjectionDataFromCapture(Cursor* cursor, TSQuery* query, TSQueryMatc
   injection_init(injection);
   if (override_lang_id != NULL) {
     strncpy(injection->lang_id, override_lang_id, LANG_ID_LENGTH - 1);
- // Strncpy leaves no NUL when the source is >= LANG_ID_LENGTH-1 (init only zeroed
- // [0]) -- terminate here or downstream "%s"/strcmp reads go OOB; over-long names can't resolve.
+    // Strncpy leaves no NUL when the source is >= LANG_ID_LENGTH-1 (init only zeroed
+    // [0]) -- terminate here or downstream "%s"/strcmp reads go OOB; over-long names can't resolve.
     injection->lang_id[LANG_ID_LENGTH - 1] = '\0';
   }
 
@@ -267,11 +267,11 @@ bool TSQueryCursorNextMatchWithPredicates(Cursor* tmp, TSQuery* query, TSQueryCu
     const TSQueryPredicateStep* predicates = ts_query_predicates_for_pattern(query, _qmatch.pattern_index, &length);
     cJSON* predicate_result = NULL; // contain additional data used for #set!
 
- // Pattern don't contain any predicates. We can send it. OR If predicates matching send it.
+    // Pattern don't contain any predicates. We can send it. OR If predicates matching send it.
     if (length == 0 || arePredicatesMatching(tmp, query, _qmatch, predicates, length, regex_map, &predicate_result)) {
- *qmatch = _qmatch;
+      *qmatch = _qmatch;
 
- // Check if the current match is an injection.
+      // Check if the current match is an injection.
       extractInjectionData(tmp, query, injection, _qmatch, predicate_result);
 
       cJSON_Delete(predicate_result);
@@ -279,7 +279,7 @@ bool TSQueryCursorNextMatchWithPredicates(Cursor* tmp, TSQuery* query, TSQueryCu
     }
 
     cJSON_Delete(predicate_result);
- // If predicates don't match, process to the next match.
+    // If predicates don't match, process to the next match.
   }
 
   return false;

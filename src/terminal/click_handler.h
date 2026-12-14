@@ -15,14 +15,14 @@ void handleClick(EditorContext* ctx);
 
 ////// -------------- CLICK FUNCTIONS --------------
 
-void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor, int* desired_column,
-                       int* screen_x, int* screen_y, MEVENT* m_event, bool mouse_drag, FileContainer* file,
+void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor, int* desired_column, int* screen_x,
+                       int* screen_y, MEVENT* m_event, bool mouse_drag, FileContainer* file,
                        WindowHighlightDescriptor* highlight_descriptor);
 
 void handleOpenedFileClick(gui_Context* gui_context, FileContainer* files, int* file_count, int* current_file,
                            MEVENT m_event, bool* refresh_local_vars, bool mouse_drag);
 
-void handleFileExplorerClick(EditorContext *ctx);
+void handleFileExplorerClick(EditorContext* ctx);
 
 // True if found, false if not. if file_index == -1 => Res_folder was clicked. If file_index != -1 => file clicked is
 // Res_folder.files[file_index].

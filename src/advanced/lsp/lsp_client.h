@@ -41,8 +41,8 @@ struct _LSP_PendingPacket {
   char* params;
   LSP_PACKET_TYPE type;
   LSP_PacketID id;
- // Coalescing key (NULL = never coalesced): while queued pre-init, a newer
- // Packet with same method+key replaces the older entry in place (one snapshot per URI).
+  // Coalescing key (NULL = never coalesced): while queued pre-init, a newer
+  // Packet with same method+key replaces the older entry in place (one snapshot per URI).
   char* coalesce_key;
   struct _LSP_PendingPacket* next;
 };
@@ -65,7 +65,7 @@ typedef struct {
   LSP_PacketID request_id;
   LSP_ResponseContext* response_contexts;
 
- // Internal wait
+  // Internal wait
   pthread_t init_thread;
   bool has_init_thread;
   bool lock_initialized;
@@ -75,7 +75,7 @@ typedef struct {
   LSP_PendingPacket* pending_packets;
   pthread_mutex_t pending_lock;
 
- // Capabilities
+  // Capabilities
   LSP_PositionEncoding position_encoding;
   int sync_kind;
   char** on_type_trigger_chars;
@@ -310,9 +310,9 @@ typedef struct {
   char code[MESSAGE_LENGTH];
   char message[MESSAGE_LENGTH];
   char codeDescription[MESSAGE_LENGTH];
- // TODO implement if needed
+  // TODO implement if needed
   LSP_DiagnosticTag tags[100];
- // TODO implement if needed
+  // TODO implement if needed
   LSP_DiagnosticRelatedInformation infos[0];
 } LSP_Diagnostic;
 

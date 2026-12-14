@@ -93,9 +93,9 @@ static void whd_grow(WindowHighlightDescriptor* self) {
     new_capacity = self->capacity * 2;
   }
 
- // The merge path can raise size by 2 at once; keep doubling until the
- // Buffer provably covers size (unreachable past the first steps with
- // WHD_MIN_CAPACITY, but the invariant must not rest on that).
+  // The merge path can raise size by 2 at once; keep doubling until the
+  // Buffer provably covers size (unreachable past the first steps with
+  // WHD_MIN_CAPACITY, but the invariant must not rest on that).
   while (new_capacity < self->size && new_capacity < INT_MAX) {
     new_capacity *= 2;
   }
@@ -240,18 +240,18 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
                           void* payload) {
   FilePosition current_pos = {begin.file_id.absolute_row, begin.line_id.absolute_column};
   FilePosition end_pos = {end.file_id.absolute_row, end.line_id.absolute_column};
- // Fprintf(stderr, "insert (%d, %d) -> (%d, %d)\n", current_pos.abs_row, current_pos.abs_column, end_pos.abs_row,
- // End_pos.abs_column);
+  // Fprintf(stderr, "insert (%d, %d) -> (%d, %d)\n", current_pos.abs_row, current_pos.abs_column, end_pos.abs_row,
+  // End_pos.abs_column);
 
- // Reach the WindowHighlightDescriptor position
+  // Reach the WindowHighlightDescriptor position
   int i = 0;
   while (i < self->size && isPositionBeforePosition(self->descriptors[i].begin, current_pos)) {
     if (isPositionAfterPosition(current_pos, self->descriptors[i].end)) {
- // After the whole text-part
+      // After the whole text-part
       i++;
     }
     else {
- // The start is cutting the text-part i
+      // The start is cutting the text-part i
       break;
     }
   }
@@ -260,18 +260,18 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
     FilePosition new_field_end;
     bool is_merge = false;
     if (i >= self->size) {
- // Nothing next
+      // Nothing next
       new_field_end = end_pos;
     }
     else if (isPositionBeforePosition(current_pos, self->descriptors[i].begin)) {
- // Start in the middle of an empty space
+      // Start in the middle of an empty space
       Cursor prev = moveLeft(
         tryToReachAbsPosition(begin, self->descriptors[i].begin.abs_row, self->descriptors[i].begin.abs_column));
       new_field_end = maxPosition(
         minPosition((FilePosition){prev.file_id.absolute_row, prev.line_id.absolute_column}, end_pos), current_pos);
     }
     else {
- // So the current_pos is in a field.
+      // So the current_pos is in a field.
       new_field_end = minPosition(self->descriptors[i].end, end_pos);
       is_merge = true;
     }
@@ -280,7 +280,7 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
     if (!is_merge) {
       self->size += 1;
 
- // Need to allocate more memory.
+      // Need to allocate more memory.
       if (self->capacity < self->size) {
         whd_grow(self);
       }
@@ -296,7 +296,7 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
       i++;
     }
     else {
- // Merging
+      // Merging
       bool before_offset = !arePositionEquals(self->descriptors[i].begin, current_pos);
       bool after_offset = !arePositionEquals(self->descriptors[i].end, new_field_end);
 
@@ -304,26 +304,26 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
       if (increase_size != 0) {
         self->size += increase_size;
 
- // Need to allocate more memory.
+        // Need to allocate more memory.
         if (self->capacity < self->size) {
           whd_grow(self);
         }
 
 
- // Creating increase_size new case.
+        // Creating increase_size new case.
         if (self->size - i - increase_size > 0) {
           memmove(self->descriptors + i + increase_size, self->descriptors + i,
                   sizeof(TextPartHighlightDescriptor) * (self->size - i - increase_size));
         }
 
- // Copy to new cases old data.
+        // Copy to new cases old data.
         for (int j = 0; j < increase_size; j++) {
           self->descriptors[i + j] = self->descriptors[i + increase_size];
         }
       }
 
       if (before_offset) {
- // Should happen max once !
+        // Should happen max once !
         Cursor end_before = moveLeft(tryToReachAbsPosition(begin, current_pos.abs_row, current_pos.abs_column));
         self->descriptors[i].end = (FilePosition){end_before.file_id.absolute_row, end_before.line_id.absolute_column};
       }
@@ -336,7 +336,7 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
                            marker, payload);
 
       if (after_offset) {
- // Should happen max once !
+        // Should happen max once !
         Cursor begin_after = moveRight(tryToReachAbsPosition(begin, new_field_end.abs_row, new_field_end.abs_column));
         self->descriptors[i + middle_offset + 1].begin =
           (FilePosition){begin_after.file_id.absolute_row, begin_after.line_id.absolute_column};
@@ -344,14 +344,14 @@ void whd_insertDescriptor(WindowHighlightDescriptor* self, Cursor begin, Cursor 
       i += 1 + increase_size;
     }
 
- // If positions are equals we assume that this is the end
- // Why do we need this ?, if we reach the end of the file, moveRight can not work and the condition positions equals
- // Could lead to and infinite loop.
+    // If positions are equals we assume that this is the end
+    // Why do we need this ?, if we reach the end of the file, moveRight can not work and the condition positions equals
+    // Could lead to and infinite loop.
     if (arePositionEquals(current_pos, end_pos)) {
       break;
     }
 
- // Set the new current_pos
+    // Set the new current_pos
     Cursor new_current_pos = moveRight(tryToReachAbsPosition(begin, new_field_end.abs_row, new_field_end.abs_column));
     current_pos = (FilePosition){new_current_pos.file_id.absolute_row, new_current_pos.line_id.absolute_column};
   }
@@ -413,12 +413,12 @@ void whd_free(WindowHighlightDescriptor* self) { free(self->descriptors); }
 
 TextPartHighlightDescriptor* whd_tphd_forCursorWithOffsetIndex(WindowHighlightDescriptor* highlight_descriptor,
                                                                Cursor cursor, int* offset_index) {
- // Check to increment to the next
+  // Check to increment to the next
   TextPartHighlightDescriptor* current_highlight = NULL;
   if (*offset_index < highlight_descriptor->size) {
     current_highlight = highlight_descriptor->descriptors + *offset_index;
 
- // Skip text_part until reach current position
+    // Skip text_part until reach current position
     while (tphd_isCursorAfter(current_highlight, cursor) && *offset_index < highlight_descriptor->size - 1) {
       (*offset_index)++;
       current_highlight = highlight_descriptor->descriptors + *offset_index;
@@ -448,7 +448,8 @@ static ThemeRgbCacheEntry theme_rgb_cache[THEME_RGB_CACHE_SIZE];
 static int theme_rgb_cache_size = 0;
 
 // Look up a color number allocated for this RGB by a PREVIOUS theme load. Only the first `reusable` entries
-// (existing when this load started) are visible, keeping a single load's sequential layout (fg = base+2i, hover = base+2i+1).
+// (existing when this load started) are visible, keeping a single load's sequential layout (fg = base+2i, hover =
+// base+2i+1).
 static int findThemeColorCached(const Color* color, int reusable) {
   int limit = reusable < theme_rgb_cache_size ? reusable : theme_rgb_cache_size;
   for (int i = 0; i < limit; i++) {
@@ -483,15 +484,15 @@ static int acquireThemeColor(const Color* color, int reusable, int* color_index)
 
 void initColorsForTheme(HighlightThemeList theme_list, int* color_index, int* color_pair) {
 #if AL_HAS_EXTENDED_NCURSES_COLORS
- // Can_change_color() guard — on a 256-color terminal WITHOUT `oc`, every
- // Init_color fails and all theme pairs would reference undefined colors (no syntax colors at all).
+  // Can_change_color() guard — on a 256-color terminal WITHOUT `oc`, every
+  // Init_color fails and all theme pairs would reference undefined colors (no syntax colors at all).
   if (COLORS >= 256 && can_change_color()) {
- // Entries from previous loads are reusable; entries this load appends are not —
- // Keeps the sequential single-load layout (fg = base+2i, hover = base+2i+1) the / tests pin.
+    // Entries from previous loads are reusable; entries this load appends are not —
+    // Keeps the sequential single-load layout (fg = base+2i, hover = base+2i+1) the / tests pin.
     int reusable = theme_rgb_cache_size;
- // Setup color theme. NOTE: color_n/color_hover_n hold PAIR numbers (the
- // Wattr_set argument, edw.c:177); the pair binds to the (possibly reused)
- // COLOR number returned by acquireThemeColor.
+    // Setup color theme. NOTE: color_n/color_hover_n hold PAIR numbers (the
+    // Wattr_set argument, edw.c:177); the pair binds to the (possibly reused)
+    // COLOR number returned by acquireThemeColor.
     for (int i = 0; i < theme_list.size; i++) {
       int fg_color = acquireThemeColor(&theme_list.groups[i].color, reusable, color_index);
       init_extended_pair(*color_pair, fg_color, BG_COLOR_DEFAULT);
@@ -504,8 +505,9 @@ void initColorsForTheme(HighlightThemeList theme_list, int* color_index, int* co
     }
   }
   else {
- // / fallback: no theme pair is registered here and getThemeFromFile never writes color_n/color_hover_n —
- // Uninitialized values would make wattr_set read stack garbage; both default to DEFAULT_COLOR_PAIR (pair 1, registered on both paths).
+    // / fallback: no theme pair is registered here and getThemeFromFile never writes color_n/color_hover_n —
+    // Uninitialized values would make wattr_set read stack garbage; both default to DEFAULT_COLOR_PAIR (pair 1,
+    // registered on both paths).
     for (int i = 0; i < theme_list.size; i++) {
       theme_list.groups[i].color_n = DEFAULT_COLOR_PAIR;
       theme_list.groups[i].color_hover_n = DEFAULT_COLOR_PAIR;
@@ -514,8 +516,8 @@ void initColorsForTheme(HighlightThemeList theme_list, int* color_index, int* co
     (void)color_pair;
   }
 #else
- // Same default-pair fallback for builds without extended ncurses
- // Color support (theme pairs can only be registered via init_extended_*).
+  // Same default-pair fallback for builds without extended ncurses
+  // Color support (theme pairs can only be registered via init_extended_*).
   for (int i = 0; i < theme_list.size; i++) {
     theme_list.groups[i].color_n = DEFAULT_COLOR_PAIR;
     theme_list.groups[i].color_hover_n = DEFAULT_COLOR_PAIR;
