@@ -1,11 +1,11 @@
 /*
- * Partial implementation of :
- * https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/
+ * Partial implementation of:
+ * Https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/
  *
  * !! WARNING !!
  *
  * Note that all LSP_* structure are (0-based for row and column) and that the Cursor api is (1-based row, and 0-based
- * column)
+ * Column)
  *
  */
 #ifndef CLIENT_H
@@ -41,6 +41,9 @@ struct _LSP_PendingPacket {
   char* params;
   LSP_PACKET_TYPE type;
   LSP_PacketID id;
+  // Coalescing key (NULL = never coalesced): while queued pre-init, a newer
+  // Packet with same method+key replaces the older entry in place (one snapshot per URI).
+  char* coalesce_key;
   struct _LSP_PendingPacket* next;
 };
 
@@ -110,8 +113,16 @@ int LSP_sendPacketWithJSON(LSP_Server* server, char* method, cJSON* content, LSP
 LSP_PACKET_TYPE LSP_getPacketType(cJSON* content);
 
 void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, char* file_name, void* payload);
-bool LSP_popResponseContext(LSP_Server* server, LSP_PacketID id, LSP_ResponseContext* context);
+// Pop the context matching the response's id item (canonical comparison;
+// No match → false → orphan-drop). Caller must NOT hold pending_lock (taken internally).
+bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseContext* context);
 bool LSP_hasPendingRequest(LSP_Server* server, char* method);
+// LSP_hasPendingRequest + exact file_name match. No isServerReady gate:
+// A lingering context still counts pending, keeping de-duplication conservative.
+bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const char* file_name);
+// Unlink + free contexts matching `method` (exact) and `file_name` (NULL = any);
+// Late answers become orphan-drops. Returns the number dropped.
+int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name);
 void LSP_clearResponseContext(LSP_Server* server);
 
 //////// ----------------- Created Functions ---------------
@@ -122,6 +133,8 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
 
 cJSON* LSP_extractPacketResult(cJSON* response_obj);
 
+// Extract the id as a NUMBER; unusable ids return 0 (the "no request"
+// Sentinel — no context holds id 0). For string ids use the cJSON item instead.
 LSP_PacketID LSP_getPacketID(cJSON* request_body);
 
 char* LSP_getPacketMethod(cJSON* request_body);
@@ -243,7 +256,13 @@ typedef struct {
 LSP_CodeAction LSP_getCodeActionFromJSON(cJSON* json);
 void LSP_destroyCodeAction(LSP_CodeAction* code_action);
 
-void LSP_sendResponse(LSP_Server* server, LSP_PacketID id, cJSON* result);
+// Answer a server-originated request — `id_item` is the request's
+// "id" item, echoed verbatim (numeric or string) so the server matches it.
+void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result);
+
+// Canonical answer to a server-originated REQUEST (id echoed verbatim;
+// Result:null ack / -32601 MethodNotFound; applyEdit NOT handled). Caller owns; NULL on OOM.
+cJSON* LSP_buildServerRequestAnswer(cJSON* packet);
 
 void LSP_requestExecuteCommand(LSP_Server* lsp, char* file_name, LSP_Command* command);
 

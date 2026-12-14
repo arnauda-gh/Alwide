@@ -7,8 +7,8 @@
 #include <string.h>
 
 #include "../environnement/global_variables.h"
-#include "../utils/tools.h"
 #include "../utils/logger.h"
+#include "../utils/tools.h"
 #include "config.h"
 
 LF_LanguageFeature default_feature = {
@@ -161,7 +161,32 @@ void LF_loadLanguageFeatures() {
     }
 
     cJSON* tab = cJSON_GetObjectItem(lang_json, "tabulation");
-    lang->tabulation.size = (int)cJSON_GetNumberValue(cJSON_GetObjectItem(tab, "size"));
+    /* Validate + clamp tabulation.size at parse -- an unclamped huge value makes Tab /
+     * File-open / paste loop effectively forever (consumers apply no cap of their own). */
+    int tab_size = default_feature.tabulation.size;
+    cJSON* size_item = cJSON_GetObjectItem(tab, "size");
+    if (cJSON_IsNumber(size_item)) {
+      double size_val = size_item->valuedouble;
+      if (size_val != size_val /* NaN */ || size_val > (double)INT_MAX || size_val < -(double)INT_MAX) {
+        notifyUser(NULL, LOG_WARNING, "Language '%s': tabulation.size is not a finite number; using default %d.",
+                   lang->id, tab_size);
+      }
+      else if (size_val != (double)(int)size_val) {
+        notifyUser(NULL, LOG_WARNING, "Language '%s': tabulation.size is not an integer; using default %d.", lang->id,
+                   tab_size);
+      }
+      else {
+        int clamped = (int)size_val;
+        if (clamped < LF_TAB_SIZE_MIN) {
+          clamped = LF_TAB_SIZE_MIN;
+        }
+        if (clamped > LF_TAB_SIZE_MAX) {
+          clamped = LF_TAB_SIZE_MAX;
+        }
+        tab_size = clamped;
+      }
+    }
+    lang->tabulation.size = tab_size;
     lang->tabulation.use_space = cJSON_IsTrue(cJSON_GetObjectItem(tab, "space"));
 
     cJSON* pairs_arr = cJSON_GetObjectItem(lang_json, "pairs");

@@ -111,9 +111,9 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON4_PRESSED;
       }
       else if (base_button == 65) {
-        #ifdef BUTTON5_PRESSED
-          mouse_event->bstate |= BUTTON5_PRESSED;
-        #endif
+#ifdef BUTTON5_PRESSED
+        mouse_event->bstate |= BUTTON5_PRESSED;
+#endif
       }
       else if (base_button == 66) {
         mouse_event->bstate |= BUTTON6_PRESSED;
@@ -122,10 +122,16 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON7_PRESSED;
       }
       else if (base_button == 128) {
-        mouse_event->bstate |= BUTTON8_PRESSED;
+        /* Press only — SGR reports releases ('m') for buttons 8/9
+                  too; acting on both would navigate twice per click. */
+        if (terminator == 'M') {
+          mouse_event->bstate |= BUTTON8_PRESSED;
+        }
       }
       else if (base_button == 129) {
-        mouse_event->bstate |= BUTTON9_PRESSED;
+        if (terminator == 'M') {
+          mouse_event->bstate |= BUTTON9_PRESSED;
+        }
       }
       else if (base_button == 0) {
         if (terminator == 'M') {
@@ -199,9 +205,9 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON4_PRESSED;
       }
       else if (base_button == 65) {
-        #ifdef BUTTON5_PRESSED
+#ifdef BUTTON5_PRESSED
         mouse_event->bstate |= BUTTON5_PRESSED;
-        #endif
+#endif
       }
       else if (base_button == 66) {
         mouse_event->bstate |= BUTTON6_PRESSED;

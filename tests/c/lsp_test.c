@@ -10,7 +10,7 @@
 #include "advanced/lsp/lsp_client.h"
 #include "advanced/lsp/lsp_handler.h"
 #include "advanced/tree-sitter/tree_manager.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "utils/tools.h"
 
 //     if (poll(&(struct pollfd){.fd = lsp.inpipefd[0], .events = POLLIN}, 1, 0) == 1) {
@@ -21,9 +21,9 @@ int color_index = 100;
 cJSON* config;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings loaded_settings;
+Workspace loaded_settings;
 LF_LanguageFeatureList language_features;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 
 int main(int argc, char** args) {
@@ -62,7 +62,7 @@ int main(int argc, char** args) {
     }
 
     switch (count) {
-      case 10:
+      case 10: {
 
         FILE* f = fopen(file_name, "rb");
         fseek(f, 0, SEEK_END);
@@ -80,8 +80,9 @@ int main(int argc, char** args) {
 
         free(file_content);
         break;
+      }
 
-      case 50:
+      case 50: {
 
         cJSON* tokens_req = cJSON_CreateObject();
         cJSON* text_document = cJSON_AddObjectToObject(tokens_req, "textDocument");
@@ -93,7 +94,9 @@ int main(int argc, char** args) {
 
         cJSON_Delete(tokens_req);
         break;
-      case 70:
+      }
+
+      case 70: {
 
         cJSON* tokens_req_delta = cJSON_CreateObject();
         cJSON_AddStringToObject(tokens_req_delta, "previousResultId", "1");
@@ -107,6 +110,8 @@ int main(int argc, char** args) {
         cJSON_Delete(tokens_req_delta);
 
         break;
+      }
+
       default:
         break;
     }

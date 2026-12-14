@@ -26,7 +26,7 @@ Cursor undo(History** history_p, Cursor cursor, void (*onEachStateChange)(Action
             void* payload, LF_Tabulation* tab) {
   History* history = *history_p;
 
-  // If history is at root return and do nothing. Can't undo ;).
+  // If history is at root return and do nothing. Can't undo;).
   if (history->action.action == ACTION_NONE) {
     return cursor;
   }
@@ -48,7 +48,7 @@ Cursor redo(History** history_p, Cursor cursor, void (*onEachStateChange)(Action
             void* payload, LF_Tabulation* tab) {
   History* history = *history_p;
 
-  // If history is at the end return and do nothing. Cannot redo nothing ;).
+  // If history is at the end return and do nothing. Cannot redo nothing;).
   if (history->next == NULL) {
     return cursor;
   }
@@ -85,6 +85,13 @@ void saveAction(History** history_p, Action action,
   history->next = malloc(sizeof(History));
 
   assert(history->next != NULL);
+  // On OOM the action is NOT recorded: drop its payload (ownership not transferred)
+  // And return — edit stays applied but unundoable; no NULL deref in release builds.
+  if (history->next == NULL) {
+    fprintf(stderr, "Impossible to record undo action, out of memory.\r\n");
+    destroyAction(action);
+    return;
+  }
   history->next->state_id = global_state_id_counter++;
   history->next->prev = history;
   history->next->next = NULL;
@@ -110,7 +117,8 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
   switch (type) {
     case DELETE_ONE:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), action.cur.column);
+      tmp.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), 0), action.cur.column);
       if (action.unique_ch == '\n') {
         cursor = insertNewLineInLineC(tmp);
         destroyAction(action);
@@ -129,7 +137,8 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
       return cursor;
     case DELETE:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), action.cur.column);
+      tmp.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), 0), action.cur.column);
       cursor = insertCharArrayAtCursor(tmp, action.ch, tabulation);
       destroyAction(action);
       *action_p = createInsertAction(cursor, cursor_to_desc(tmp));
@@ -139,9 +148,11 @@ Cursor doReverseAction(Action* action_p, Cursor cursor,
       return cursor;
     case INSERT:
       tmp.file_id = tryToReachAbsRow(cursor.file_id, action.cur.row);
-      tmp.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), action.cur.column);
+      tmp.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp.file_id), 0), action.cur.column);
       tmp_end.file_id = tryToReachAbsRow(cursor.file_id, action.cur_end.row);
-      tmp_end.line_id = moduloLineIdentifierR(getLineForFileIdentifier(tmp_end.file_id), action.cur_end.column);
+      tmp_end.line_id =
+        tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(tmp_end.file_id), 0), action.cur_end.column);
 
       destroyAction(action);
       *action_p = createDeleteAction(tmp, cursor_to_desc(tmp_end));
@@ -282,6 +293,14 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
     return false;
   }
 
+  // Stat() BEFORE the state file is opened/truncated — a failure must skip the
+  // Save: an uninitialized st_mtime would weaken the restore gate; load rejects mtime mismatch anyway.
+  struct stat attr;
+  if (stat(fileName, &attr) != 0) {
+    fprintf(stderr, "Impossible to save state control, couldn't stat %s.\r\n", fileName);
+    return false;
+  }
+
   int fd = open(fileStateControl, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
   if (fd < 0) {
     fprintf(stderr, "Impossible to save state control, couldn't open file %s.\r\n", fileStateControl);
@@ -295,8 +314,6 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
     return false;
   }
 
-  struct stat attr;
-  stat(fileName, &attr);
   fprintf(f, "%ld\n", (long)attr.st_mtime);
 
   History* current = root.next;
@@ -328,6 +345,23 @@ bool saveCurrentStateControl(History root, History* current_state, char* fileNam
 
   fclose(f);
   return true;
+}
+
+/* Loader validates payload LENGTHS but not descriptor VALUES: row < 1 / col < 0 always invalid — drop
+ * History. Buffer-relative out-of-range is NOT rejected at load (older actions refer to shifted buffers); replay
+ * clamps. */
+static bool action_descriptors_sane(const Action* action) {
+  switch (action->action) {
+    case DELETE:
+    case DELETE_ONE:
+      return action->cur.row >= 1 && action->cur.column >= 0;
+    case INSERT:
+      return action->cur.row >= 1 && action->cur.column >= 0 && action->cur_end.row >= 1 && action->cur_end.column >= 0;
+    case ACTION_NONE:
+      return true;
+    default:
+      return false;
+  }
 }
 
 void loadCurrentStateControl(History* root, History** current_state, IO_FileID io_file) {
@@ -389,8 +423,8 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
     action.ch = NULL;
     action.unique_ch = '\0';
     char tmp_ch_action_read = '\0';
-    if (fscanf(f, "%c%c%c%lld%c", &scan_separtor, &tmp_ch_action_read, &scan_separtor, &action.time,
-               &scan_separtor) != 5) {
+    if (fscanf(f, "%c%c%c%lld%c", &scan_separtor, &tmp_ch_action_read, &scan_separtor, &action.time, &scan_separtor) !=
+        5) {
       goto corrupt;
     }
     action.action = tmp_ch_action_read;
@@ -440,6 +474,13 @@ void loadCurrentStateControl(History* root, History** current_state, IO_FileID i
         break;
       default:
         goto corrupt;
+    }
+
+    // Reject unambiguously-invalid descriptors at load; any one of
+    // Them drops the whole restored history (corrupt: path).
+    if (!action_descriptors_sane(&action)) {
+      destroyAction(action); // release any payload parsed but not yet linked
+      goto corrupt;
     }
 
     // Do not add a onEachStateChange function, here change must not be flagged ! Loading history.
@@ -515,28 +556,40 @@ static bool canMergeInserts(const Action* current, const Action* next) {
   return (current->cur_end.row == next->cur.row && current->cur_end.column == next->cur.column);
 }
 
-/*
- * Merges the `next` deletion action into the `current` deletion action.
- */
-static void mergeDeleteActions(Action* current, const Action* next) {
+/* Merges the `next` deletion action into the `current` deletion action. returns false
+ * On OOM with nothing merged — `next` stays linked; the caller must NOT unlink it then. */
+static bool mergeDeleteActions(Action* current, const Action* next) {
+  char* merged_ch = NULL;
   if (current->action == DELETE_ONE) {
+    merged_ch = malloc(3 * sizeof(char));
+    if (merged_ch == NULL) {
+      fprintf(stderr, "Impossible to merge delete actions, out of memory.\r\n");
+      return false;
+    }
+    merged_ch[0] = next->unique_ch;
+    merged_ch[1] = current->unique_ch;
+    merged_ch[2] = '\0';
     current->action = DELETE;
-    current->ch = malloc(3 * sizeof(char));
-    current->ch[0] = next->unique_ch;
-    current->ch[1] = current->unique_ch;
-    current->ch[2] = '\0';
   }
   else {
     int old_size = strlen(current->ch);
-    current->ch = realloc(current->ch, (old_size + 2) * sizeof(char));
-    memmove(current->ch + 1, current->ch, old_size);
-    current->ch[0] = next->unique_ch;
-    current->ch[old_size + 1] = '\0';
+    // Realloc keeps the old block valid on failure — keep using it and skip
+    // The merge instead of memmove-ing through NULL.
+    merged_ch = realloc(current->ch, (old_size + 2) * sizeof(char));
+    if (merged_ch == NULL) {
+      fprintf(stderr, "Impossible to merge delete actions, out of memory.\r\n");
+      return false;
+    }
+    memmove(merged_ch + 1, merged_ch, old_size);
+    merged_ch[0] = next->unique_ch;
+    merged_ch[old_size + 1] = '\0';
   }
 
+  current->ch = merged_ch;
   current->cur = next->cur;
   current->time = next->time;
   current->byte_start = next->byte_start;
+  return true;
 }
 
 /*
@@ -550,8 +603,8 @@ static void mergeInsertActions(Action* current, const Action* next) {
 
 /*
  * Safely unlinks the `next` node from the history doubly-linked list,
- * updates the `history_frame` reference if it was pointing to the removed node,
- * destroys the action's resources, and frees the node's memory.
+ * Updates the `history_frame` reference if it was pointing to the removed node,
+ * Destroys the action's resources, and frees the node's memory.
  */
 static void unlinkAndFreeNextNode(History* current, History* next, History** history_frame) {
   if (next == *history_frame) {
@@ -582,9 +635,12 @@ void optimizeHistory(History* root, History** history_frame) {
       if ((current->action.action == DELETE || current->action.action == DELETE_ONE) &&
           canMergeDeletes(&current->action, &next->action)) {
 
-        mergeDeleteActions(&current->action, &next->action);
-        unlinkAndFreeNextNode(current, next, history_frame);
-        merged = true;
+        // A failed merge (OOM) leaves both actions intact — do NOT
+        // Unlink/free `next` then.
+        if (mergeDeleteActions(&current->action, &next->action)) {
+          unlinkAndFreeNextNode(current, next, history_frame);
+          merged = true;
+        }
       }
       else if (current->action.action == INSERT && canMergeInserts(&current->action, &next->action)) {
 
@@ -604,11 +660,13 @@ void optimizeHistory(History* root, History** history_frame) {
 
 
 ChangeDescriptor actionToChangeDescriptor(Action action) {
-  ChangeDescriptor edit_local;
+  // Zero-init — the default (ACTION_NONE) case only asserts and returns, so without
+  // This the caller gets stack garbage; real actions fill every field anyway.
+  ChangeDescriptor edit_local = {0};
   ChangeDescriptor* edit = &edit_local;
   switch (action.action) {
     case INSERT:
-      // system("echo \"=== INSERT ===\" >> tree_logs.txt");
+      // System("echo \"=== INSERT ===\" >> tree_logs.txt");
       assert(action.byte_start != -1);
       assert(action.byte_end != -1);
       edit->start_byte = action.byte_start;
@@ -625,7 +683,7 @@ ChangeDescriptor actionToChangeDescriptor(Action action) {
       // To force the match with previous node.
       break;
     case DELETE:
-      // system("echo \"=== DELETE ===\" >> tree_logs.txt");
+      // System("echo \"=== DELETE ===\" >> tree_logs.txt");
       assert(action.byte_start != -1);
       edit->start_byte = action.byte_start;
       edit->start_point.row = action.cur.row - 1;
@@ -651,7 +709,7 @@ ChangeDescriptor actionToChangeDescriptor(Action action) {
       // To force the match with previous node.
       break;
     case DELETE_ONE:
-      // system("echo \"=== DELETE_ONE ===\" >> tree_logs.txt");
+      // System("echo \"=== DELETE_ONE ===\" >> tree_logs.txt");
       assert(action.byte_start != -1);
       edit->start_byte = action.byte_start;
       edit->start_point.row = action.cur.row - 1;

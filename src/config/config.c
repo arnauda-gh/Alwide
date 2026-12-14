@@ -47,7 +47,7 @@ void touchConfig() {
   }
 }
 
-cJSON* loadConfig() {
+cJSON* loadConfig(bool allow_cwd_assets) {
   const char* home = getenv("HOME");
   const char* assets_env = getenv("ALWIDE_ASSETS_PATH");
   char path[PATH_MAX];
@@ -76,16 +76,17 @@ cJSON* loadConfig() {
       snprintf(default_assets_path, sizeof(default_assets_path), "%s", assets_env);
     }
     else {
-#ifdef _SHOW_ERROR
-      /* Only allow CWD ./assets in debug builds to prevent untrusted-repo config RCE in release. */
-      // 1. Check local assets (for developers)
-      char cwd[PATH_MAX];
-      if (access("assets/languages-features.json", F_OK) == 0 && getcwd(cwd, sizeof(cwd)) != NULL) {
-        snprintf(default_assets_path, sizeof(default_assets_path), "%s/assets", cwd);
+      bool cwd_hit = false;
+      if (allow_cwd_assets) {
+        /* CWD./assets is an explicit developer opt-in (CLI --dev-assets), never a
+         * Build-mode default -- an untrusted repo must not pin its own assets into the config. */
+        char cwd[PATH_MAX];
+        if (access("assets/languages-features.json", F_OK) == 0 && getcwd(cwd, sizeof(cwd)) != NULL) {
+          snprintf(default_assets_path, sizeof(default_assets_path), "%s/assets", cwd);
+          cwd_hit = true;
+        }
       }
-      else
-#endif
-      {
+      if (!cwd_hit) {
         // 2. Check user config
         snprintf(check_path, sizeof(check_path), "%s/.config/alwide/languages-features.json", home);
         if (access(check_path, F_OK) == 0) {
@@ -152,5 +153,24 @@ cJSON* loadConfig() {
   cJSON* json = cJSON_Parse(file_content);
 
   free(file_content);
+
+  /* Re-check ALWIDE_ASSETS_PATH every run, not just first-run generation; it overrides
+   * Only a stale/missing baked default_path -- a valid baked dir keeps precedence (e2e fixture injection). */
+  if (json != NULL && assets_env != NULL && assets_env[0] != '\0') {
+    const char* baked = cJSON_GetStringValue(cJSON_GetObjectItem(json, "default_path"));
+    bool baked_valid = false;
+    if (baked != NULL && baked[0] != '\0') {
+      char resolved[PATH_MAX];
+      char check_path[PATH_MAX];
+      resolvePath(resolved, sizeof(resolved), baked);
+      snprintf(check_path, sizeof(check_path), "%s/languages-features.json", resolved);
+      baked_valid = (access(check_path, F_OK) == 0);
+    }
+    if (!baked_valid) {
+      cJSON_DeleteItemFromObject(json, "default_path");
+      cJSON_AddStringToObject(json, "default_path", assets_env);
+    }
+  }
+
   return json;
 }

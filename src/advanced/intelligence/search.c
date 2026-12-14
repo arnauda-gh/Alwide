@@ -48,7 +48,7 @@ static const char* find_substring(const char* haystack, const char* needle, bool
 /**
  * Converts a byte offset within a UTF-8 string to a character offset.
  * Alwide represents file contents in UTF-8, so multi-byte characters occupy
- * multiple bytes but represent a single cursor/character column.
+ * Multiple bytes but represent a single cursor/character column.
  */
 static int byteOffsetToCharOffset(const char* str, int byte_offset) {
   int char_offset = 0;
@@ -77,17 +77,21 @@ static int byteCountToCharCount(const char* str) {
 
 /**
  * Traverses a linked list of LineNode structures starting at `line` and flattens
- * the entire line's UTF-8 character content into a single dynamically allocated buffer.
+ * The entire line's UTF-8 character content into a single dynamically allocated buffer.
  *
  * @param line The start of the LineNode list representing the line.
  * @return A dynamically allocated string containing the full line content, or NULL on failure.
- *         The caller is responsible for calling free() on the returned buffer.
+ * The caller is responsible for calling free() on the returned buffer.
  */
 static char* getLineString(LineNode* line) {
+  // Size from the ACTUAL per-char UTF-8 sizes (Σ sizeChar_U8), not the cached
+  // Byte_count sum -- a drifted under-count would overflow the write loop below.
   int total_bytes = 0;
   LineNode* curr = line;
   while (curr != NULL) {
-    total_bytes += curr->byte_count;
+    for (int i = 0; i < curr->element_number; i++) {
+      total_bytes += sizeChar_U8(curr->ch[i]);
+    }
     curr = curr->next;
   }
 
@@ -195,7 +199,7 @@ bool ilj_findNext(FileContainer* fc, const char* query, bool case_sensitive, boo
 
     // If we've circled back to the starting line, we must perform a final check.
     // We search the starting line, but only return the first match that lies
-    // strictly before our original starting column (`char_offset < start_col`).
+    // Strictly before our original starting column (`char_offset < start_col`).
     if (current_row == start_row && !first_line) {
       temp_cursor = tryToReachAbsPosition(fc->cursor, start_row, 0);
       line_str = getLineString(temp_cursor.line_id.line);
@@ -259,7 +263,7 @@ bool ilj_findPrev(FileContainer* fc, const char* query, bool case_sensitive, boo
   int start_col = cursor_col(fc->cursor);
 
   // If a selection is active, we must begin searching before the selection start to avoid
-  // matching the currently selected term repeatedly.
+  // Matching the currently selected term repeatedly.
   if (!cursor_is_disabled(fc->select_cursor)) {
     Cursor min_cur = cursor_min(fc->cursor, fc->select_cursor);
     start_row = cursor_row(min_cur);
@@ -328,7 +332,7 @@ bool ilj_findPrev(FileContainer* fc, const char* query, bool case_sensitive, boo
 
     // If we've circled back to the starting line, we must perform a final check.
     // We search the starting line, but only return the last match that lies
-    // strictly at or after our original starting column (`char_offset >= start_col`).
+    // Strictly at or after our original starting column (`char_offset >= start_col`).
     if (current_row == start_row && !first_line) {
       temp_cursor = tryToReachAbsPosition(fc->cursor, start_row, 0);
       line_str = getLineString(temp_cursor.line_id.line);

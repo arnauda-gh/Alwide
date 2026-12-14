@@ -130,7 +130,7 @@ bool adaptSignatureHelpOnDelete(Cursor cursor, Cursor select_cursor, LSP_Data* l
   // DELETE_ONE Action
   if (cursor_eq(select_cursor, moveLeft(cursor))) {
 
-    // assert that we have a char under the cursor.
+    // Assert that we have a char under the cursor.
     if (cursor_col(cursor) != 0) {
       Char_U8 u8 = getCharAtCursor(cursor);
 

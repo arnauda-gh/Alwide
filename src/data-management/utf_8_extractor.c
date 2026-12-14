@@ -16,57 +16,22 @@ void printChar_U8(FILE* f, Char_U8 ch) {
 
 int sizeChar_U8(Char_U8 ch) { return utf8_size(ch); }
 
-Char_U8 readChar_U8FromFile(FILE* f) {
-  Char_U8 ch;
-  if (fscanf(f, "%c", ch.t) != 1) {
-    return (Char_U8){{0}};
-  }
+Char_U8 readChar_U8FromFdWithFirst(int fd, char c) {
+  /* Caller already consumed the first byte `c`. Gather continuations and route through the validating
+      reader so malformed sequences become a single '?'; bytes are consumed (no pushback), caches/columns stay
+     consistent. */
+  Char_U8 ch = {{c, 0, 0, 0}};
   int size = utf8_size(ch);
+  size_t available = 1;
 
-  for (char i = 1; i < size; i++) {
-    if (fscanf(f, "%c", ch.t + i) != 1) {
-      break;
-    }
-  }
-
-  for (char i = size; i < 4; i++) {
-    ch.t[i] = 0;
-  }
-  return ch;
-}
-
-Char_U8 readChar_U8FromFileWithFirst(FILE* f, char c) {
-  Char_U8 ch;
-  ch.t[0] = c;
-  int size = utf8_size(ch);
-
-  for (char i = 1; i < size; i++) {
-    if (fscanf(f, "%c", ch.t + i) != 1) {
-      break;
-    }
-  }
-
-  for (char i = size; i < 4; i++) {
-    ch.t[i] = 0;
-  }
-  return ch;
-}
-
-Char_U8 readChar_U8FromFileWithFirstUsingFd(int fd, char c) {
-  Char_U8 ch;
-  ch.t[0] = c;
-  int size = utf8_size(ch);
-
-  for (char i = 1; i < size; i++) {
+  for (int i = 1; i < size; i++) {
     if (read(fd, ch.t + i, 1) != 1) {
-      break;
+      break; /* EOF mid-sequence: the validating reader treats it as truncated */
     }
+    available++;
   }
 
-  for (char i = size; i < 4; i++) {
-    ch.t[i] = 0;
-  }
-  return ch;
+  return readChar_U8FromUntrustedArray(ch.t, available, NULL);
 }
 
 Char_U8 readChar_U8FromInput(int codepoint) { return unicode_to_utf8((Unicode)codepoint); }

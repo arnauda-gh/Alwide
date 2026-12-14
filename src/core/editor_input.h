@@ -55,7 +55,7 @@ bool handlePopupInput(EditorContext* ctx, int key);
  * @brief Executes functional commands for special keys.
  *
  * Handles navigation (arrows), editing actions (Undo/Redo), and clipboard
- * operations (Copy/Paste) when the K_FLAG_SPECIAL bit is set.
+ * Operations (Copy/Paste) when the K_FLAG_SPECIAL bit is set.
  *
  * @param ctx The editor context.
  * @param key The unified special key.
@@ -67,7 +67,7 @@ EventLoopAction runSpecialKeyHandler(EditorContext* ctx, int key);
  * @brief Handles the insertion of printable characters into the file buffer.
  *
  * This is the final step in the typing pipeline, responsible for deleting
- * selections, handling auto-pairs, and triggering LSP on-type requests.
+ * Selections, handling auto-pairs, and triggering LSP on-type requests.
  *
  * @param ctx The editor context.
  * @param key The unified key representing a printable character.

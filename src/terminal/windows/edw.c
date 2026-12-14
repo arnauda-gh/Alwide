@@ -30,7 +30,7 @@ void gui_initEDWContext(gui_EDW* context) {
   context->sbw_button_hovered = false;
   context->length_line_number = 0;
 
-  // popup init values
+  // Popup init values
   context->show_pow = false;
   context->pow_owner = NO_OWNER;
   context->item_select_offset_y = 0;
@@ -147,33 +147,35 @@ void printEditor_printFileContent(gui_EDW* context, Cursor cursor, Cursor select
     // If a char of size 2 is at the end of the line replace it by '_' to avoid line overflow.
     if (size >= 2 && screen_x + column_count - 4 < column) {
       ch = readChar_U8FromCharArray("_");
-      // size = 1;
+      // The '_' replacement occupies ONE cell — advance the column counter by the
+      // Cells actually printed, not by the replaced char's size.
+      size = 1;
     }
 
-    // determine if the char is selected or not.
+    // Determine if the char is selected or not.
     bool selected_style =
       cursor_is_disabled(select_cursor) == false && cursor_is_inside(ch_cursor, select_cursor, cursor);
-    // get current highlight.
+    // Get current highlight.
     TextPartHighlightDescriptor* current_highlight =
       whd_tphd_forCursorWithOffsetIndex(highlight_descriptor, ch_cursor, whd_offset);
 
 
-    // default style
+    // Default style
     attr_t attr = A_NORMAL;
     NCURSES_PAIRS_T color = DEFAULT_COLOR_PAIR;
 
-    // override default style if a textPartHighlight was found.
+    // Override default style if a textPartHighlight was found.
     if (current_highlight != NULL) {
       attr = current_highlight->attributes;
       color = current_highlight->color;
     }
 
-    // add the offset if the current text is selected
+    // Add the offset if the current text is selected
     if (selected_style) {
       color += COLOR_HOVER_OFFSET;
     }
 
-    // setting the char attribute.
+    // Setting the char attribute.
     wattr_set(context->ftw, attr, color, 0);
 
     if (ch.t[0] == '\t') {
@@ -186,19 +188,19 @@ void printEditor_printFileContent(gui_EDW* context, Cursor cursor, Cursor select
       gui_printChar_U8ToNcurses(context->ftw, ch);
     }
 
-    // move to next column
+    // Move to next column
     begin_screen_line_cur.relative_column++;
     begin_screen_line_cur.absolute_column++;
     column += size;
   }
 
-  // show empty line selected.
+  // Show empty line selected.
   if (begin_screen_line_cur.absolute_column == end_screen_line_cur.absolute_column &&
       hasElementAfterLine(end_screen_line_cur) == false) {
     if (cursor_is_disabled(select_cursor) == false &&
         cursor_is_inside(cursorOf(file_cur, begin_screen_line_cur), select_cursor, cursor)) {
 
-      // if line selected
+      // If line selected
       wattr_set(context->ftw, A_NORMAL, DEFAULT_COLOR_HOVER_PAIR, 0);
       wprintw(context->ftw, " ");
       wattr_set(context->ftw, A_NORMAL, 0, NULL);
@@ -281,42 +283,46 @@ void gui_repaintEDW(gui_EDW* context, FileContainer* fc, WindowHighlightDescript
   const int column_count = getmaxx(context->ftw);
 
 
-  // ===============  FOR EACH LINE  ===============
+  // =============== FOR EACH LINE ===============
   int whd_offset = 0;
   for (int row = fc->screen_y; row < fc->screen_y + line_count; row++) {
-    // getting the row to print.
+    // Getting the row to print.
     file_cur = tryToReachAbsRow(file_cur, row);
 
-    // if the row is couldn't be reached skip it.
+    // If the row is couldn't be reached skip it.
     if (file_cur.absolute_row != row) {
-      // show empty line number.
+      // Show empty line number.
       wmove(context->lnw, row - fc->screen_y, 0);
       for (int i = 0; i < getmaxx(context->lnw); i++) {
         wprintw(context->lnw, " ");
       }
 
-      // show ~ as content in file text window
+      // Show ~ as content in file text window
       wattr_set(context->ftw, A_NORMAL, DEFAULT_COLOR_PAIR, NULL);
       wprintw(context->ftw, "~\n");
 
       continue;
     }
 
-    // ===============  Print line number  ===============
+    // =============== Print line number ===============
     printEditor_printLineNumber(context, fc->cursor, fc->screen_y, file_cur, row, highlight_descriptor, whd_offset);
 
 
-    // ===============  Print File Content  ===============
+    // =============== Print File Content ===============
     printEditor_printFileContent(context, fc->cursor, fc->select_cursor, fc->screen_x, highlight_descriptor, file_cur,
                                  column_count, &whd_offset, LF_tab_size(fc->feature));
   }
 
-  // ===============  Print Cursor  ===============
-#ifdef SIMULATED_CURSOR
+  // =============== Print Cursor ===============
+  // Value test, not #ifdef — -DSIMULATED_CURSOR=0 (Makefile SIMULATED=0) selects the physical branch.
+#if SIMULATED_CURSOR
   printEditor_printCursor(context, fc->cursor, fc->screen_x, fc->screen_y, highlight_descriptor, line_count,
                           column_count, LF_tab_size(fc->feature));
 #else
-  move_physical_cursor(context, cursor, screen_x, screen_y, line_count, column_count, tab_size);
+  // Use the FileContainer's fields — the bare cursor/screen_x/screen_y/tab_size
+  // Identifiers never existed in this scope (a dormant compile landmine).
+  move_physical_cursor(context, fc->cursor, fc->screen_x, fc->screen_y, line_count, column_count,
+                       LF_tab_size(fc->feature));
 #endif
 
   wnoutrefresh(context->lnw);
@@ -337,8 +343,23 @@ int getEDW_LengthLineNumber(gui_Context* gui_context) { return gui_context->edw_
 
 bool gui_showEDWPopup(gui_Context* gui_context, int y, int x, int height, int width, PopupOwner owner) {
   delwin(gui_context->edw_context.pow);
-  gui_context->edw_context.pow = newwin(height, width, y - height + getbegy(gui_context->edw_context.ftw),
-                                        x + getbegx(gui_context->edw_context.ftw) + 2);
+  // Ncurses 6.6 silently returns NULL for negative begy/begx (and degenerate sizes at the
+  // Screen edge) — the popup vanishes without a trace. Clamp anchors into the screen; keep the window minimal.
+  if (height < 1) {
+    height = 1;
+  }
+  if (width < 1) {
+    width = 1;
+  }
+  int begy = y - height + getbegy(gui_context->edw_context.ftw);
+  int begx = x + getbegx(gui_context->edw_context.ftw) + 2;
+  if (begy < 0) {
+    begy = 0;
+  }
+  if (begx < 0) {
+    begx = 0;
+  }
+  gui_context->edw_context.pow = newwin(height, width, begy, begx);
 
   gui_context->edw_context.show_pow = gui_context->edw_context.pow != NULL;
   if (gui_context->edw_context.show_pow) {
@@ -492,7 +513,7 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
   werase(context->sbw);
   wattron(context->sbw, COLOR_PAIR(STATUS_BAR_COLOR_PAIR));
 
-  // fill the window with space with style.
+  // Fill the window with space with style.
   wmove(context->sbw, 0, 0);
   whline(context->sbw, ' ', width);
 
@@ -501,22 +522,117 @@ void gui_repaintSBW(gui_EDW* context, FileContainer* fc) {
   int button_cols = 0;
   countStringFrame(STATUS_BAR_BUTTON_TEXT, strlen(STATUS_BAR_BUTTON_TEXT), &button_rows, &button_cols, NULL, tab_size);
 
-  // Print the switch button with hover animation
-  if (context->sbw_button_hovered) {
-    wattron(context->sbw, A_REVERSE | A_BOLD);
-    mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
-    wattroff(context->sbw, A_REVERSE | A_BOLD);
+  // The button cells [0, button_cols) are inviolable for every width >= button_cols + 1 — neither
+  // The status nor the left text may paint over them (they stay clickable); below that width the ladder sacrifices
+  // them.
+  const int left_start = button_cols + 1;
+  if (width >= left_start) {
+    // Print the switch button with hover animation
+    if (context->sbw_button_hovered) {
+      wattron(context->sbw, A_REVERSE | A_BOLD);
+      mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
+      wattroff(context->sbw, A_REVERSE | A_BOLD);
+    }
+    else {
+      mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
+    }
+  }
+
+  // Segment-aware status truncation — waddstr must NEVER raw-clip at the window edge. Ladder priority
+  // R:C > lang > lines > size > tab (drop tab, then size); an over-budget minimum keep-set gets a cell-aware
+  // leading-"…" clip.
+  char status_no_tab[512];
+  snprintf(status_no_tab, sizeof(status_no_tab), "%s  •  %s  • %4d lines  • %4d:%-3d", lang ? lang : "Plain Text",
+           size_str, total_lines, cursor_row(fc->cursor), cursor_col(fc->cursor));
+  char status_no_tab_size[512];
+  snprintf(status_no_tab_size, sizeof(status_no_tab_size), "%s  •  %4d lines  • %4d:%-3d", lang ? lang : "Plain Text",
+           total_lines, cursor_row(fc->cursor), cursor_col(fc->cursor));
+  char status_min_keep[512];
+  snprintf(status_min_keep, sizeof(status_min_keep), "%s  •  %4d:%-3d", lang ? lang : "Plain Text",
+           cursor_row(fc->cursor), cursor_col(fc->cursor));
+
+  char* ladder[4] = {status_str, status_no_tab, status_no_tab_size, status_min_keep};
+  int ladder_cells[4];
+  for (int rung_i = 0; rung_i < 4; rung_i++) {
+    int rung_rows = 0;
+    int rung_cols = 0;
+    countStringFrame(ladder[rung_i], strlen(ladder[rung_i]), &rung_rows, &rung_cols, NULL, tab_size);
+    ladder_cells[rung_i] = rung_cols;
+  }
+
+  // X_right: floors it at left_start so the status starts after the button+gap zone; below
+  // Left_start the ladder takes the whole row from column 0 (button sacrificed — documented trade-off).
+  int x_right;
+  if (width < left_start) {
+    x_right = 0;
   }
   else {
-    mvwaddstr(context->sbw, 0, 0, STATUS_BAR_BUTTON_TEXT);
+    x_right = width - str_len;
+    if (x_right < left_start) {
+      x_right = left_start;
+    }
+  }
+  const int budget = width - x_right;
+
+  if (budget > 0) {
+    int rung = 0;
+    while (rung < 3 && ladder_cells[rung] > budget) {
+      rung++; // drop the lowest-priority segment that is still present
+    }
+    char shown[520];
+    if (ladder_cells[rung] > budget) {
+      // Even the minimum keep-set does not fit: leading-"…" cell-aware clip.
+      shown[0] = '\xe2';
+      shown[1] = '\x80';
+      shown[2] = '\xa6'; // "…" (U+2026, one cell)
+      const int len = (int)strlen(ladder[rung]);
+      int used = 1; // the ellipsis itself occupies one cell
+      int i = 0;
+      while (i < len) {
+        size_t consumed = 0;
+        Char_U8 ch = readChar_U8FromUntrustedArray(ladder[rung] + i, (size_t)(len - i), &consumed);
+        const int cells = charPrintSize(ch, tab_size);
+        if (used + cells > budget) {
+          break; // never split a character: cut at its boundary
+        }
+        used += cells;
+        i += (consumed > 0) ? (int)consumed : 1;
+      }
+      memcpy(shown + 3, ladder[rung], (size_t)i);
+      shown[3 + i] = '\0';
+    }
+    else {
+      strcpy(shown, ladder[rung]);
+      if (rung > 0 && ladder_cells[rung] < budget) {
+        strcat(shown, "\xe2\x80\xa6"); // mark the cut point when a cell is spare
+      }
+    }
+
+    // Print the right-aligned text — shown never exceeds `budget` cells from
+    // X_right, so waddstr can never clip at the window edge (defect #3).
+    wmove(context->sbw, 0, x_right);
+    waddstr(context->sbw, shown);
   }
 
-  // Print left-aligned text (file name) starting at x = button_cols + 1
-  mvwprintw(context->sbw, 0, button_cols + 1, "%s%s", left_str, isFileEdited(fc) ? " *" : "");
-
-  // print the right-aligned text
-  wmove(context->sbw, 0, width - str_len);
-  waddstr(context->sbw, status_str);
+  // Truncate left_str (+ the " *" marker) to the cells left of the status (minus one gap cell) —
+  // Bytes >= cells, so the byte budget can never overflow; walk back over continuation bytes so the cut never splits a
+  // UTF-8 sequence.
+  const int left_budget = x_right - left_start - 1;
+  if (left_budget > 0) {
+    const char* edited = isFileEdited(fc) ? " *" : "";
+    if ((int)strlen(edited) > left_budget) {
+      edited = ""; // marker does not fit — drop it before eating path cells
+    }
+    const int path_budget = left_budget - (int)strlen(edited);
+    if ((int)strlen(left_str) > path_budget) {
+      int len = path_budget;
+      while (len > 0 && ((unsigned char)left_str[len] & 0xC0) == 0x80) {
+        len--; // first dropped byte continues a sequence — back up to its lead
+      }
+      left_str[len] = '\0';
+    }
+    mvwprintw(context->sbw, 0, left_start, "%s%s", left_str, edited);
+  }
 
   wattroff(context->sbw, COLOR_PAIR(STATUS_BAR_COLOR_PAIR));
 

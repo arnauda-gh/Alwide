@@ -56,7 +56,76 @@ jobs:
     - name: Run E2E tests
       run: make test
 
+    - name: Run C probe tests (discriminators)
+      run: make test-c
+
     - name: Executing installation script
       run: |
         make install-config
-        sudo make install-bin install-data
+        # CO-08 gate (F5): install goals refuse a debug MODE. Build release
+        # first -- the smoke install must ship what users actually get. The
+        # MODE=release on the install command itself is required: the guard
+        # checks $(MODE) per invocation (it does not inherit from `make release`).
+        make release -j2
+        sudo make MODE=release install-bin install-data
+
+  # CO-09c: CI only ever tested the DEBUG build; the RELEASE configuration
+  # (what users install: -DNDEBUG -O3, no ASan, stderr -> /dev/null) must pass
+  # the suite too. NOTE: `make test MODE=release` runs the suite against the
+  # release binary WITHOUT flipping the mode back -- F5's goal-driven mode
+  # tracking makes a plain `make test` after `make release` rebuild DEBUG.
+  # Debug-only tests (alwide.log content assertions) skip on release builds
+  # via AlwideSession.debug_log_enabled (harness sets it from the startup
+  # log-file presence: debug creates alwide.log, release never does).
+  release-tests:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: 'recursive'
+
+    - name: Cache Cargo registry and target
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/bin/
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          lib/**/target
+        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libncursesw5-dev clang
+
+    - name: Install tree-sitter CLI
+      run: |
+        if ! command -v tree-sitter &> /dev/null; then
+          cargo install tree-sitter-cli --version 0.24.7
+        fi
+
+    - name: Building dependencies - tree-sitter
+      run: sudo make -C lib/tree-sitter/ install
+
+    - name: Build Alwide (Release)
+      run: make release -j$(nproc)
+
+    - name: Verify release binary (no ASan runtime linked)
+      run: |
+        if nm al | grep -q __asan; then
+          echo "::error::release binary still links the ASan runtime -- mode tracking failed"
+          exit 1
+        fi
+
+    - name: Run E2E tests against the release binary
+      run: make test MODE=release
+    # NOTE: `make test-c` deliberately stays DEBUG-ONLY: test_dm06_utf8_readers.c
+    # has a side effect inside assert() (pipe() at :54) which NDEBUG discards —
+    # its release-mode failure is a PROBE bug, not a src finding (the release
+    # e2e dm06 clipboard test passes). Probes are out of CO-09's edit scope;
+    # fix shape documented in analysis/fixlog/REVIEW-CO-F6.md — re-add a
+    # `make test-c MODE=release` step once that one-liner lands.

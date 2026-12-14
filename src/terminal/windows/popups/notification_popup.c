@@ -183,8 +183,8 @@ void gui_openNotificationPopup(EditorContext* ctx, const char* message, int leve
   gui_calculateTPWPosition(&ctx->gui_context, height, width, GUI_TPW_POS_BOTTOM_RIGHT, &y, &x);
   if (n->index > 0) {
     // We stack them relative to the previous notifications
-    // reposition_notifications will handle this correctly for all notifications,
-    // but we need a starting y for this one before reposition_notifications or gui_createToplevelPopup.
+    // Reposition_notifications will handle this correctly for all notifications,
+    // But we need a starting y for this one before reposition_notifications or gui_createToplevelPopup.
     // So we run reposition_notifications at the end of creation, but let's give it a reasonable starting position.
   }
 

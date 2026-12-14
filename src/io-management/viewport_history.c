@@ -47,9 +47,18 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
     return;
   }
 
-  fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
+  // Fscanf writes ONLY what it matches — a truncated/corrupted entry leaves partial
+  // Garbage, so fall back to the defaults (same as every early-return path above).
+  int parsed = fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
 
   fclose(f);
+
+  if (parsed != 4) {
+    *row = 1;
+    *column = 0;
+    *screen_x = 1;
+    *screen_y = 1;
+  }
 }
 
 void setlastFilePosition(char* fileName, int row, int column, int screen_x, int screen_y) {
@@ -85,7 +94,21 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
     int loaded_column;
 
     getLastFilePosition(file.path_abs, &loaded_row, &loaded_column, screen_x, screen_y);
-    // if assert don't pass file_history is corrupted.
+    // Clamp corrupted values into the asserts' domain instead of aborting — corrupted history
+    // Is recoverable input; unclamped it reaches moduloLineIdentifierR's walk and the renderer.
+    if (loaded_row < 1) {
+      loaded_row = 1;
+    }
+    if (loaded_column < 0) {
+      loaded_column = 0;
+    }
+    if (*screen_x < 1) {
+      *screen_x = 1;
+    }
+    if (*screen_y < 1) {
+      *screen_y = 1;
+    }
+    // If assert don't pass file_history is corrupted.
     assert(loaded_row >= 1);
     assert(loaded_column >= 0);
 

@@ -4,9 +4,9 @@
 #include "../data-management/encoding/utf8.h"
 #include "../data-management/file_management.h"
 
-#include <errno.h>
 #include <assert.h>
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,7 +81,6 @@ unsigned long long hashFileName(char* fileName) {
   }
   return (unsigned long long)hash;
 }
-
 
 
 static bool isExecutableRegularFile(const char* path) {
@@ -181,6 +180,12 @@ void resolvePath(char* dest, size_t dest_size, const char* src) {
 
 void getLocalURI(char* realive_abs_path, char* uri) {
   char abs_path[PATH_MAX];
+  // NULL input (no workspace settings, $PWD unset) -- realpath fails and the fallback
+  // Would strncpy NULL; return an empty URI (defense in depth: the only NULL-passing caller is gated).
+  if (realive_abs_path == NULL) {
+    uri[0] = '\0';
+    return;
+  }
   if (realpath(realive_abs_path, abs_path) == NULL) {
     strncpy(abs_path, realive_abs_path, PATH_MAX - 1);
     abs_path[PATH_MAX - 1] = '\0';
@@ -190,12 +195,19 @@ void getLocalURI(char* realive_abs_path, char* uri) {
 }
 
 bool isDir(char* path) {
+  /* Check the stat result -- on failure st_mode is uninitialized stack garbage (UB),
+   * And a NULL path (PWD unset) must not reach stat(). */
+  if (path == NULL) {
+    return false;
+  }
   struct stat file_info;
-  stat(path, &file_info);
+  if (stat(path, &file_info) != 0) {
+    return false;
+  }
   return S_ISDIR(file_info.st_mode);
 }
 
-// copy from http://www.cse.yorku.ca/~oz/hash.html
+// Copy from http://www.cse.yorku.ca/~oz/hash.html
 int hashString(unsigned char* str) {
   unsigned long hash = 5381;
   int c;
@@ -471,7 +483,7 @@ bool decodeFileURI(const char* src, char* dest, size_t dest_size) {
 
   const char* p = src + 7;
   if (*p == '/') {
-    /* file:///abs/path */
+    /* File:///abs/path */
   }
   else if (strncmp(p, "localhost/", 10) == 0) {
     p += 9;

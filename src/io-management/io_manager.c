@@ -52,8 +52,8 @@ static void append_newline(FileNode** active_file_p, int* active_line_idx_p, Lin
     new_line->fixed = true;
     active_file->element_number = active_line_idx + 1;
     
-    *active_line_idx_p = active_line_idx;
-    *active_line_node_p = new_line;
+ *active_line_idx_p = active_line_idx;
+ *active_line_node_p = new_line;
   }
   else {
     FileNode* next_file = malloc_FileNodeArray(1);
@@ -70,9 +70,9 @@ static void append_newline(FileNode** active_file_p, int* active_line_idx_p, Lin
     new_line->fixed = true;
     next_file->element_number = 1;
     
-    *active_file_p = next_file;
-    *active_line_idx_p = 0;
-    *active_line_node_p = new_line;
+ *active_file_p = next_file;
+ *active_line_idx_p = 0;
+ *active_line_node_p = new_line;
   }
 }
 
@@ -87,7 +87,7 @@ static void append_char(LineNode** active_line_node_p, Char_U8 ch) {
     next_node->prev = active_line_node;
     
     active_line_node = next_node;
-    *active_line_node_p = active_line_node;
+ *active_line_node_p = active_line_node;
   }
   
   if (active_line_node->element_number >= active_line_node->current_max_element_number) {
@@ -107,7 +107,7 @@ bool loadFile(Cursor cursor, char* fileName, LF_Tabulation* tab) {
     return false;
   }
 
-  /* Reject special files (FIFOs, directories, devices) and oversized inputs. */
+ /* Reject special files (FIFOs, directories, devices) and oversized inputs. */
   struct stat st;
   if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > MAX_LOAD_FILE_SIZE) {
     fclose(f);
@@ -155,7 +155,7 @@ bool loadFile(Cursor cursor, char* fileName, LF_Tabulation* tab) {
         offset++;
       }
       else {
-        // Skip other control chars
+ // Skip other control chars
         offset++;
       }
     }
@@ -169,7 +169,7 @@ bool loadFile(Cursor cursor, char* fileName, LF_Tabulation* tab) {
 
   free(buf);
 
-  // Complete last line
+ // Complete last line
   int total_bytes = 0;
   LineNode* seg = active_file->lines + active_line_idx;
   while (seg != NULL) {
@@ -178,7 +178,7 @@ bool loadFile(Cursor cursor, char* fileName, LF_Tabulation* tab) {
   }
   active_file->lines_byte_count[active_line_idx] = total_bytes;
 
-  // Recalculate file nodes byte count
+ // Recalculate file nodes byte count
   FileNode* fn = cursor.file_id.file;
   while (fn != NULL) {
     int sum = 0;
@@ -189,7 +189,7 @@ bool loadFile(Cursor cursor, char* fileName, LF_Tabulation* tab) {
     fn = fn->next;
   }
 
-  // Debug check
+ // Debug check
   fn = cursor.file_id.file;
   while (fn != NULL) {
     for (int i = 0; i < fn->element_number; i++) {
@@ -294,13 +294,13 @@ bool saveFile(FileNode* root, IO_FileID* file) {
       return false;
     }
 
-    /* Stage in a temp file first so failed writes never leave an empty orphan on disk. */
+ /* Stage in a temp file first so failed writes never leave an empty orphan on disk. */
     char tmp_path[PATH_MAX];
     if (!writeBufferToTempFile(root, file->path_args, 0644, tmp_path, sizeof(tmp_path))) {
       return false;
     }
 
-    /* Publish without overwriting if another file appeared in the meantime. */
+ /* Publish without overwriting if another file appeared in the meantime. */
     if (link(tmp_path, file->path_args) == 0) {
       unlink(tmp_path);
     }
@@ -356,8 +356,8 @@ bool saveFile(FileNode* root, IO_FileID* file) {
     return false;
   }
 
-  /* Fallback when the parent directory is read-only (e.g., 0500/0755 owned by another user)
-   * while the existing target file itself is writable. */
+ /* Fallback when the parent directory is read-only (e.g., 0500/0755 owned by another user)
+ * While the existing target file itself is writable. */
   if (errno == EACCES || errno == EPERM) {
     int fd = open(file->path_abs, O_WRONLY | O_TRUNC);
     if (fd < 0) {
@@ -376,18 +376,18 @@ bool saveFile(FileNode* root, IO_FileID* file) {
 
 
 void setupFile(char* path, IO_FileID* file) {
-  // 3 file status: no file given, file doesn't exist, file exists.
+ // 3 file status: no file given, file doesn't exist, file exists.
   if (strcmp(path, "") != 0) {
     snprintf(file->path_args, sizeof(file->path_args), "%s", path);
     if (access(path, F_OK) == 0) {
       file->status = EXIST;
-      // File exist
+ // File exist
       if (realpath(path, file->path_abs) == NULL) {
         snprintf(file->path_abs, sizeof(file->path_abs), "%s", path);
       }
     }
     else {
-      // File doesn't exist.
+ // File doesn't exist.
       file->status = DONT_EXIST;
       char path_copy1[PATH_MAX];
       char path_copy2[PATH_MAX];
@@ -402,7 +402,7 @@ void setupFile(char* path, IO_FileID* file) {
         snprintf(file->path_abs, PATH_MAX, "%s/%s", dir_abs, bname);
       }
       else {
-        // Fallback
+ // Fallback
         if (path[0] == '/') {
           snprintf(file->path_abs, sizeof(file->path_abs), "%s", path);
         }
@@ -419,7 +419,7 @@ void setupFile(char* path, IO_FileID* file) {
     }
   }
   else {
-    // No file given
+ // No file given
     file->status = NONE;
     snprintf(file->path_args, sizeof(file->path_args), "untitled");
     snprintf(file->path_abs, sizeof(file->path_abs), "untitled");

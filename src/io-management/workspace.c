@@ -1,0 +1,433 @@
+#include "workspace.h"
+
+#include <assert.h>
+
+#include "../config/config.h"
+
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "../environnement/constants.h"
+#include "../terminal/windows/few.h"
+#include "../utils/tools.h"
+
+
+void getWorkspaceForCurrentDir(Workspace* ws, FileContainer* files, int file_count, int current_file,
+                               bool showing_opened_file_window, bool showing_file_explorer_window,
+                               int file_explorer_size) {
+  // Untitled buffers (status NONE) must NEVER be persisted — their sentinel path
+  // "untitled" would resurrect as a phantom buffer, and a later Ctrl+S would create a real file.
+  ws->files = malloc(file_count * sizeof(char*));
+  int kept_count = 0;
+  int kept_current = 0;
+  for (int i = 0; i < file_count; i++) {
+    if (files[i].io_file.status == NONE) {
+      continue;
+    }
+    int size = strlen(files[i].io_file.path_abs) + 1;
+    ws->files[kept_count] = malloc(size * sizeof(char));
+    memcpy(ws->files[kept_count], files[i].io_file.path_abs, size);
+    ws->files[kept_count][size - 1] = '\0';
+    if (i == current_file) {
+      kept_current = kept_count;
+    }
+    kept_count++;
+  }
+  ws->file_count = kept_count;
+  // If the active buffer was skipped (untitled) fall back to the first kept
+  // Buffer; JSONToWorkspace clamps out-of-range indices on restore.
+  ws->current_opened_file = (kept_count > 0) ? kept_current : 0;
+  ws->file_explorer_size = file_explorer_size;
+  ws->showing_file_explorer_window = showing_file_explorer_window;
+  ws->showing_opened_file_window = showing_opened_file_window;
+
+  ws->nav_back_size = 0;
+  ws->nav_back_items = NULL;
+  ws->nav_forward_size = 0;
+  ws->nav_forward_items = NULL;
+}
+
+void destroyWorkspace(Workspace* ws) {
+  for (int i = 0; i < ws->file_count; i++) {
+    free(ws->files[i]);
+  }
+  free(ws->files);
+
+  if (ws->nav_back_items != NULL) {
+    free(ws->nav_back_items);
+  }
+  if (ws->nav_forward_items != NULL) {
+    free(ws->nav_forward_items);
+  }
+}
+
+void touchDirWorkspaceFolder() {
+  char dir_path[PATH_MAX];
+  // GetAlwideStateDir resolves the state dir and creates the subdir privately (0700).
+  (void)getAlwideStateDir(dir_path, sizeof(dir_path), DIR_WORKSPACE_NAME);
+}
+
+void saveWorkspace(char* dir_path, Workspace* ws) {
+  touchDirWorkspaceFolder();
+
+  char abs_dir_path[PATH_MAX];
+  if (realpath(dir_path, abs_dir_path) == NULL) {
+    return;
+  }
+
+  unsigned long long hash_dir_path = hashFileName(abs_dir_path);
+
+  char ws_dir[PATH_MAX];
+  if (!getAlwideStateDir(ws_dir, sizeof(ws_dir), DIR_WORKSPACE_NAME)) {
+    return;
+  }
+
+  int n = snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%llu", ws_dir, hash_dir_path);
+  if (n < 0 || (size_t)n >= sizeof(abs_dir_path)) {
+    return;
+  }
+
+  /* Serialize BEFORE touching the target — fopen("w") truncates immediately, so a print
+      failure or kill would leave it empty. Write a mkstemp temp in the same dir, fsync, rename, fsync dir;
+      every failure leaves the previous ws file intact. */
+  cJSON* json_ws = WorkspaceToJSON(ws);
+  char* json_text = (json_ws != NULL) ? cJSON_Print(json_ws) : NULL;
+  if (json_ws != NULL) {
+    cJSON_Delete(json_ws);
+  }
+  if (json_text == NULL) {
+    fprintf(stderr, "Unable to save dir workspace.\r\n");
+    return;
+  }
+
+  char tmp_path[PATH_MAX];
+  int tn = snprintf(tmp_path, sizeof(tmp_path), "%s/.alwide_tmp_XXXXXX", ws_dir);
+  if (tn < 0 || (size_t)tn >= sizeof(tmp_path)) {
+    free(json_text);
+    fprintf(stderr, "Unable to save dir workspace.\r\n");
+    return;
+  }
+  int tmp_fd = mkstemp(tmp_path);
+  if (tmp_fd < 0) {
+    free(json_text);
+    fprintf(stderr, "Unable to save dir workspace.\r\n");
+    return;
+  }
+
+  bool ok = false;
+  FILE* f = fdopen(tmp_fd, "w");
+  if (f != NULL) {
+    ok = (fputs(json_text, f) != EOF);
+    if (ok) {
+      ok = (fflush(f) == 0);
+    }
+    if (ok) {
+      ok = (fsync(fileno(f)) == 0);
+    }
+    if (fclose(f) != 0) {
+      ok = false;
+    }
+  }
+  free(json_text);
+
+  if (ok && rename(tmp_path, abs_dir_path) == 0) {
+    int dir_fd = open(ws_dir, O_RDONLY | O_DIRECTORY);
+    if (dir_fd >= 0) {
+      (void)fsync(dir_fd);
+      close(dir_fd);
+    }
+    return;
+  }
+  unlink(tmp_path);
+  fprintf(stderr, "Unable to save dir ws.\r\n");
+}
+
+bool loadWorkspace(char* dir_path, Workspace* ws) {
+  char abs_dir_path[PATH_MAX];
+  if (realpath(dir_path, abs_dir_path) == NULL) {
+    return false;
+  }
+
+  unsigned long long hash_dir_path = hashFileName(abs_dir_path);
+
+  bool have_candidate = false;
+  char ws_dir[PATH_MAX];
+  if (getAlwideStateDir(ws_dir, sizeof(ws_dir), DIR_WORKSPACE_NAME)) {
+    int n = snprintf(abs_dir_path, sizeof(abs_dir_path), "%s/%llu", ws_dir, hash_dir_path);
+    if (n >= 0 && (size_t)n < sizeof(abs_dir_path)) {
+      have_candidate = true;
+    }
+  }
+
+  FILE* f = NULL;
+  if (have_candidate) {
+    f = fopen(abs_dir_path, "r");
+  }
+
+  if (f == NULL) {
+    // Init default values.
+    ws->file_count = 0;
+    ws->files = NULL;
+    ws->showing_file_explorer_window = false;
+    ws->showing_opened_file_window = false;
+    ws->file_explorer_size = 0;
+    ws->nav_back_size = 0;
+    ws->nav_back_items = NULL;
+    ws->nav_forward_size = 0;
+    ws->nav_forward_items = NULL;
+    return false;
+  }
+
+  struct stat st;
+  if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 16L * 1024L * 1024L) {
+    fclose(f);
+    return false;
+  }
+  long fsize = (long)st.st_size;
+
+  char* file_content = malloc((size_t)fsize + 1);
+  if (!file_content) {
+    fclose(f);
+    return false;
+  }
+  size_t read_bytes = fread(file_content, 1, (size_t)fsize, f);
+  fclose(f);
+
+  file_content[read_bytes] = 0;
+
+  cJSON* json_ws = cJSON_Parse(file_content);
+
+  free(file_content);
+  if (!json_ws) {
+    return false;
+  }
+
+  JSONToWorkspace(ws, json_ws);
+
+  cJSON_Delete(json_ws);
+
+  return true;
+}
+
+// Serialize one navigation history array ("nav_back" / "nav_forward") into
+// Json_ws under key — mirror of loadNavItems (parse side).
+static void addNavItems(cJSON* json_ws, const char* key, const NavigationLocation* items, int size) {
+  cJSON* array = cJSON_AddArrayToObject(json_ws, key);
+  for (int i = 0; i < size; i++) {
+    cJSON* loc_json = cJSON_CreateObject();
+    cJSON_AddStringToObject(loc_json, "file_path", items[i].file_path);
+    cJSON_AddNumberToObject(loc_json, "row", items[i].row);
+    cJSON_AddNumberToObject(loc_json, "column", items[i].column);
+    cJSON_AddNumberToObject(loc_json, "screen_x", items[i].screen_x);
+    cJSON_AddNumberToObject(loc_json, "screen_y", items[i].screen_y);
+    cJSON_AddItemToArray(array, loc_json);
+  }
+}
+
+cJSON* WorkspaceToJSON(Workspace* ws) {
+  cJSON* json_ws = cJSON_CreateObject();
+  cJSON_AddNumberToObject(json_ws, "file_count", ws->file_count);
+  cJSON_AddNumberToObject(json_ws, "current_opened_file", ws->current_opened_file);
+  cJSON* file_array = cJSON_AddArrayToObject(json_ws, "files");
+  for (int i = 0; i < ws->file_count; i++) {
+    cJSON_AddItemToArray(file_array, cJSON_CreateString(ws->files[i]));
+  }
+  cJSON_AddBoolToObject(json_ws, "showing_opened_file_window", ws->showing_opened_file_window);
+  cJSON_AddBoolToObject(json_ws, "showing_file_explorer_window", ws->showing_file_explorer_window);
+  cJSON_AddNumberToObject(json_ws, "file_explorer_size", ws->file_explorer_size);
+
+  addNavItems(json_ws, "nav_back", ws->nav_back_items, ws->nav_back_size);
+  addNavItems(json_ws, "nav_forward", ws->nav_forward_items, ws->nav_forward_size);
+
+  return json_ws;
+}
+
+// Loads one navigation history array ("nav_back"/"nav_forward") from JSON; fields default when missing
+// Or mistyped, untitled-sentinel entries are skipped. Any failure leaves *items NULL, *size 0.
+static void loadNavItems(cJSON* json, const char* key, NavigationLocation** items, int* size) {
+  *items = NULL;
+  *size = 0;
+  cJSON* array = cJSON_GetObjectItem(json, key);
+  if (!cJSON_IsArray(array)) {
+    return;
+  }
+  /* Clamp parse capacity — restoreNavigationHistory copies into a fixed MAX_NAV_HISTORY stack
+      array, so an unclamped size from a corrupt ws file overflows it; oversized arrays keep their first MAX entries. */
+  int capacity = cJSON_GetArraySize(array);
+  if (capacity > MAX_NAV_HISTORY) {
+    capacity = MAX_NAV_HISTORY;
+  }
+  if (capacity <= 0) {
+    return;
+  }
+  NavigationLocation* parsed = malloc((size_t)capacity * sizeof(NavigationLocation));
+  if (parsed == NULL) {
+    // Unchecked malloc -> NULL-deref in the copy loop below.
+    return;
+  }
+  int kept = 0;
+  for (int i = 0; i < capacity; i++) {
+    cJSON* item = cJSON_GetArrayItem(array, i);
+    cJSON* file_path = cJSON_GetObjectItem(item, "file_path");
+    const char* path_str = cJSON_IsString(file_path) ? cJSON_GetStringValue(file_path) : NULL;
+    if (path_str != NULL && strcmp(path_str, "untitled") == 0) {
+      continue; // phantom-buffer resurrection guard.
+    }
+    if (path_str != NULL) {
+      strncpy(parsed[kept].file_path, path_str, sizeof(parsed[kept].file_path) - 1);
+      parsed[kept].file_path[sizeof(parsed[kept].file_path) - 1] = '\0';
+    }
+    else {
+      parsed[kept].file_path[0] = '\0';
+    }
+    cJSON* row = cJSON_GetObjectItem(item, "row");
+    cJSON* column = cJSON_GetObjectItem(item, "column");
+    cJSON* screen_x = cJSON_GetObjectItem(item, "screen_x");
+    cJSON* screen_y = cJSON_GetObjectItem(item, "screen_y");
+    parsed[kept].row = cJSON_IsNumber(row) ? (int)cJSON_GetNumberValue(row) : 0;
+    parsed[kept].column = cJSON_IsNumber(column) ? (int)cJSON_GetNumberValue(column) : 0;
+    parsed[kept].screen_x = cJSON_IsNumber(screen_x) ? (int)cJSON_GetNumberValue(screen_x) : 0;
+    parsed[kept].screen_y = cJSON_IsNumber(screen_y) ? (int)cJSON_GetNumberValue(screen_y) : 0;
+    kept++;
+  }
+  if (kept == 0) {
+    free(parsed);
+    return;
+  }
+  *items = parsed;
+  *size = kept;
+}
+
+void JSONToWorkspace(Workspace* ws, cJSON* json) {
+  if (!cJSON_IsObject(json)) {
+    ws->file_count = 0;
+    ws->current_opened_file = 0;
+    ws->files = NULL;
+    ws->showing_opened_file_window = false;
+    ws->showing_file_explorer_window = false;
+    ws->file_explorer_size = 0;
+    loadNavItems(json, "nav_back", &ws->nav_back_items, &ws->nav_back_size);
+    loadNavItems(json, "nav_forward", &ws->nav_forward_items, &ws->nav_forward_size);
+    return;
+  }
+
+  cJSON* file_array = cJSON_GetObjectItem(json, "files");
+  int array_size = cJSON_IsArray(file_array) ? cJSON_GetArraySize(file_array) : 0;
+  cJSON* fc_item = cJSON_GetObjectItem(json, "file_count");
+  int requested_count = cJSON_IsNumber(fc_item) ? (int)cJSON_GetNumberValue(fc_item) : array_size;
+  if (requested_count < 0) {
+    requested_count = 0;
+  }
+  if (requested_count > array_size) {
+    requested_count = array_size;
+  }
+
+  ws->files = (requested_count > 0) ? malloc(sizeof(char*) * (size_t)requested_count) : NULL;
+  int actual_count = 0;
+  if (ws->files != NULL) {
+    for (int i = 0; i < requested_count; i++) {
+      const char* value = cJSON_GetStringValue(cJSON_GetArrayItem(file_array, i));
+      if (value == NULL) {
+        continue;
+      }
+      // Upgrade-path defense: older state files may hold the "untitled" sentinel — real
+      // Buffers persist as absolute paths, so a bare "untitled" can only be a phantom: skip it.
+      if (strcmp(value, "untitled") == 0) {
+        continue;
+      }
+      size_t size = strlen(value) + 1;
+      ws->files[actual_count] = malloc(size);
+      if (ws->files[actual_count] != NULL) {
+        memcpy(ws->files[actual_count], value, size);
+        actual_count++;
+      }
+    }
+  }
+  ws->file_count = actual_count;
+
+  cJSON* cof_item = cJSON_GetObjectItem(json, "current_opened_file");
+  int cof = cJSON_IsNumber(cof_item) ? (int)cJSON_GetNumberValue(cof_item) : 0;
+  if (cof < 0) {
+    cof = 0;
+  }
+  if (ws->file_count > 0 && cof >= ws->file_count) {
+    cof = ws->file_count - 1;
+  }
+  else if (ws->file_count == 0) {
+    cof = 0;
+  }
+  ws->current_opened_file = cof;
+
+  ws->showing_opened_file_window = cJSON_IsTrue(cJSON_GetObjectItem(json, "showing_opened_file_window"));
+  ws->showing_file_explorer_window = cJSON_IsTrue(cJSON_GetObjectItem(json, "showing_file_explorer_window"));
+  ws->file_explorer_size = cJSON_GetNumberValue(cJSON_GetObjectItem(json, "file_explorer_size"));
+
+  loadNavItems(json, "nav_back", &ws->nav_back_items, &ws->nav_back_size);
+  loadNavItems(json, "nav_forward", &ws->nav_forward_items, &ws->nav_forward_size);
+}
+
+void setupWorkspace(Workspace* loaded_ws, int* file_count, char*** file_names, gui_Context* gui_context,
+                    int* current_file_index) {
+  loaded_ws->is_used = false;
+  if (*file_count == 1 || *file_count == 0) {
+    /* With no file args the workspace root is the REAL cwd (getcwd); $PWD is trusted only
+     * When it validates as a directory. `cwd` is static: dir_path outlives this call — a stack buffer is UAF. */
+    static char cwd[PATH_MAX];
+    char* dir_name;
+    if (*file_count == 0) {
+      if (getcwd(cwd, sizeof(cwd)) != NULL) {
+        dir_name = cwd;
+      }
+      else {
+        char* pwd = getenv("PWD");
+        dir_name = (pwd != NULL && isDir(pwd)) ? pwd : NULL;
+      }
+    }
+    else {
+      dir_name = (*file_names)[0];
+    }
+
+    if (dir_name != NULL && isDir(dir_name)) {
+      loaded_ws->dir_path = dir_name;
+      loaded_ws->is_used = true;
+
+      bool ws_exist = loadWorkspace(dir_name, loaded_ws);
+
+      // Consume dir name
+      if (*file_count == 1) {
+        (*file_count)--;
+        (*file_names)++;
+      }
+      assert((*file_count) == 0);
+
+      if (ws_exist) {
+        // Setup opened files.
+        *file_count = loaded_ws->file_count;
+        *file_names = loaded_ws->files;
+
+
+        // --- UI State ---
+
+        // Current showed file.
+        *current_file_index = loaded_ws->current_opened_file;
+
+        // File Opened Window state.
+        if (loaded_ws->showing_opened_file_window == true) {
+          gui_context->ofw_context.ofw_height = OPENED_FILE_WINDOW_HEIGHT;
+        }
+        else {
+          gui_context->ofw_context.ofw_height = 0;
+        }
+
+        // File Explorer Window state.
+        if (loaded_ws->showing_file_explorer_window == true) {
+          gui_switchFEW(gui_context);
+          gui_context->focused_panel = PANEL_EDITOR;
+        }
+      }
+    }
+  }
+}

@@ -79,7 +79,7 @@ void closeFile(FileContainer** files, int* file_count, int* current_file, bool* 
 
 Cursor createRoot(IO_FileID file, LF_Tabulation* tab);
 
-void setupFileContainer(char* args, FileContainer* container);
+bool setupFileContainer(char* args, FileContainer* container);
 
 void setupLocalVars(FileContainer* files, int current_file, IO_FileID** io_file, FileNode*** root, Cursor** cursor,
                     Cursor** select_cursor, Cursor** old_cur, int** desired_column, int** screen_x, int** screen_y,
@@ -88,7 +88,7 @@ void setupLocalVars(FileContainer* files, int current_file, IO_FileID** io_file,
 
 bool isFileContainerEmpty(FileContainer* container);
 
-void setupOpenedFiles(int* file_count, char** file_names, FileContainer** files);
+bool setupOpenedFiles(int* file_count, char** file_names, FileContainer** files);
 
 FilesState filesStateOf(FileContainer** files, int* size, int* current_file_index, bool* refresh_local_vars);
 

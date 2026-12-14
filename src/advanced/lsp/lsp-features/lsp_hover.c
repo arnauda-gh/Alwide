@@ -13,7 +13,7 @@ void receiveHoverData(cJSON* packet, FileContainer* file, ViewPort* view_port, C
   LSP_getHoverFromJSON(LSP_getPacketResult(packet), &hover);
   assert(payload != NULL);
 
-  // if there is no hover data we don't override the current data and we close the popup.
+  // If there is no hover data we don't override the current data and we close the popup.
   if (hover.size == 0) {
     gui_closeEDWPopup(view_port->gui);
     free(payload);
@@ -22,7 +22,7 @@ void receiveHoverData(cJSON* packet, FileContainer* file, ViewPort* view_port, C
   LSP_destroyHover(&file->lsp_datas.computed->hover);
   file->lsp_datas.computed->hover = hover;
 
-  // create range using cursor position when request if not present
+  // Create range using cursor position when request if not present
   if (file->lsp_datas.computed->hover.size > 0 && file->lsp_datas.computed->hover.is_range == false) {
     LSP_Position* pos = payload;
     LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
@@ -31,7 +31,7 @@ void receiveHoverData(cJSON* packet, FileContainer* file, ViewPort* view_port, C
     Cursor begin = cursor_disable(*cursor);
     selectWord(&end, &begin);
 
-    // set up the new range
+    // Set up the new range
     file->lsp_datas.computed->hover.range.pos1 = LSP_pos_from_cursor(lsp, begin);
     file->lsp_datas.computed->hover.range.pos2 = LSP_pos_from_cursor(lsp, end);
     file->lsp_datas.computed->hover.is_range = true;

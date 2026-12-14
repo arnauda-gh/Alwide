@@ -3,12 +3,15 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 #include "../core/editor_context.h"
 #include "../data-management/file_management.h"
 #include "../environnement/constants.h"
 #include "highlight.h"
 #include "kitty_protocol.h"
+#include "term_control.h"
 #include "windows/edw.h"
 #include "windows/few.h"
 #include "windows/ofw.h"
@@ -31,11 +34,18 @@ void gui_initGUIContext(gui_Context* gui_context) {
 
 void gui_initNCurses(gui_Context* gui_context) {
   set_escdelay(25);
+  // Capture the shell's termios BEFORE initscr() rewrites the modes (see
+  // Term_control.h for the two-phase restore lifecycle).
+  term_captureTerminalModes();
   // Init ncurses
   if (initscr() == NULL) {
     fprintf(stderr, "Error: Could not initialize ncurses. Check your terminal settings.\n");
     exit(EXIT_FAILURE);
   }
+  // Arm the abnormal-exit terminal restore AFTER initscr: ncurses installs
+  // Its own SIGTERM/SIGINT handlers there, ours must replace them (see
+  // Term_control.h).
+  term_activateTerminalRestore();
   gui_resizeFEW(gui_context, -1);
   gui_resizeEDW(gui_context, -1);
   gui_resizeOFW(gui_context);
@@ -48,8 +58,8 @@ void gui_initNCurses(gui_Context* gui_context) {
   mousemask(0, NULL);
   keyok(KEY_MOUSE, FALSE);
   timeout(TIME_OUT_DELAY);
-  printf("\033[?1003h\033[?1006h\033[?2004h\033[5 q"); // enable mouse tracking (SGR 1006), bracketed paste, beam cursor
-  kitty_enable();                           // Enable Kitty Keyboard Protocol (flags 1 and 2)
+  term_enableInputModes(); // mouse tracking (SGR 1006), bracketed paste, beam cursor
+  kitty_enable();          // Enable Kitty Keyboard Protocol (flags 1 and 2)
   fflush(stdout);
   // Color setup
   if (has_colors()) {
@@ -202,7 +212,7 @@ void moveScreenToMatchCursor(gui_Context* context, Cursor cursor, int* screen_x,
 }
 
 void centerCursorOnScreen(gui_Context* context, Cursor cursor, int* screen_x, int* screen_y, int tab_size) {
-  // center for y, but right for x.
+  // Center for y, but right for x.
   *screen_x = cursor.line_id.absolute_column - (COLS /*/ 2*/);
   *screen_y = cursor.file_id.absolute_row - (LINES / 2);
 

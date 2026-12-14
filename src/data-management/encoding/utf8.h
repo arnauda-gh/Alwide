@@ -21,9 +21,8 @@ Char_U8 unicode_to_utf8(Unicode c);
  */
 Unicode utf8_to_unicode(Char_U8 ch);
 
-/**
- * @brief Returns the number of bytes used by the UTF-8 character (1 to 4).
- */
+/** @brief Returns the number of bytes used by the UTF-8 character (1 to 4). invalid leads report 1 → '?' replacement
+ * path. */
 int utf8_size(Char_U8 ch);
 
 /**

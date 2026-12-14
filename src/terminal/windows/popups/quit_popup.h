@@ -6,4 +6,12 @@
 void gui_openQuitPopup(EditorContext* ctx);
 bool gui_isQuitPopupActive(EditorContext* ctx);
 
+// Confirmation popup shown before a buffer with unsaved changes is closed
+// (Ctrl+W). Offers save-then-close / discard-and-close / cancel.
+void gui_openClosePopup(EditorContext* ctx, int file_index);
+bool gui_isClosePopupActive(EditorContext* ctx);
+// Reset the buffer-close popup state at context init — owner-module
+// Entry point so other modules never touch close_popup_active raw.
+void gui_resetClosePopupState(EditorContext* ctx);
+
 #endif // ALWIDE_QUIT_POPUP_H

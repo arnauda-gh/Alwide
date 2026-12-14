@@ -30,7 +30,7 @@ LSP_Range getReplaceRange(LSP_Server* lsp, Cursor* cursor, char insertText[METHO
 void executeLSPCompletion(LSP_Server* lsp, Cursor* cursor, LSP_CompletionItem* item, History** history_p,
                           PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
   if (!item->is_text_edit) {
-    // we have to detect what to replace.
+    // We have to detect what to replace.
     item->text_edit.range = getReplaceRange(lsp, cursor, item->insertText);
     item->text_edit.new_text = strdup(item->insertText);
     item->is_text_edit = true;
@@ -73,7 +73,7 @@ void askCompletion(gui_Context* gui_context, FileContainer* fc, bool reset, bool
       return;
     }
 
-    // check if the askCompletion have to be replaced by a askSignature.
+    // Check if the askCompletion have to be replaced by a askSignature.
     if (hasElementBeforeLine(fc->cursor.line_id)) {
       Char_U8 u8 = getCharAtCursor(skipLeftInvisibleChar(fc->cursor));
       if (areChar_U8Equals(u8, readChar_U8FromCharArray("(")) || areChar_U8Equals(u8, readChar_U8FromCharArray(","))) {
@@ -87,7 +87,7 @@ void askCompletion(gui_Context* gui_context, FileContainer* fc, bool reset, bool
       return;
     }
 
-    // if it's not a force don't auto trigger if it's not before a word.
+    // If it's not a force don't auto trigger if it's not before a word.
     if (!force && !isAfterAWord(&fc->cursor)) {
       LSP_destroyCompletionList(&fc->lsp_datas.computed->completions);
       gui_closeEDWPopup(gui_context);
@@ -197,7 +197,7 @@ void receiveCompletionData(cJSON* packet, FileContainer* file, ViewPort* view_po
     fprintf(stderr, "DEBUG Completion Sort [%d]: %s (sortText: %s)\n", i, item->label, item->sortText);
   }
 
-  // if there is no data we close the popup
+  // If there is no data we close the popup
   if (file->lsp_datas.computed->completions.completions.size == 0 && file->lsp_datas.computed->code_actions.size == 0) {
     if (view_port->gui->edw_context.pow_owner == COMPLETION) {
       gui_closeEDWPopup(view_port->gui);

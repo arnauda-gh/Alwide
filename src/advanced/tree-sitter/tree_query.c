@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../../environnement/constants.h"
@@ -87,14 +88,19 @@ bool any_of(ProcessPredicatePayload* payload) {
   return found;
 }
 
-void getOrCreateRegex(ProcessPredicatePayload* payload, String regex_pattern_string, uint32_t regex_id,
+// False means the pattern failed regcomp and is NOT in the map -- callers must
+// Skip the predicate; the assert below only runs after a successful add.
+bool getOrCreateRegex(ProcessPredicatePayload* payload, String regex_pattern_string, uint32_t regex_id,
                       regex_t* regex) {
   bool exist = getRegexForRegexId(payload->regex_map, regex_id, regex);
   if (exist == false) {
-    addRegexPatternToRegexMap(payload->regex_map, regex_pattern_string.content, regex_id);
+    if (addRegexPatternToRegexMap(payload->regex_map, regex_pattern_string.content, regex_id) == false) {
+      return false;
+    }
     exist = getRegexForRegexId(payload->regex_map, regex_id, regex);
     assert(exist == true);
   }
+  return true;
 }
 
 bool match(ProcessPredicatePayload* payload, bool any, bool not) {
@@ -106,7 +112,11 @@ bool match(ProcessPredicatePayload* payload, bool any, bool not) {
   predicates_consumeString(payload->stream, payload->query, &regex_pattern_string);
 
   regex_t regex;
-  getOrCreateRegex(payload, regex_pattern_string, regex_id, &regex);
+  // Invalid pattern -> regcomp failed (warned in addRegexPatternToRegexMap);
+  // Skip the predicate gracefully instead of regexec'ing an uninitialized regex_t.
+  if (getOrCreateRegex(payload, regex_pattern_string, regex_id, &regex) == false) {
+    return false;
+  }
 
   for (int i = 0; i < payload->qmatch.capture_count; i++) {
     String match_capture_name = getCaptureString(payload->query, payload->qmatch.captures[i].index);
@@ -126,7 +136,7 @@ bool executeCurrentPredicate(ProcessPredicatePayload* payload) {
   predicates_consumeString(payload->stream, payload->query, &str);
 
   // No need to check the str.content length. Query parser assert that there is
-  // atleast a predicate with 1 letter. Minimal predicate '#a?'.
+  // Atleast a predicate with 1 letter. Minimal predicate '#a?'.
   if (str.content[str.length - 1] != '?' && str.content[str.length - 1] != '!') {
     fprintf(stderr, "Unsupported predicates '%c' : '%s'.\n", str.content[str.length - 1], str.content);
     return false;
@@ -169,6 +179,12 @@ bool executeCurrentPredicate(ProcessPredicatePayload* payload) {
       return false;
     }
     predicates_consumeString(payload->stream, payload->query, &capture_name);
+    // Valueless `#set! property` -- tree-sitter treats a bare-symbol predicate as a
+    // Truthy flag; the vendored parser encodes it as [set!, property, Done], so store True.
+    if (predicates_peekType(payload->stream) == TSQueryPredicateStepTypeDone) {
+      cJSON_AddItemToObject(payload->predicate_result, capture_name.content, cJSON_CreateTrue());
+      return true;
+    }
     if (predicates_peekType(payload->stream) != TSQueryPredicateStepTypeString) {
       return false;
     }
@@ -211,6 +227,9 @@ bool extractInjectionDataFromCapture(Cursor* cursor, TSQuery* query, TSQueryMatc
   injection_init(injection);
   if (override_lang_id != NULL) {
     strncpy(injection->lang_id, override_lang_id, LANG_ID_LENGTH - 1);
+    // Strncpy leaves no NUL when the source is >= LANG_ID_LENGTH-1 (init only zeroed
+    // [0]) -- terminate here or downstream "%s"/strcmp reads go OOB; over-long names can't resolve.
+    injection->lang_id[LANG_ID_LENGTH - 1] = '\0';
   }
 
   for (int i = 0; i < qmatch->capture_count; i++) {
@@ -248,7 +267,7 @@ bool TSQueryCursorNextMatchWithPredicates(Cursor* tmp, TSQuery* query, TSQueryCu
     const TSQueryPredicateStep* predicates = ts_query_predicates_for_pattern(query, _qmatch.pattern_index, &length);
     cJSON* predicate_result = NULL; // contain additional data used for #set!
 
-    // Pattern don't contain any predicates. We can send it.  OR  If predicates matching send it.
+    // Pattern don't contain any predicates. We can send it. OR If predicates matching send it.
     if (length == 0 || arePredicatesMatching(tmp, query, _qmatch, predicates, length, regex_map, &predicate_result)) {
       *qmatch = _qmatch;
 
@@ -272,20 +291,30 @@ String getCaptureString(TSQuery* query, uint32_t index) {
   return str;
 }
 
+// Heap-allocate -- content_length is the captured node's byte span and unbounded, so a
+// Stack VLA could overflow; on OOM the predicate fails gracefully (skip semantics).
 bool isStringEqualToNodeContent(Cursor* tmp, String str, TSNode node) {
   uint32_t content_length = ts_node_end_byte(node) - ts_node_start_byte(node);
-  char content[content_length + 1];
+  char* content = malloc(content_length + 1);
+  if (content == NULL) {
+    return false;
+  }
   content[content_length] = '\0';
 
   TSPoint start_point = ts_node_start_point(node);
   readNBytesAtPosition(tmp, start_point.row, start_point.column, content, content_length);
 
-  return str.length == content_length && strncmp(content, str.content, content_length) == 0;
+  bool equal = str.length == content_length && strncmp(content, str.content, content_length) == 0;
+  free(content);
+  return equal;
 }
 
 bool isRegexMatchingToNodeContent(Cursor* tmp, regex_t regex, TSNode node) {
   uint32_t content_length = ts_node_end_byte(node) - ts_node_start_byte(node);
-  char content[content_length + 1];
+  char* content = malloc(content_length + 1);
+  if (content == NULL) {
+    return false;
+  }
   content[content_length] = '\0';
 
   TSPoint start_point = ts_node_start_point(node);
@@ -293,6 +322,7 @@ bool isRegexMatchingToNodeContent(Cursor* tmp, regex_t regex, TSNode node) {
 
   regmatch_t reg_matchs[1];
   int match_result = regexec(&regex, content, 1, reg_matchs, 0);
+  free(content);
 
   return match_result == 0;
 }

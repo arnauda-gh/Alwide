@@ -191,11 +191,18 @@ Or compile the production/release version:
 You can install Alwide system-wide or locally.
 
 **1. System-wide installation (requires sudo):**
-This installs the binary and the default assets for all users.
+This builds the production binary and installs it with the default assets for
+all users.
 
 ```bash
-sudo make install
+sudo make release install
 ```
+
+> [!NOTE]
+> `make install` refuses to run unless the tracked build is a release build
+> (on a fresh tree it would otherwise install the ASAN-instrumented debug
+> binary). `make release install` builds release first, then installs. To
+> install under a custom prefix: `make release install PREFIX=/opt/alwide`.
 
 **2. User configuration (recommended):**
 This copies the default themes and language settings to your home directory so you can customize them.
@@ -376,6 +383,10 @@ when switching between debug and release builds; it will detect changes and rebu
    make
    ```
 2. Run the compiled editor (`./al` or `al`) and reproduce the issue.
+   *Note:* the debug build does NOT log individual keystrokes by default (typed
+   secrets should not sit at rest on disk). To capture the per-key `[INPUT]`
+   dump as well, run the editor with `ALWIDE_LOG_INPUT=1` in its environment.
+   Sanitizer reports, warnings, and errors are always logged.
 3. Locate the log files in the directory where you ran `al`:
     * **Application Logs:** `.logs.txt` (captures editor warnings, errors, and crashes)
     * **LSP Logs:** `.lsp_logs.txt` (captures Language Server Protocol communication)

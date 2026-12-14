@@ -10,6 +10,7 @@
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/constants.h"
 #include "../../../environnement/global_variables.h"
+#include "../../../utils/logger.h"
 #include "../../click_handler.h"
 #include "../../key_management.h"
 #include "../../term_handler.h"
@@ -82,6 +83,12 @@ static void apply_language_change(EditorContext* ctx, int index) {
   setFileHighlightDatas(&fc->highlight_data, fc->feature);
   setLspDatas(&fc->lsp_datas, fc->io_file, fc->feature);
 
+  // Untitled buffers have no real file path — setLspDatas declines to engage
+  // LSP for them; tell the user once, right here on this explicit action.
+  if (fc->io_file.status == NONE && LF_lsp_exe(new_feature)[0] != '\0') {
+    notifyUser(NULL, LOG_INFO, "Untitled buffer has no file path - LSP is not engaged for it (no requests sent).");
+  }
+
   // Notify new LSP server that file is opened
   if (fc->lsp_datas.is_enable) {
     char* dump =
@@ -103,7 +110,7 @@ static bool input_lang_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
   LanguageSelectPopupContext* state = payload;
   EditorContext* ctx = state->ctx;
 
-  // q : quit
+  // Q: quit
   if (key == 'q') {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
@@ -191,7 +198,13 @@ void gui_openLanguageSelectPopup(void* ctx_void) {
   int popup_y = LINES - 1 - popup_h;
   int popup_x = COLS - popup_w;
 
-  gui_createToplevelPopup(&ctx->gui_context, popup_y, popup_x, popup_h, popup_w, paint_lang_popup, input_lang_popup,
-                          destroy_lang_popup, state);
+  gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, popup_y, popup_x, popup_h, popup_w, paint_lang_popup,
+                                           input_lang_popup, destroy_lang_popup, state);
+  if (popup == NULL) {
+    // Creation failed (e.g. newwin rejection on a tiny terminal);
+    // Gui_createToplevelPopup leaves the payload to the caller — release it.
+    free(state);
+    return;
+  }
   gui_updateGUI(&ctx->gui_context);
 }

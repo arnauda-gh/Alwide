@@ -24,6 +24,10 @@ static int getLSPCharLen(LSP_PositionEncoding encoding, Char_U8 u8) {
 }
 
 void onStateChangeLSP(Action action, LSP_Data* data, Cursor* cursor) {
+  // Bump the edit counter FIRST, before any early return — every buffer
+  // Mutation funnels through here, so it is the single source of truth for staleness.
+  data->edit_count++;
+
   if (!data->is_enable) {
     return;
   }
@@ -104,8 +108,8 @@ void onStateChangeLSP(Action action, LSP_Data* data, Cursor* cursor) {
     cJSON* range = LSP_getJSONRange(lsp_range);
     cJSON_AddItemToObject(change, "range", range);
     // Add the 'text' field to the change
-    Cursor begin =
-      tryToReachAbsPosition(*cursor, LSP_0_row_to_1_row(action_change.start_point.row), action_change.start_point.column);
+    Cursor begin = tryToReachAbsPosition(*cursor, LSP_0_row_to_1_row(action_change.start_point.row),
+                                         action_change.start_point.column);
     Cursor end = tryToReachAbsPosition(*cursor, LSP_0_row_to_1_row(action_change.new_end_point.row),
                                        action_change.new_end_point.column);
     char* new_text = dumpSelection(begin, end);

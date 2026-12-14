@@ -6,7 +6,12 @@ on:
       - 'v*'
 
 jobs:
-  release:
+  # Per-arch build: produces every arch-specific artifact and uploads them as
+  # workflow artifacts. NO release side effects here (CO-15): a release is
+  # published only by the `release` job below, which needs ALL build jobs —
+  # an x86_64 build failure can no longer publish a release that is missing
+  # the x86_64 assets (install.sh hard-depends on them for every user).
+  build:
     strategy:
       matrix:
         include:
@@ -22,8 +27,7 @@ jobs:
             rpm_arch: aarch64
     runs-on: ${{ matrix.os }}
     permissions:
-      contents: write
-
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,25 +89,67 @@ jobs:
           fpm -s dir -t deb -n alwide -v "$VERSION" -a ${{ matrix.deb_arch }} -p alwide-linux-${{ matrix.deb_arch }}.deb -C build_root usr/bin usr/share
           fpm -s dir -t rpm -n alwide -v "$VERSION" -a ${{ matrix.rpm_arch }} -p alwide-linux-${{ matrix.rpm_arch }}.rpm -C build_root usr/bin usr/share
 
-      - name: Prepare Assets
+      - name: Collect dist artifacts
         run: |
           mkdir -p dist
-          cp al dist/
-          if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            zip -r alwide-assets.zip assets/
-          fi
-          tar -czvf alwide-linux-${{ matrix.arch }}.tar.gz -C dist al
+          cp al dist/al
+          tar -czf alwide-linux-${{ matrix.arch }}.tar.gz -C dist al
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: |
+            alwide-linux-${{ matrix.arch }}.tar.gz
+            alwide-${{ matrix.arch }}.AppImage
+            alwide-linux-${{ matrix.deb_arch }}.deb
+            alwide-linux-${{ matrix.rpm_arch }}.rpm
+          if-no-files-found: error
+
+  # Publishes to the tag ONLY after every arch build succeeded (needs: build):
+  # downloads all artifacts, adds the arch-independent assets bundle +
+  # SHA256SUMS (install.sh verifies its downloads against it), checks the
+  # complete expected set, and fails the job if anything is missing.
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Package assets bundle and checksums
+        run: |
+          zip -r dist/alwide-assets.zip assets/
+          (cd dist && sha256sum alwide-* > SHA256SUMS.txt)
+
+      - name: Verify complete artifact set
+        run: |
+          missing=0
+          for f in alwide-assets.zip SHA256SUMS.txt \
+                   alwide-linux-x86_64.tar.gz alwide-linux-arm64.tar.gz \
+                   alwide-x86_64.AppImage alwide-arm64.AppImage \
+                   alwide-linux-amd64.deb alwide-linux-arm64.deb \
+                   alwide-linux-x86_64.rpm alwide-linux-aarch64.rpm; do
+            if [ ! -f "dist/$f" ]; then
+              echo "::error::missing release artifact: $f"
+              missing=1
+            fi
+          done
+          exit $missing
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            alwide-linux-${{ matrix.arch }}.tar.gz
-            alwide-assets.zip
-            alwide-${{ matrix.arch }}.AppImage
-            alwide-linux-${{ matrix.deb_arch }}.deb
-            alwide-linux-${{ matrix.rpm_arch }}.rpm
-          fail_on_unmatched_files: false
+          files: dist/*
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
           generate_release_notes: true

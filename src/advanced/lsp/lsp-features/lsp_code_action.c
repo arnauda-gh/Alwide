@@ -22,7 +22,7 @@ void receiveCodeActionData(cJSON* packet, FileContainer* file, ModuleContext* da
   computed->code_actions.size = cJSON_GetArraySize(result);
   if (computed->code_actions.size == 0) {
     computed->code_actions.items = NULL;
-    // if there is no data we close the popup
+    // If there is no data we close the popup
     if (computed->completions.completions.size == 0) {
       if (data->view_port.gui->edw_context.pow_owner == COMPLETION) {
         gui_closeEDWPopup(data->view_port.gui);
@@ -63,7 +63,7 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
   int lsp_row = cursor_row(*cursor) - 1;
 
   // Gathers up to 10 diagnostics overlapping the current line to help the server
-  // find relevant quick-fixes.
+  // Find relevant quick-fixes.
   LSP_Diagnostic context_diags[10];
   int diags_count = 0;
 

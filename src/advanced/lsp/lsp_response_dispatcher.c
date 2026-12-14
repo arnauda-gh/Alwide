@@ -1,6 +1,7 @@
 #include "lsp_response_dispatcher.h"
 
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../../utils/logger.h"
 
@@ -16,14 +17,26 @@
 
 
 void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
-  LSP_PacketID id = LSP_getPacketID(packet);
-
-  LSP_ResponseContext context;
-  bool pop_result = LSP_popResponseContext(lsp, id, &context);
-  assert(pop_result);
+  // Zero-init: if no request context matches, nothing may ever be dispatched
+  // On stack garbage (release builds: strcmp over uninitialized
+  // File_name/method would run until segfault or misroute).
+  LSP_ResponseContext context = {0};
+  // Match the response's id ITEM canonically — a string-echoed numeric id
+  // (spec-legal) matches too; a blind numeric cast would match nothing.
+  bool pop_result = LSP_popResponseContext(lsp, cJSON_GetObjectItem(packet, "id"), &context);
+  if (!pop_result) {
+    // Orphan/duplicate response: no pending request context matches this id
+    // (e.g. the server answered the same id twice, or invented one). Drop it
+    // Gracefully instead of dispatching on an invalid context.
+    notifyUser(NULL, LOG_DEBUG, "LSP Response: dropped orphan response (no matching request context).");
+    return;
+  }
 
   int index = getIndexFileContainerForName(data, context.file_name);
   if (index == -1) {
+    // The popped context owns its payload (hover LSP_Position*,
+    // Goto GotoContext*); free it before dropping the response.
+    free(context.payload);
     notifyUser(NULL, LOG_DEBUG, "LSP Response: Couldn't find the file for the current response.");
     return;
   }
@@ -39,6 +52,8 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     fprintf(stderr, "LSP : ERROR RECEIVED from %s !\n    => Method issue : %s.\n    => Error message : %s\n",
             lsp->language, context.method,
             cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(packet, "error"), "message")));
+    // Server error — nothing below consumes the popped payload; free it.
+    free(context.payload);
     return;
   }
 
@@ -47,6 +62,13 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
   }
   else if (strcmp(context.method, "textDocument/formatting") == 0 ||
            strcmp(context.method, "textDocument/onTypeFormatting") == 0) {
+    // Cursor/payload_state_change are bound to the ACTIVE file — applying
+    // Another file's edits would corrupt the wrong buffer; refuse non-active targets.
+    if (index != *data->files_state.current_file_index) {
+      notifyUser(NULL, LOG_DEBUG, "LSP Response: dropped %s text edits for '%s' (target file is not the active file).",
+                 context.method, context.file_name);
+      return;
+    }
     receiveFormattingData(packet, file, data);
   }
   else if (strcmp(context.method, "textDocument/hover") == 0) {
@@ -72,6 +94,9 @@ void responseDispatcher(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
     receiveGotoData(packet, lsp, file, data, &file->lsp_datas.computed->gotos, context.method, context.payload);
   }
   else {
+    // Unknown method — nothing consumes the popped payload; free it
+    // (free(NULL) is safe for payload-less methods).
+    free(context.payload);
     notifyUser(NULL, LOG_DEBUG, "LSP Response: Method NOT SUPPORTED '%s'.", context.method);
   }
 }

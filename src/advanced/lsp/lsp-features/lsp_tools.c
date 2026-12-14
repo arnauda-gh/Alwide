@@ -12,18 +12,24 @@
 #include "../../tree-sitter/tree_manager.h"
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
-                   PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
+                   PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
+  // Malformed edits carry new_text == NULL — skip them; inserting ""
+  // Would silently delete the range.
+  if (text_edit->new_text == NULL) {
+    return;
+  }
+
   // As a text edit can represent a "replacement" we have to handle this deleting old text and inserting new text after.
   // Delete part
   *cursor = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos1);
   Cursor end = LSP_tryToReachCursorForLSPPosition(lsp, *cursor, text_edit->range.pos2);
   deleteSelectionWithState(history_p, cursor, &end, payload_state_change);
-  // insert part
+  // Insert part
   *cursor = insertCharArrayAtCursorWithState(history_p, *cursor, text_edit->new_text, payload_state_change, tab);
 }
 
 void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, int edits_size, History** history_p,
-                         PayloadStateChange *payload_state_change, LF_Tabulation* tab) {
+                         PayloadStateChange* payload_state_change, LF_Tabulation* tab) {
   if (edits_size <= 0) {
     return;
   }
@@ -35,6 +41,12 @@ void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, i
   LSP_Position tracker = LSP_pos_from_cursor(lsp, *cursor);
 
   for (int i = 0; i < edits_size; i++) {
+    // Skip malformed edits (new_text == NULL) before any tracker
+    // Arithmetic — they are not applied, so the cursor must not shift for them.
+    if (edits[i].new_text == NULL) {
+      continue;
+    }
+
     LSP_Position edit_start = edits[i].range.pos1;
     LSP_Position edit_end = edits[i].range.pos2;
     LSP_Position new_text_end = calculateEndPos(lsp, edit_start, edits[i].new_text);
@@ -227,14 +239,33 @@ bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit) 
 int compareTextEdit(const void* e1_p, const void* e2_p) {
   LSP_TextEdit* e1 = (LSP_TextEdit*)e1_p;
   LSP_TextEdit* e2 = (LSP_TextEdit*)e2_p;
+  // Qsort needs a strict weak ordering — 0 only for fully equal edits;
+  // Bottom-to-top, end position as stable secondary key (deterministic for same-position edits).
   if (e1->range.pos1.row < e2->range.pos1.row) {
     return 1;
   }
   if (e1->range.pos1.row > e2->range.pos1.row) {
     return -1;
   }
-
-  return e1->range.pos1.column <= e2->range.pos1.column ? 1 : -1;
+  if (e1->range.pos1.column < e2->range.pos1.column) {
+    return 1;
+  }
+  if (e1->range.pos1.column > e2->range.pos1.column) {
+    return -1;
+  }
+  if (e1->range.pos2.row < e2->range.pos2.row) {
+    return 1;
+  }
+  if (e1->range.pos2.row > e2->range.pos2.row) {
+    return -1;
+  }
+  if (e1->range.pos2.column < e2->range.pos2.column) {
+    return 1;
+  }
+  if (e1->range.pos2.column > e2->range.pos2.column) {
+    return -1;
+  }
+  return 0;
 }
 
 int compareLSPPos(LSP_Position p1, LSP_Position p2) {

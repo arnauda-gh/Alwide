@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "../../../advanced/lsp/lsp_handler.h"
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/constants.h"
 #include "../../../environnement/global_variables.h"
@@ -23,11 +24,7 @@
 // Types of operations
 typedef enum { EXPLORER_ACTION_NEW_FILE, EXPLORER_ACTION_NEW_FOLDER, EXPLORER_ACTION_RENAME } ExplorerActionType;
 
-typedef enum {
-  POPUP_BUTTON_NONE,
-  POPUP_BUTTON_CONFIRM,
-  POPUP_BUTTON_CANCEL
-} PopupButton;
+typedef enum { POPUP_BUTTON_NONE, POPUP_BUTTON_CONFIRM, POPUP_BUTTON_CANCEL } PopupButton;
 
 // Context Menu State
 typedef struct {
@@ -61,7 +58,7 @@ static void gui_openExplorerInputPopup(EditorContext* ctx, ExplorerFolder* folde
 static void gui_openExplorerConfirmPopup(EditorContext* ctx, ExplorerFolder* folder, int file_idx);
 
 /* -------------------------------------------------------------------------- */
-/*                          Helper Sync Functions                            */
+/* Helper Sync Functions */
 /* -------------------------------------------------------------------------- */
 
 static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
@@ -72,6 +69,9 @@ static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
       }
       else {
         int index_to_close = i;
+        // The file was deleted on disk and its buffer is closed for good — notify the server
+        // (didClose) before the LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
+        LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
         closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
         if (ctx->current_file_index >= ctx->file_count) {
           ctx->current_file_index = ctx->file_count - 1;
@@ -93,6 +93,62 @@ static void syncFileRenamed(EditorContext* ctx, const char* old_path, const char
       }
       ctx->gui_context.ofw_context.refresh_ofw = true;
     }
+  }
+}
+
+/* Prefix variants — a folder delete/rename invalidates EVERY buffer under it, not just one exact path;
+ * Otherwise stale EXIST buffers resurrect as ghost files (no didClose; workspace restore persists dead paths). Mirrors
+ * the single-file helpers. */
+static void syncFilesDeletedUnderFolder(EditorContext* ctx, const char* deleted_folder) {
+  size_t prefix_len = strlen(deleted_folder);
+  while (prefix_len > 0 && deleted_folder[prefix_len - 1] == '/') {
+    prefix_len--;
+  }
+  for (int i = 0; i < ctx->file_count; i++) {
+    const char* path = ctx->files[i].io_file.path_abs;
+    if (strncmp(path, deleted_folder, prefix_len) != 0 || path[prefix_len] != '/') {
+      continue;
+    }
+    if (ctx->file_count == 1) {
+      ctx->files[i].io_file.status = DONT_EXIST;
+    }
+    else {
+      int index_to_close = i;
+      // Parity with syncFileDeleted: notify the server (didClose) before the
+      // LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
+      LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
+      closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
+      if (ctx->current_file_index >= ctx->file_count) {
+        ctx->current_file_index = ctx->file_count - 1;
+      }
+      i--;
+    }
+  }
+}
+
+static void syncFilesRenamedUnderFolder(EditorContext* ctx, const char* old_folder, const char* new_folder) {
+  size_t prefix_len = strlen(old_folder);
+  while (prefix_len > 0 && old_folder[prefix_len - 1] == '/') {
+    prefix_len--;
+  }
+  for (int i = 0; i < ctx->file_count; i++) {
+    const char* path = ctx->files[i].io_file.path_abs;
+    if (strncmp(path, old_folder, prefix_len) != 0 || path[prefix_len] != '/') {
+      continue;
+    }
+    char new_path[PATH_MAX];
+    int n = snprintf(new_path, sizeof(new_path), "%s%s", new_folder, path + prefix_len);
+    if (n < 0 || (size_t)n >= sizeof(new_path)) {
+      notifyUser(ctx, LOG_ERROR, "Renamed path too long for an open buffer.");
+      continue;
+    }
+    snprintf(ctx->files[i].io_file.path_abs, sizeof(ctx->files[i].io_file.path_abs), "%s", new_path);
+    snprintf(ctx->files[i].io_file.path_args, sizeof(ctx->files[i].io_file.path_args), "%s", new_path);
+    ctx->files[i].feature = LF_getFeatureForFile(new_path);
+    if (ctx->files[i].lsp_datas.is_enable) {
+      snprintf(ctx->files[i].lsp_datas.path_abs, sizeof(ctx->files[i].lsp_datas.path_abs), "%s", new_path);
+    }
+    ctx->gui_context.ofw_context.refresh_ofw = true;
   }
 }
 
@@ -176,7 +232,7 @@ static char* get_input_text(TextBuffer* tb) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Context Menu callbacks                             */
+/* Context Menu callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void paint_explorer_context_popup(gui_TPW* popup, void* payload) {
@@ -224,7 +280,7 @@ static bool input_explorer_context_popup(gui_TPW* popup, int key, MEVENT* m_even
   ExplorerContextPopupState* state = (ExplorerContextPopupState*)payload;
   EditorContext* ctx = state->ctx;
 
-  // q : quit
+  // Q: quit
   if (key == 'q') {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
@@ -303,12 +359,17 @@ void gui_openExplorerContextPopup(EditorContext* ctx, int click_y, int click_x, 
     x = COLS - popup_w - 1;
   }
 
-  gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
-                          input_explorer_context_popup, destroy_explorer_context_popup, state);
+  gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
+                                           input_explorer_context_popup, destroy_explorer_context_popup, state);
+  if (popup == NULL) {
+    // Creation failed; gui_createToplevelPopup leaves the payload to
+    // The caller — release it.
+    free(state);
+  }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Input Dialog callbacks                             */
+/* Input Dialog callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void execute_input_action(ExplorerInputPopupState* state) {
@@ -390,6 +451,10 @@ static void execute_input_action(ExplorerInputPopupState* state) {
       notifyUser(state->ctx, LOG_INFO, "Renamed to '%s'.", name);
       if (state->target_file_idx != -1) {
         syncFileRenamed(state->ctx, old_path, target_path);
+      }
+      else {
+        // A folder rename rewrites the prefix of every buffer under it.
+        syncFilesRenamedUnderFolder(state->ctx, old_path, target_path);
       }
     }
     else {
@@ -550,7 +615,7 @@ static void gui_openExplorerInputPopup(EditorContext* ctx, ExplorerFolder* folde
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Confirmation callbacks                            */
+/* Confirmation callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void execute_delete_action(ExplorerConfirmPopupState* state) {
@@ -570,6 +635,8 @@ static void execute_delete_action(ExplorerConfirmPopupState* state) {
     }
     if (remove_directory_recursive(path) == 0) {
       notifyUser(state->ctx, LOG_INFO, "Deleted folder '%s'.", basename(path));
+      // Close/sync every buffer that lived inside the removed tree.
+      syncFilesDeletedUnderFolder(state->ctx, path);
     }
     else {
       notifyUser(state->ctx, LOG_ERROR, "Failed to delete folder.");

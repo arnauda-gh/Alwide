@@ -1,0 +1,180 @@
+#include "editor_cli.h"
+
+#include <limits.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "../utils/tools.h"
+
+static const char* DUMP_VALUE_ERROR = "--dump-state requires a value: use --dump-state=<path>";
+
+/* The space form of --dump-state only consumes a file that is absent or
+ * Already looks like a state dump; --dump-state=<path> is the force form. */
+static bool looks_like_state_dump(const char* path) {
+  FILE* f = fopen(path, "rb");
+  if (f == NULL) {
+    return false;
+  }
+  char head[4096];
+  size_t n = fread(head, 1, sizeof(head) - 1, f);
+  fclose(f);
+  head[n] = '\0';
+  return strstr(head, "\"file_count\"") != NULL && strstr(head, "\"files\"") != NULL;
+}
+
+static bool samePath(const char* a, const char* b) {
+  if (strcmp(a, b) == 0) {
+    return true;
+  }
+  char ra[PATH_MAX];
+  char rb[PATH_MAX];
+  if (realpath(a, ra) == NULL || realpath(b, rb) == NULL) {
+    return false;
+  }
+  return strcmp(ra, rb) == 0;
+}
+
+void cli_printUsage(FILE* out) {
+  fputs("Usage: al [options] [file ...]\n"
+        "\n"
+        "Options:\n"
+        "  --no-lsp             disable LSP servers\n"
+        "  --dev-assets         load assets from CWD ./assets (developer opt-in)\n"
+        "  --dump-state=<path>  write the editor state JSON to <path> on exit\n"
+        "                       (the space form '--dump-state <path>' is accepted\n"
+        "                       only when <path> does not exist or is a previous\n"
+        "                       alwide dump -- it refuses to overwrite other files)\n"
+        "  --help               print this help and exit\n"
+        "  --                   treat every following argument as a file\n",
+        out);
+}
+
+void cli_handleUsage(CliOptions* cli) {
+  if (cli->show_help) {
+    cli_printUsage(stdout);
+    exit(0);
+  }
+  if (cli->cli_error) {
+    fprintf(stderr, "al: %s\n", cli->error_msg);
+    cli_printUsage(stderr);
+    exit(2);
+  }
+}
+
+CliOptions cli_parseArgs(int argc, char** argv) {
+  CliOptions opts = {
+    .disable_lsp = false,
+    .dev_assets = false,
+    .show_help = false,
+    .cli_error = false,
+    .error_msg = NULL,
+    .dump_state_path = NULL,
+    .files = (argc > 1 && argv != NULL) ? (argv + 1) : NULL,
+    .file_count = 0,
+  };
+
+  if (argc <= 1 || argv == NULL) {
+    return opts;
+  }
+
+  /* Compact file arguments in place inside argv + 1; stop option parsing after "--". */
+  bool stop_opts = false;
+  for (int i = 1; i < argc; i++) {
+    if (!stop_opts && strcmp(argv[i], "--") == 0) {
+      stop_opts = true;
+      continue;
+    }
+    if (!stop_opts && strcmp(argv[i], "--help") == 0) {
+      opts.show_help = true;
+      continue;
+    }
+    if (!stop_opts && strcmp(argv[i], "--no-lsp") == 0) {
+      opts.disable_lsp = true;
+      continue;
+    }
+    /* CWD./assets is an explicit developer opt-in, never a build-mode
+     * Default (an untrusted repo must not be able to pin its own assets). */
+    if (!stop_opts && strcmp(argv[i], "--dev-assets") == 0) {
+      opts.dev_assets = true;
+      continue;
+    }
+    if (!stop_opts && strcmp(argv[i], "--dump-state") == 0) {
+      /* A bare --dump-state errors out; the value form refuses to eat an
+       * Existing file that is not a previous alwide dump (O_TRUNC protection). */
+      if (i + 1 >= argc) {
+        opts.cli_error = true;
+        opts.error_msg = DUMP_VALUE_ERROR;
+        return opts;
+      }
+      const char* value = argv[++i];
+      struct stat value_st;
+      if (stat(value, &value_st) == 0 && (!S_ISREG(value_st.st_mode) || !looks_like_state_dump(value))) {
+        opts.cli_error = true;
+        opts.error_msg = "refusing to overwrite existing file with --dump-state (use --dump-state=<path> to force)";
+        return opts;
+      }
+      opts.dump_state_path = value;
+      continue;
+    }
+    if (!stop_opts && strncmp(argv[i], "--dump-state=", 13) == 0) {
+      /* Explicit force form -- overwrites allowed, but never onto a
+       * File opened as a buffer in the same run (checked after the loop). */
+      const char* value = argv[i] + 13;
+      if (value[0] == '\0') {
+        opts.cli_error = true;
+        opts.error_msg = DUMP_VALUE_ERROR;
+        return opts;
+      }
+      opts.dump_state_path = value;
+      continue;
+    }
+    opts.files[opts.file_count++] = argv[i];
+  }
+
+  /* With several args, drop directories (only meaningful as the sole
+   * Workspace-root argument); elsewhere they became silently empty buffers. */
+  if (opts.file_count > 1) {
+    int kept = 0;
+    for (int i = 0; i < opts.file_count; i++) {
+      if (isDir(opts.files[i])) {
+        fprintf(stderr, "al: ignoring directory argument '%s' (expected a regular file)\n", opts.files[i]);
+        continue;
+      }
+      opts.files[kept++] = opts.files[i];
+    }
+    opts.file_count = kept;
+  }
+
+  /* Dedup file args (samePath: realpath when resolvable) so `al a.c a.c`
+   * Opens one buffer; first occurrence wins. */
+  int kept = 0;
+  for (int i = 0; i < opts.file_count; i++) {
+    bool duplicate = false;
+    for (int j = 0; j < kept; j++) {
+      if (samePath(opts.files[i], opts.files[j])) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (!duplicate) {
+      opts.files[kept++] = opts.files[i];
+    }
+  }
+  opts.file_count = kept;
+
+  /* Never dump state onto a file opened as a buffer in the same run. */
+  if (opts.dump_state_path != NULL) {
+    for (int i = 0; i < opts.file_count; i++) {
+      if (samePath(opts.dump_state_path, opts.files[i])) {
+        opts.cli_error = true;
+        opts.error_msg = "refusing to dump state onto a file opened as a buffer";
+        return opts;
+      }
+    }
+  }
+
+  return opts;
+}

@@ -1,8 +1,10 @@
 #include <assert.h>
+#include <stdio.h>
 
 #include "advanced/tree-sitter/tree_manager.h"
 #include "config/config.h"
 #include "config/language_feature.h"
+#include "core/editor_cli.h"
 #include "core/editor_context.h"
 #include "core/editor_destroy.h"
 #include "core/editor_init.h"
@@ -12,7 +14,7 @@
 #include "data-management/file_management.h"
 #include "environnement/global_variables.h"
 #include "environnement/setup.h"
-#include "io-management/workspace_settings.h"
+#include "io-management/workspace.h"
 #include "terminal/highlight.h"
 #include "terminal/key_management.h"
 #include "terminal/term_handler.h"
@@ -25,17 +27,19 @@ cJSON* config;
 LF_LanguageFeatureList language_features;
 ParserList parsers;
 LSPServerLinkedList lsp_servers;
-WorkspaceSettings workspace_settings;
+Workspace workspace_settings;
 
 
 int main(int argc, char** argv) {
-  CliOptions cli = parseCliArgs(argc, argv);
+  CliOptions cli = cli_parseArgs(argc, argv);
+  // Usage errors and --help are handled before any terminal/config setup.
+  cli_handleUsage(&cli);
   /// --- Setup Program ---
   setupProgramEnvironnemnt();
 
   /// --- Init global vars ---
-  // Load config
-  config = loadConfig();
+  // Load config (CWD./assets only via the explicit --dev-assets flag)
+  config = loadConfig(cli.dev_assets);
   // Language features
   LF_loadLanguageFeatures();
   // Parser Datas
@@ -48,7 +52,7 @@ int main(int argc, char** argv) {
   EditorContext ctx;
   initDefaultContext(cli.file_count, &ctx);
   setActiveContext(&ctx);
-  // init context structs
+  // Init context structs
   whd_init(&ctx.highlight_descriptor);
 
   /// --- Init TUI ---
@@ -64,40 +68,47 @@ int main(int argc, char** argv) {
   }
 
   /// --- Setup Opened Files ---
-  setupOpenedFiles(&ctx.file_count, cli.files, &ctx.files);
+  if (!setupOpenedFiles(&ctx.file_count, cli.files, &ctx.files)) {
+    // Unrecoverable OOM before the editor loop — no file container
+    // Exists; abort with an error instead of dereferencing NULL.
+    fprintf(stderr, "FATAL: out of memory while setting up opened files.\r\n");
+    endwin();
+    return 1;
+  }
 
   /// --- Setup File Explorer ---
   setupFileExplorer(&ctx);
 
   /// --- Main Loop ---
   while (true) {
-    // automated behaviors
+    // Automated behaviors
     runPostProcessing(&ctx);
-    // update GUI
+    // Update GUI
     runGuiUpdate(&ctx);
 
-    // read from input stream
+    // Read from input stream
   read_input:;
     int key = readNextInput(&ctx);
     logInput(key);
 
     //// ---- BEGIN background / delayed operations BLOCK ----
 
-    // run background tasks (notifications expiry, etc.)
+    // Run background tasks (notifications expiry, etc.)
     runBackgroundProcess(&ctx, &key);
 
-    // if a background process ask to refresh local_vars we have to execute post processing
+    // If a background process ask to refresh local_vars we have to execute post processing
     if (ctx.refresh_local_vars) {
-      // !! WARNING !!: careful we may drop an input doing this jump. We consider this drop non important.
+      // Drop the key on purpose: refresh_local_vars means the buffer changed under it (e.g. an LSP goto), so it no
+      // longer applies.
       continue;
     }
 
     //// ---- END background / delayed operations BLOCK ----
 
-    // dispatch and process input
+    // Dispatch and process input
     EventLoopAction loopEnd = dispatchInput(&ctx, key);
 
-    // process the loop end behavior
+    // Process the loop end behavior
     switch (loopEnd) {
       case EVENT_QUIT:
         goto end;
@@ -118,7 +129,7 @@ end:;
   if (cli.dump_state_path != NULL) {
     dumpEditorStateToJson(&ctx, cli.dump_state_path);
   }
-  // release ressources
+  // Release ressources
   finalizeEditor(&ctx);
 
   return 0;

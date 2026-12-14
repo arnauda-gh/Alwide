@@ -1,13 +1,21 @@
 #include "logger.h"
 
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include "../terminal/windows/popups/notification_popup.h"
 
 static LogLevel global_threshold = LOG_INFO;
 static EditorContext* active_context = NULL;
+
+/* Cap notifyUser-driven stderr growth (spam is within-session; the file is truncated per
+ * Session); past the cap, lines are suppressed with a one-shot note. Sanitizers write fd 2 directly. */
+#define ALWIDE_LOG_MAX_BYTES (16U * 1024U * 1024U)
+static size_t stderr_logged_bytes = 0;
+static bool log_cap_notified = false;
 
 static const char* level_to_str(LogLevel level) {
   switch (level) {
@@ -45,8 +53,20 @@ void notifyUser(EditorContext* ctx, LogLevel level, const char* format, ...) {
   char time_str[26];
   strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
 
-  fprintf(stderr, "[%s] %s - %s\n", level_to_str(level), time_str, message);
-  fflush(stderr);
+  size_t msg_len = strlen(message); /* post-vsnprintf: actual written length */
+  if (stderr_logged_bytes + msg_len + 64 < ALWIDE_LOG_MAX_BYTES) {
+    fprintf(stderr, "[%s] %s - %s\n", level_to_str(level), time_str, message);
+    fflush(stderr);
+    stderr_logged_bytes += msg_len + 64; /* line overhead (level/timestamp) */
+  }
+  else if (!log_cap_notified) {
+    log_cap_notified = true;
+    fprintf(stderr,
+            "[LOG] alwide.log notification cap (%u bytes) reached; further log "
+            "lines suppressed for this session.\n",
+            ALWIDE_LOG_MAX_BYTES);
+    fflush(stderr);
+  }
 
   // 2. Visual notification if above threshold
   if (ctx == NULL) {

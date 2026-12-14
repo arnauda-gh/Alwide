@@ -25,7 +25,13 @@ void notificationDispatcher(cJSON* packet, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
-  // fetch computed data
+  // $/progress is a notification (no id — answering would violate the
+  // Spec) and carries no uri: drop before the file lookup, which could never resolve it.
+  if (strcmp(method, "$/progress") == 0) {
+    return;
+  }
+
+  // Fetch computed data
   int index = getIndexFileContainerForUri(data, params);
   if (index == -1) {
     notifyUser(NULL, LOG_DEBUG, "LSP Notification: Couldn't find the file for the current packet.");

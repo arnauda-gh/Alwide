@@ -10,7 +10,7 @@
 #include "../../../core/features/navigation_history.h"
 
 void jumpToLocation(ModuleContext* data, LSP_Location location) {
-  /* Allow jumping outside the workspace (e.g. system headers) but only to regular files. */
+ /* Allow jumping outside the workspace (e.g. system headers) but only to regular files. */
   struct stat st;
   if (location.file_name.file_name[0] != '/' || stat(location.file_name.file_name, &st) != 0 ||
       !S_ISREG(st.st_mode)) {
@@ -25,8 +25,8 @@ void jumpToLocation(ModuleContext* data, LSP_Location location) {
               data->files_state.refresh_local_vars);
 
   FileContainer* current = *data->files_state.files + *data->files_state.current_file_index;
-  // LSP rows are 0-based, WishWim rows are 1-based.
-  // LSP columns are 0-based, WishWim columns are 0-based.
+ // LSP rows are 0-based, WishWim rows are 1-based.
+ // LSP columns are 0-based, WishWim columns are 0-based.
   current->cursor =
     tryToReachAbsPosition(current->cursor, LSP_0_row_to_1_row(location.range.pos1.row), location.range.pos1.column);
 
@@ -53,15 +53,15 @@ void receiveGotoData(cJSON* packet, LSP_Server* lsp, FileContainer* file, Module
   LSP_destroyLocationArray(location_array);
   LSP_getLocationArrayFromJSON(LSP_getPacketResult(packet), location_array);
 
-  // Filter out the current location (same word clicked)
+ // Filter out the current location (same word clicked)
   if (goto_payload != NULL) {
     int filtered_count = 0;
     for (int i = 0; i < location_array->size; i++) {
       LSP_Location loc = location_array->items[i];
-      // Check if the location is in the same file and the original position is within its range
+ // Check if the location is in the same file and the original position is within its range
       if (strcmp(loc.file_name.file_name, file->io_file.path_abs) == 0 &&
           LSP_isPositionInRange(goto_payload->pos, loc.range)) {
-        // Skip this location
+ // Skip this location
         continue;
       }
       location_array->items[filtered_count++] = loc;
@@ -69,7 +69,7 @@ void receiveGotoData(cJSON* packet, LSP_Server* lsp, FileContainer* file, Module
     location_array->size = filtered_count;
   }
 
-  // fall back
+ // Fall back
   if (location_array->size == 0) {
     if (goto_payload != NULL) {
       if (!LSP_isServerReady(lsp)) {

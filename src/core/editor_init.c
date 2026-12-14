@@ -1,49 +1,16 @@
 #include "editor_init.h"
 
+#include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "../environnement/global_variables.h"
-
-CliOptions parseCliArgs(int argc, char** argv) {
-  CliOptions opts = {
-    .disable_lsp = false,
-    .dump_state_path = NULL,
-    .files = (argc > 1 && argv != NULL) ? (argv + 1) : NULL,
-    .file_count = 0,
-  };
-
-  if (argc <= 1 || argv == NULL) {
-    return opts;
-  }
-
-  /* Compact file arguments in place inside argv + 1; stop option parsing after "--". */
-  bool stop_opts = false;
-  for (int i = 1; i < argc; i++) {
-    if (!stop_opts && strcmp(argv[i], "--") == 0) {
-      stop_opts = true;
-      continue;
-    }
-    if (!stop_opts && strcmp(argv[i], "--no-lsp") == 0) {
-      opts.disable_lsp = true;
-      continue;
-    }
-    if (!stop_opts && strcmp(argv[i], "--dump-state") == 0) {
-      if (i + 1 < argc) {
-        opts.dump_state_path = argv[++i];
-      }
-      continue;
-    }
-    if (!stop_opts && strncmp(argv[i], "--dump-state=", 13) == 0) {
-      opts.dump_state_path = argv[i] + 13;
-      continue;
-    }
-    opts.files[opts.file_count++] = argv[i];
-  }
-
-  return opts;
-}
+#include "../terminal/windows/popups/quit_popup.h"
+#include "../utils/tools.h"
 
 void initDefaultContext(int file_count, EditorContext* ctx) {
   ctx->file_count = file_count;
@@ -54,11 +21,22 @@ void initDefaultContext(int file_count, EditorContext* ctx) {
   ctx->peek_c = -1;
   ctx->quit_popup_active = false;
   ctx->force_quit = false;
+  gui_resetClosePopupState(ctx);
+  ctx->save_as_popup_active = false;
   initNavigationHistory(&ctx->nav_history);
 }
 
 void setupFileExplorer(EditorContext* ctx) {
-  char* dir_path = getenv("PWD");
+  /* Trust the real cwd over $PWD (stale/spoofable); $PWD only when
+   * Getcwd fails and it validates as a directory. */
+  char cwd[PATH_MAX];
+  char* dir_path = (getcwd(cwd, sizeof(cwd)) != NULL) ? cwd : NULL;
+  if (dir_path == NULL) {
+    char* pwd = getenv("PWD");
+    if (pwd != NULL && isDir(pwd)) {
+      dir_path = pwd;
+    }
+  }
   if (dir_path == NULL) {
     dir_path = getenv("HOME");
   }
