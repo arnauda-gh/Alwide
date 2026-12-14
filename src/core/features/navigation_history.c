@@ -337,50 +337,50 @@ void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLoc
   }
 }
 
-void restoreNavigationHistory(NavigationHistory* nh, struct Workspace* settings) {
-  nh->back_stack.size = settings->nav_back_size;
-  for (int i = 0; i < settings->nav_back_size; i++) {
-    nh->back_stack.items[i] = settings->nav_back_items[i];
+void restoreNavigationHistory(NavigationHistory* nh, struct Workspace* ws) {
+  nh->back_stack.size = ws->nav_back_size;
+  for (int i = 0; i < ws->nav_back_size; i++) {
+    nh->back_stack.items[i] = ws->nav_back_items[i];
   }
 
-  nh->forward_stack.size = settings->nav_forward_size;
-  for (int i = 0; i < settings->nav_forward_size; i++) {
-    nh->forward_stack.items[i] = settings->nav_forward_items[i];
+  nh->forward_stack.size = ws->nav_forward_size;
+  for (int i = 0; i < ws->nav_forward_size; i++) {
+    nh->forward_stack.items[i] = ws->nav_forward_items[i];
   }
 }
 
-void saveNavigationHistoryToSettings(struct Workspace* settings, NavigationHistory* nh) {
-  settings->nav_back_size = nh->back_stack.size;
+void saveNavigationHistoryToWorkspace(struct Workspace* ws, NavigationHistory* nh) {
+  ws->nav_back_size = nh->back_stack.size;
   if (nh->back_stack.size > 0) {
-    settings->nav_back_items = malloc(nh->back_stack.size * sizeof(NavigationLocation));
-    if (settings->nav_back_items == NULL) {
+    ws->nav_back_items = malloc(nh->back_stack.size * sizeof(NavigationLocation));
+    if (ws->nav_back_items == NULL) {
       // Unchecked malloc -> NULL-deref in the copy loop below; drop nav.
-      settings->nav_back_size = 0;
+      ws->nav_back_size = 0;
     }
     else {
       for (int i = 0; i < nh->back_stack.size; i++) {
-        settings->nav_back_items[i] = nh->back_stack.items[i];
+        ws->nav_back_items[i] = nh->back_stack.items[i];
       }
     }
   }
   else {
-    settings->nav_back_items = NULL;
+    ws->nav_back_items = NULL;
   }
 
-  settings->nav_forward_size = nh->forward_stack.size;
+  ws->nav_forward_size = nh->forward_stack.size;
   if (nh->forward_stack.size > 0) {
-    settings->nav_forward_items = malloc(nh->forward_stack.size * sizeof(NavigationLocation));
-    if (settings->nav_forward_items == NULL) {
+    ws->nav_forward_items = malloc(nh->forward_stack.size * sizeof(NavigationLocation));
+    if (ws->nav_forward_items == NULL) {
       // Unchecked malloc -> NULL-deref in the copy loop below; drop nav.
-      settings->nav_forward_size = 0;
+      ws->nav_forward_size = 0;
     }
     else {
       for (int i = 0; i < nh->forward_stack.size; i++) {
-        settings->nav_forward_items[i] = nh->forward_stack.items[i];
+        ws->nav_forward_items[i] = nh->forward_stack.items[i];
       }
     }
   }
   else {
-    settings->nav_forward_items = NULL;
+    ws->nav_forward_items = NULL;
   }
 }

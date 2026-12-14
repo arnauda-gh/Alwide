@@ -39,7 +39,7 @@ void navigateForward(struct EditorContext* ctx);
 void handleNavigationHistoryEvent(struct EditorContext* ctx, const NavigationLocation* prev_loc, int key);
 
 struct Workspace;
-void restoreNavigationHistory(NavigationHistory* nh, struct Workspace* settings);
-void saveNavigationHistoryToSettings(struct Workspace* settings, NavigationHistory* nh);
+void restoreNavigationHistory(NavigationHistory* nh, struct Workspace* ws);
+void saveNavigationHistoryToWorkspace(struct Workspace* ws, NavigationHistory* nh);
 
 #endif // NAVIGATION_HISTORY_H
