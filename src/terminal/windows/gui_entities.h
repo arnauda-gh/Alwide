@@ -41,7 +41,7 @@ typedef struct {
 
   int current_file_offset;
   int ofw_height; // Height of Opened Files Window. 0 => Disabled on start.   OPENED_FILE_WINDOW_HEIGHT => Enabled on
-  // start.
+                  // Start.
 } gui_OFW;
 
 typedef struct {
@@ -74,7 +74,7 @@ typedef struct {
   bool sbw_hovered;        // Status Bar Hover state
   bool sbw_button_hovered; // Status Bar Button Hover state
 
-  // lnw vars
+  // Lnw vars
   int length_line_number;
 
   // Popup vars

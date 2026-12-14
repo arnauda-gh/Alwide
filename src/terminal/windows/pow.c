@@ -34,7 +34,7 @@ bool gui_resumeHoverInformation(Cursor* cursor, ViewPort* view_port, FileContain
           start_descriptor.row, start_descriptor.column, end_descriptor.row, end_descriptor.column);
 
 
-  // if the last cursor position is not inside the range we don't trigger the popup ! Or if the popup is owned by
+  // If the last cursor position is not inside the range we don't trigger the popup ! Or if the popup is owned by
   // GOTO_CHOICE
   if (!cursor_desc_is_between(view_port->gui->edw_context.lastMousePosition, start_descriptor, end_descriptor) ||
       view_port->gui->edw_context.pow_owner == GOTO_CHOICE) {
@@ -45,7 +45,7 @@ bool gui_resumeHoverInformation(Cursor* cursor, ViewPort* view_port, FileContain
   // Set focus on the first character of the range (start_cur is before first char, so move right)
   Cursor new_cur = moveRight(start_cur);
 
-  // calculating the best popup size.
+  // Calculating the best popup size.
   int total_height = 0;
   int global_max_width = 0;
   int max_popup_width = 10000;
@@ -94,11 +94,29 @@ void gui_showGenericPopupWithTextAnchor(ViewPort* view_port, Cursor* cursor, int
 
 void gui_showGenericPopup(gui_Context* gui_context, int y, int x, int prefered_height, int prefered_width,
                           PopupOwner popup_owner) {
-  int height = min(getmaxy(gui_context->edw_context.ftw) - y, prefered_height);
-  int width = min(getmaxx(gui_context->edw_context.ftw) - x, prefered_width);
+  int ftw_height = getmaxy(gui_context->edw_context.ftw);
+  int ftw_width = getmaxx(gui_context->edw_context.ftw);
 
-  bool isOpened = gui_showEDWPopup(gui_context, y + height, x - 2, height, width, popup_owner);
-  // couldn't show popup
+  // Room_below is 0 on the last visible editor row — newwin(0,...) would fill the remaining rows
+  // (covering the status bar) or drop the popup; clamp to >= 1 row, else anchor ABOVE the cursor (bottom_y = y - 1).
+  int room_below = ftw_height - y;
+  int height = min(room_below, prefered_height);
+  int bottom_y = y + height;
+  if (room_below <= 0) {
+    height = min(prefered_height, y - 1);
+    if (height < 1) {
+      height = 1; // degenerate: no room above either — overlap the cursor row
+    }
+    bottom_y = y - 1;
+  }
+
+  int width = min(ftw_width - x, prefered_width);
+  if (width < 1) {
+    width = 1; // anchor past the right edge: keep a visible sliver, never NULL
+  }
+
+  bool isOpened = gui_showEDWPopup(gui_context, bottom_y, x - 2, height, width, popup_owner);
+  // Couldn't show popup
   if (!isOpened) {
     return;
   }
@@ -127,7 +145,7 @@ void gui_showDiagnostic(gui_Context* gui_context, int y, int x, LSP_Diagnostic* 
 
   bool isOpened = gui_showEDWPopup(gui_context, y + height, x - 2, height,
                                    min(getmaxx(gui_context->edw_context.ftw), max_width + 2), DIAGNOSTICS);
-  // couldn't show popup
+  // Couldn't show popup
   if (!isOpened) {
     return;
   }
@@ -152,7 +170,9 @@ void gui_showDiagnostic(gui_Context* gui_context, int y, int x, LSP_Diagnostic* 
 
   box(gui_context->edw_context.pow, 0, 0);
 
-  printToWindow(gui_context->edw_context.pow, diagnostic->message, ch_length, 1, 1, max_width, 0, tab_size);
+  // True remaining rows from offset_y=1 (the 0 sentinel used to mean
+  // "unlimited").
+  printToWindow(gui_context->edw_context.pow, diagnostic->message, ch_length, 1, 1, max_width, height - 1, tab_size);
 }
 
 
@@ -168,14 +188,14 @@ void gui_printCompletionPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedData
   int comp_size = lsp_data->completions.completions.size;
   int total_size = ca_size + comp_size;
 
-  // for the height lines.
+  // For the height lines.
   for (int i = 0; i < height; i++) {
     int index = context->item_select_offset_y + i;
     if (index >= total_size) {
       break; // reach the end.
     }
 
-    // setup color for current line.
+    // Setup color for current line.
     if (context->item_selected == index) {
       wattr_set(context->pow, A_NORMAL, WARNING_COLOR_HOVER_PAIR, NULL);
     }
@@ -198,7 +218,7 @@ void gui_printCompletionPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedData
                     tab_size);
     }
 
-    // clear attributes for next line
+    // Clear attributes for next line
     wattr_set(context->pow, A_NORMAL, INFO_COLOR_PAIR, NULL);
   }
 }
@@ -329,13 +349,15 @@ void gui_printSignatureHelpPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedD
 
   wattr_set(context->pow, A_NORMAL, WARNING_COLOR_PAIR, NULL);
 
-  // check if we found a parameter to highlight
+  // Check if we found a parameter to highlight
   if (h_start != -1 && h_end != -1) {
-    // if yes we split in 3 part prefix + hightligh part + suffix
+    // If yes we split in 3 part prefix + hightligh part + suffix
 
     // 1. Prefix
     if (h_start > 0) {
-      printToWindow(context->pow, sig->label, h_start, 0, 0, width, 0, tab_size);
+      // True remaining rows from offset_y=0 (the 0 sentinel used to
+      // Mean "unlimited").
+      printToWindow(context->pow, sig->label, h_start, 0, 0, width, height, tab_size);
     }
 
     // 2. Highlighted param
@@ -343,7 +365,7 @@ void gui_printSignatureHelpPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedD
     countStringFrame(sig->label, h_start, &r_pre, &c_pre, &w_pre, tab_size);
 
     wattr_set(context->pow, A_NORMAL | A_UNDERLINE | A_ITALIC | A_BOLD, WARNING_COLOR_HOVER_PAIR, NULL);
-    printToWindow(context->pow, sig->label + h_start, h_end - h_start, c_pre, r_pre, width, 0, tab_size);
+    printToWindow(context->pow, sig->label + h_start, h_end - h_start, c_pre, r_pre, width, height - r_pre, tab_size);
     wattr_set(context->pow, A_NORMAL, WARNING_COLOR_PAIR, NULL);
 
 
@@ -351,7 +373,7 @@ void gui_printSignatureHelpPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedD
     if (h_end < label_len) {
       int r_param = 0, c_param = 0, w_param = width;
       countStringFrame(sig->label, h_end, &r_param, &c_param, &w_param, tab_size);
-      printToWindow(context->pow, sig->label + h_end, -1, c_param, r_param, width, 0, tab_size);
+      printToWindow(context->pow, sig->label + h_end, -1, c_param, r_param, width, height - r_param, tab_size);
     }
 
     // Calculate final height
@@ -360,8 +382,9 @@ void gui_printSignatureHelpPopup(gui_EDW* context, Cursor* cursor, LSP_ComputedD
     cur_y = r_all + 1;
   }
   else {
-    // No highlight, just print normally
-    printToWindow(context->pow, sig->label, -1, 0, 0, width, 0, tab_size);
+    // No highlight, just print normally.
+    // Height is the TRUE remaining rows from offset_y=0 (the 0 sentinel used to mean "unlimited").
+    printToWindow(context->pow, sig->label, -1, 0, 0, width, height, tab_size);
     int r_all = 0, c_all = 0, w_all = width;
     countStringFrame(sig->label, label_len, &r_all, &c_all, &w_all, tab_size);
     cur_y = r_all + 1;

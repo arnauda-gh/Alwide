@@ -3,6 +3,13 @@
 Char_U8 unicode_to_utf8(Unicode c) {
   Char_U8 ch = {{0, 0, 0, 0}};
 
+  if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
+    /* Out-of-range codepoints and UTF-16 surrogates → '?': pre-fix, out-of-range fell through
+          to a NUL written to disk and surrogates encoded as WTF-8. 0x00 stays encodable (filtered upstream). */
+    ch.t[0] = '?';
+    return ch;
+  }
+
   if (c <= 0x7F) {
     ch.t[0] = (char)c;
   }
@@ -45,16 +52,24 @@ Unicode utf8_to_unicode(Char_U8 ch) {
 }
 
 int utf8_size(Char_U8 ch) {
-  if ((ch.t[0] >> 7 & 0b1) == 0) {
+  unsigned char b = (unsigned char)ch.t[0];
+
+  /* Strict lead-byte classification — invalid leads (stray continuations 0x80-0xBF, overlongs
+      0xC0-0xC1, 5/6-byte forms 0xF5-0xFF) report length 1, routing them to the '?' replacement path, not byte-cache
+     inflation. */
+  if (b < 0x80) {
     return 1;
   }
-  if ((ch.t[0] >> 5 & 0b1) == 0) {
+  if (b >= 0xC2 && b <= 0xDF) {
     return 2;
   }
-  if ((ch.t[0] >> 4 & 0b1) == 0) {
+  if (b >= 0xE0 && b <= 0xEF) {
     return 3;
   }
-  return 4;
+  if (b >= 0xF0 && b <= 0xF4) {
+    return 4;
+  }
+  return 1;
 }
 
 bool utf8_equals(Char_U8 ch1, Char_U8 ch2) {

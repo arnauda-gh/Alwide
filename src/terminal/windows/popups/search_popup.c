@@ -188,7 +188,7 @@ void gui_openSearchPopup(EditorContext* ctx, char* query) {
   state->initial_cursor = fc->cursor;
 
   // Position at the bottom-right corner: height=5, width=50
-  gui_showTPWPositioned(&ctx->gui_context, 5, 50, GUI_TPW_POS_BOTTOM_RIGHT, paint_search_popup,
-                                    input_search_popup, destroy_search_popup, state);
+  gui_showTPWPositioned(&ctx->gui_context, 5, 50, GUI_TPW_POS_BOTTOM_RIGHT, paint_search_popup, input_search_popup,
+                        destroy_search_popup, state);
   gui_updateGUI(&ctx->gui_context);
 }

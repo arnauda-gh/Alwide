@@ -10,10 +10,10 @@
 #include "../data-management/file_management.h"
 #include "../environnement/constants.h"
 #include "../environnement/global_variables.h"
+#include "graphics_tools.h"
 #include "key_management.h"
 #include "term_handler.h"
 #include "windows/edw.h"
-#include "graphics_tools.h"
 #include "windows/few.h"
 #include "windows/ofw.h"
 #include "windows/popups/few_action_popup.h"
@@ -25,7 +25,7 @@ static int find_clicked_tab_index(gui_Context* gui, FileContainer* files, int fi
                                   const MEVENT* m);
 
 /* -------------------------------------------------------------------------- */
-/*                                Mouse Helpers                               */
+/* Mouse Helpers */
 /* -------------------------------------------------------------------------- */
 
 static inline bool is_left_click_pressed(const MEVENT* m) { return m->bstate & BUTTON1_PRESSED; }
@@ -43,12 +43,12 @@ static inline bool is_right_click_action(const MEVENT* m) { return is_right_clic
 static inline bool is_scroll_up(const MEVENT* m) { return m->bstate & BUTTON4_PRESSED; }
 static inline bool is_scroll_down(const MEVENT* m) {
   // TODO: Support scroll-down on ncurses builds without BUTTON5_*.
-  // macOS system ncurses does not expose BUTTON5_PRESSED.
-  #ifdef BUTTON5_PRESSED
-    return m->bstate & BUTTON5_PRESSED;
-  #else
-    return false;
-  #endif
+  // MacOS system ncurses does not expose BUTTON5_PRESSED.
+#ifdef BUTTON5_PRESSED
+  return m->bstate & BUTTON5_PRESSED;
+#else
+  return false;
+#endif
 }
 static inline bool is_scroll_left(const MEVENT* m) { return m->bstate & BUTTON6_PRESSED; }
 static inline bool is_scroll_right(const MEVENT* m) { return m->bstate & BUTTON7_PRESSED; }
@@ -59,7 +59,7 @@ static inline bool is_shift_active(const MEVENT* m) { return m->bstate & BUTTON_
 static inline bool is_ctrl_active(const MEVENT* m) { return m->bstate & BUTTON_CTRL; }
 
 /* -------------------------------------------------------------------------- */
-/*                               Internal Utils                               */
+/* Internal Utils */
 /* -------------------------------------------------------------------------- */
 
 bool isClickInsideWindow(WINDOW* w, MEVENT* m_event) {
@@ -83,7 +83,7 @@ static Cursor calculate_cursor_from_click(const Cursor* current, const MEVENT* m
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               Main Handlers                                */
+/* Main Handlers */
 /* -------------------------------------------------------------------------- */
 
 static void handle_file_explorer_interaction(EditorContext* ctx) {
@@ -168,7 +168,7 @@ void handleClick(EditorContext* ctx) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               Editor Handlers                              */
+/* Editor Handlers */
 /* -------------------------------------------------------------------------- */
 
 static void handle_editor_cursor_action(gui_Context* gui_context, Cursor* cursor, Cursor* select_cursor,
@@ -233,7 +233,7 @@ static void handle_editor_scrolling(gui_Context* gui, int* screen_x, int* screen
 }
 
 static bool handle_editor_lnw_interaction(gui_Context* gui, int screen_y, const MEVENT* m, FileContainer* file,
-                                             WindowHighlightDescriptor* whd) {
+                                          WindowHighlightDescriptor* whd) {
   LSP_Diagnostic* diag = NULL;
   int row = screen_y + m->y - getbegy(gui->edw_context.lnw);
   LineMarker marker = gui_getMarkerForCurrentLine(row, whd, 0, (void**)&diag);
@@ -274,6 +274,9 @@ static void handle_editor_content_interaction(gui_Context* gui, int screen_x, in
   }
 
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
+  if (!LSP_isServerReady(lsp)) {
+    return;
+  }
 
   if (is_ctrl_active(m)) {
     // Ctrl + Click for Goto Definition
@@ -344,7 +347,6 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
   }
 
 
-
   int off_y = getbegy(gui->edw_context.ftw);
   if (m->y < off_y) {
     m->y = off_y;
@@ -369,12 +371,14 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
   }
   else if (gui->edw_context.show_pow == true &&
            (gui->edw_context.pow_owner == DIAGNOSTICS || gui->edw_context.pow_owner == HOVER_DIAGNOSTICS)) {
-    // gui_closePopup(gui);
+    // An outside event dismisses the diagnostics/hover popup;
+    // Gui_closeEDWPopup is the real close and is a no-op for other owners.
+    gui_closeEDWPopup(gui);
   }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                Tab Handlers                                */
+/* Tab Handlers */
 /* -------------------------------------------------------------------------- */
 
 static int find_clicked_tab_index(gui_Context* gui, FileContainer* files, int file_count, int current_file,
@@ -459,7 +463,7 @@ void handleOpenedFileClick(gui_Context* gui, FileContainer* files, int* file_cou
 }
 
 /* -------------------------------------------------------------------------- */
-/*                           File Explorer Handlers                           */
+/* File Explorer Handlers */
 /* -------------------------------------------------------------------------- */
 
 static bool find_explorer_item(ExplorerFolder* folder, int* y_rel, ExplorerFolder** res_folder, int* file_idx) {
@@ -566,7 +570,7 @@ void handleFileExplorerClick(EditorContext* ctx) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               Popup Dispatch                               */
+/* Popup Dispatch */
 /* -------------------------------------------------------------------------- */
 
 bool dispatchInputToTPW(EditorContext* ctx, int key) {
@@ -576,25 +580,25 @@ bool dispatchInputToTPW(EditorContext* ctx, int key) {
       bool in_window = (key == H_KEY_MOUSE) ? isClickInsideWindow(popup->tpw, &ctx->m_event) : false;
 
       if (key != H_KEY_MOUSE || in_window) {
-        // if in window or key input
+        // If in window or key input
 
-        // default esc sequence to close popup.
+        // Default esc sequence to close popup.
         if (popup->closable && (key == H_KEY_ESCAPE || key == K_SPECIAL(K_MOD_CTRL, '['))) {
           gui_closeTPW(&ctx->gui_context, popup);
           return true;
         }
 
-        // dispatch to the custom input function.
+        // Dispatch to the custom input function.
         if (popup->on_input(popup, key, &ctx->m_event, popup->payload)) {
           return true;
         }
       }
       else if (key == H_KEY_MOUSE && !in_window) {
 
-        // if mouse event but not in window close if needed.
+        // If mouse event but not in window close if needed.
         if (popup->closable && is_left_click_pressed(&ctx->m_event)) {
           gui_closeTPW(&ctx->gui_context, popup);
-          // we don't consume the mouse event.
+          // We don't consume the mouse event.
           return false;
         }
       }

@@ -12,7 +12,7 @@ void gui_initOFWContext(gui_OFW* context) {
 
 
   context->current_file_offset = 0;
-  // Height of Opened Files Window. 0 => Disabled on start.   OPENED_FILE_WINDOW_HEIGHT => Enabled on start.
+  // Height of Opened Files Window. 0 => Disabled on start. OPENED_FILE_WINDOW_HEIGHT => Enabled on start.
   context->ofw_height = 0;
 }
 
@@ -71,7 +71,7 @@ void gui_repaintOFW(gui_OFW* context, FileContainer* files, int file_count, int 
       wattron(context->ofw, A_DIM);
       wprintw(context->ofw, "... | >");
       wattroff(context->ofw, A_DIM);
-      // assert((i < argc && i < max_opened_file + 1) == false);
+      // Assert((i < argc && i < max_opened_file + 1) == false);
       break;
     }
   }

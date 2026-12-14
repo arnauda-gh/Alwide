@@ -6,23 +6,23 @@
 
 
 /*
- *  First this implementation is not the best, I know, but it's what I have imagined first.
- *  And wanted to try with this. The best implementation of file structure is 'ropes'.
+ * First this implementation is not the best, I know, but it's what I have imagined first.
+ * And wanted to try with this. The best implementation of file structure is 'ropes'.
  *
- *  My implementation of the data structure is based on the 'unrolled linked list'.
- *  But I added somes features :
- *    - Both side linked list.
- *    - Resizable arrays.
- *    - Cache features.
+ * My implementation of the data structure is based on the 'unrolled linked list'.
+ * But I added somes features:
+ * - Both side linked list.
+ * - Resizable arrays.
+ * - Cache features.
  *
- *  The implementation for the need of tree_sitter and lsp is support
+ * The implementation for the need of tree_sitter and lsp is support
  *
- *   - UTF8 index (row_index, column_index)
- *  and
- *   - byte_index.
+ * - UTF8 index (row_index, column_index)
+ * And
+ * - byte_index.
  *
- *  FileNode contains lines of a file.
- *  LineNode contains Char of a line.
+ * FileNode contains lines of a file.
+ * LineNode contains Char of a line.
  *
  */
 
@@ -34,7 +34,7 @@
 typedef unsigned int Size;
 
 /**
- *  Containings chars from ONE line.
+ * Containings chars from ONE line.
  */
 typedef struct LineNode_ {
   bool fixed;
@@ -47,7 +47,7 @@ typedef struct LineNode_ {
 } LineNode;
 
 /**
- *  Containing lines.
+ * Containing lines.
  */
 typedef struct FileNode_ {
   struct FileNode_* next;
@@ -132,28 +132,28 @@ int byteCountForLineNode(LineNode* line, int index_start, int length);
 int byteCountForCurrentLineToEnd(LineNode* line, int index_start);
 
 /**
- *  Init a new empty head of LineNode.
+ * Init a new empty head of LineNode.
  */
 void initEmptyLineNode(LineNode* line);
 
 
 /**
- *  Init a new head of FileNode.
+ * Init a new head of FileNode.
  */
 void initFileNode(FileNode* file, Size size);
 
 /**
- *  Init a new head of LineNode.
+ * Init a new head of LineNode.
  */
 void initLineNode(LineNode* line, Size size);
 
 /**
- *  Return the number of line in the FileNode.
+ * Return the number of line in the FileNode.
  */
 int sizeFileNode(FileNode* file);
 
 /**
- *  Return the number of char in the LineNode.
+ * Return the number of char in the LineNode.
  */
 int sizeLineNode(LineNode* line);
 
@@ -176,18 +176,18 @@ Char_U8 getCharAt(FileNode* file, int row, int column);
 
 
 /**
- * -1     => failed.
- * 0      => access to index 0 from the next node
- * other  => Number of Char_U8 moved to previous node.
+ * -1 => failed.
+ * 0 => access to index 0 from the next node
+ * Other => Number of Char_U8 moved to previous node.
  */
-// int slideFromNodeToNextNodeAfterIndex(LineNode* node, int index);
+// Int slideFromNodeToNextNodeAfterIndex(LineNode* node, int index);
 
 /**
- * -1     => failed.
- * 0      => access to last item from the previous node
- * other  => Number of Char_U8 moved to previous node.
+ * -1 => failed.
+ * 0 => access to last item from the previous node
+ * Other => Number of Char_U8 moved to previous node.
  */
-// int slideFromNodeToPreviousNodeBeforeIndex(LineNode* node, int index);
+// Int slideFromNodeToPreviousNodeBeforeIndex(LineNode* node, int index);
 
 /**
  * Get 1 case open in line
@@ -204,7 +204,7 @@ Char_U8 getCharAt(FileNode* file, int row, int column);
  *
  *
  */
-// int allocateOneCharAtIndex(LineNode* line, int index);
+// Int allocateOneCharAtIndex(LineNode* line, int index);
 
 /**
  * Return idenfier for the node containing current relative index.
@@ -239,7 +239,7 @@ void printLineNode(LineNode* line);
 
 LineIdentifier tryToReachAbsColumn(LineIdentifier line_id, int abs_column);
 
-// void deleteLinePart(LineIdentifier line_id, int length);
+// Void deleteLinePart(LineIdentifier line_id, int length);
 
 /**
  * Destroy line free all memory.
@@ -252,7 +252,7 @@ void destroyFullLine(LineNode* node);
 int sumLinesBytes(int* array, int length);
 
 /**
- *  Init a new empty head of FileNode.
+ * Init a new empty head of FileNode.
  */
 void initEmptyFileNode(FileNode* file);
 
@@ -284,7 +284,7 @@ bool hasElementBeforeFile(FileIdentifier file_id);
 
 FileIdentifier tryToReachAbsRow(FileIdentifier file_id, int row);
 
-// void deleteFilePart(FileIdentifier file_id, int length);
+// Void deleteFilePart(FileIdentifier file_id, int length);
 
 void destroyFullFile(FileNode* node);
 
@@ -340,7 +340,7 @@ bool cursor_is_between(Cursor c, Cursor cur1, Cursor cur2);
  * Text highlighting range check (Exclusive-Inclusive): (start, end].
  * Returns true if c is strictly greater than start AND less than or equal to end (after sorting).
  * This is specifically designed for buffer rendering/highlighting where a character at index i
- * is logically located at column i+1.
+ * Is logically located at column i+1.
  */
 bool cursor_is_inside(Cursor c, Cursor start, Cursor end);
 

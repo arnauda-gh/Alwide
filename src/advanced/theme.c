@@ -19,11 +19,18 @@ bool getThemeFromFile(char* file_name, HighlightThemeList* list) {
   int scan_res = 8;
   while (scan_res == 8) {
     HighlightTheme theme;
+    // The theme file is user-editable — both %s conversions must stay
+    // Bounded by their destinations (group[256], attr[10]); over-long tokens overflowed this struct.
     scan_res =
-      fscanf(f, " @%s ( %hd , %hd , %hd ) ( %hd , %hd , %hd ) \"%s\"", theme.group, &theme.color.r, &theme.color.g,
+      fscanf(f, " @%255s ( %hd , %hd , %hd ) ( %hd , %hd , %hd ) \"%9s\"", theme.group, &theme.color.r, &theme.color.g,
              &theme.color.b, &theme.color_hover.r, &theme.color_hover.g, &theme.color_hover.b, theme.attr);
     if (scan_res == 8) {
       addToHiglightThemeList(list, theme);
+    }
+    else if (scan_res != EOF) {
+      notifyUser(NULL, LOG_WARNING, "Malformed line in theme file %s; the remaining theme groups are ignored.",
+                 file_name);
+      break;
     }
   }
 
@@ -80,8 +87,11 @@ attr_t getAttrForTheme(HighlightTheme theme) {
       case '"':
         break;
       default:
-        fprintf(stderr, "Attribute %c is not supported.\n", theme.attr[i]);
-        exit(0);
+        // The theme file is user-editable — an unknown attribute char must
+        // Never be fatal: warn and skip, keeping the chars parsed so far.
+        notifyUser(NULL, LOG_WARNING, "Unsupported theme attribute '%c' in group '%s'; skipping.", theme.attr[i],
+                   theme.group);
+        break;
     }
   }
 

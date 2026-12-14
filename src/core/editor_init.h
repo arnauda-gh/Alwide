@@ -1,5 +1,7 @@
 #ifndef ALWIDE_EDITOR_FILE_EXPLORER_H
 #define ALWIDE_EDITOR_FILE_EXPLORER_H
+#include <stdbool.h>
+#include <stdio.h>
 #include "editor_context.h"
 
 

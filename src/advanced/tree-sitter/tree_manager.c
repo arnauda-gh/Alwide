@@ -10,8 +10,8 @@
 #include "../../environnement/constants.h"
 #include "../../environnement/global_variables.h"
 #include "../../terminal/highlight.h"
-#include "../../utils/tools.h"
 #include "../../utils/logger.h"
+#include "../../utils/tools.h"
 #include "../tree-sitter/tree_query.h"
 
 
@@ -59,8 +59,13 @@ ParserContainer* getParserForLanguage(ParserList* list, char* language) {
 
 TSQuery* loadQueries(const ParserContainer* container, char path[PATH_MAX], uint32_t* error_offset,
                      TSQueryError* error_type) {
-  long length;
+  // Init *length -- loadFullFile leaves it untouched on failure; ts_query_new on a
+  // NULL source with garbage length derefs NULL, with 0 it silently drops highlighting.
+  long length = 0;
   char* source = loadFullFile(path, &length);
+  if (source == NULL) {
+    return NULL;
+  }
   TSQuery* queries = ts_query_new(container->lang, source, length, error_offset, error_type);
   free(source);
   return queries;
@@ -173,8 +178,10 @@ bool loadNewParser(ParserContainer* container, char* language) {
   // Queries
   snprintf(path, sizeof(path), "%s/queries/highlights-%s.scm", load_path, container->lang_id);
 
-  uint32_t error_offset;
-  TSQueryError error_type;
+  // Init so the graceful branch below (printQueryLoadError) never reads
+  // Uninitialized locals when loadQueries bails out on a missing/unreadable file.
+  uint32_t error_offset = 0;
+  TSQueryError error_type = TSQueryErrorNone;
   container->queries = loadQueries(container, path, &error_offset, &error_type);
   if (container->queries == NULL) {
     ts_language_delete(container->lang);
@@ -209,6 +216,12 @@ void setFileHighlightDatas(TS_Data* data, LF_LanguageFeature* feature) {
 void onStateChangeTS(Action action, TS_Data* data) {
 
   if (data->is_active == false) {
+    return;
+  }
+
+  // Skip ACTION_NONE -- actionToChangeDescriptor fills the descriptor only for
+  // INSERT/DELETE/DELETE_ONE, so a no-op would apply an unset descriptor to the tree.
+  if (action.action == ACTION_NONE) {
     return;
   }
 
@@ -277,11 +290,25 @@ void destroyRegexMap(RegexMap* regex_map) {
   free(regex_map->items);
 }
 
-void addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id) {
+// Compile into a temp regex_t and check rc first -- an unchecked regcomp leaves an
+// Uninitialized map slot that getRegexForRegexId would hand to regexec (UB).
+bool addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id) {
+  regex_t tmp;
+  int rc = regcomp(&tmp, pattern, REG_EXTENDED);
+  if (rc != 0) {
+    char errbuf[256];
+    regerror(rc, &tmp, errbuf, sizeof(errbuf));
+    fprintf(stderr,
+            "Warning: invalid regex in query predicate (pattern '%s', regex id %u): %s -- skipping this predicate.\n",
+            pattern, regex_id, errbuf);
+    return false;
+  }
+
   regex_map->size++;
   regex_map->items = realloc(regex_map->items, sizeof(RegexMapItem) * regex_map->size);
   regex_map->items[regex_map->size - 1].regex_id = regex_id;
-  regcomp(&regex_map->items[regex_map->size - 1].regex, pattern, REG_EXTENDED);
+  regex_map->items[regex_map->size - 1].regex = tmp; // ownership transferred; destroyRegexMap regfrees it
+  return true;
 }
 
 bool getRegexForRegexId(const RegexMap* regex_map, uint32_t regex_id, regex_t* regex) {

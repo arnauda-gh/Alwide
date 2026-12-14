@@ -1,5 +1,6 @@
 #include "few_action_popup.h"
 #include <dirent.h>
+#include <fcntl.h>
 #include <libgen.h>
 #include <limits.h>
 #include <stdio.h>
@@ -8,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "../../../advanced/lsp/lsp_handler.h"
 #include "../../../data-management/file_management.h"
 #include "../../../environnement/constants.h"
 #include "../../../environnement/global_variables.h"
@@ -22,11 +24,7 @@
 // Types of operations
 typedef enum { EXPLORER_ACTION_NEW_FILE, EXPLORER_ACTION_NEW_FOLDER, EXPLORER_ACTION_RENAME } ExplorerActionType;
 
-typedef enum {
-  POPUP_BUTTON_NONE,
-  POPUP_BUTTON_CONFIRM,
-  POPUP_BUTTON_CANCEL
-} PopupButton;
+typedef enum { POPUP_BUTTON_NONE, POPUP_BUTTON_CONFIRM, POPUP_BUTTON_CANCEL } PopupButton;
 
 // Context Menu State
 typedef struct {
@@ -60,7 +58,7 @@ static void gui_openExplorerInputPopup(EditorContext* ctx, ExplorerFolder* folde
 static void gui_openExplorerConfirmPopup(EditorContext* ctx, ExplorerFolder* folder, int file_idx);
 
 /* -------------------------------------------------------------------------- */
-/*                          Helper Sync Functions                            */
+/* Helper Sync Functions */
 /* -------------------------------------------------------------------------- */
 
 static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
@@ -71,6 +69,9 @@ static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
       }
       else {
         int index_to_close = i;
+        // The file was deleted on disk and its buffer is closed for good — notify the server
+        // (didClose) before the LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
+        LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
         closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
         if (ctx->current_file_index >= ctx->file_count) {
           ctx->current_file_index = ctx->file_count - 1;
@@ -84,18 +85,102 @@ static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
 static void syncFileRenamed(EditorContext* ctx, const char* old_path, const char* new_path) {
   for (int i = 0; i < ctx->file_count; i++) {
     if (strcmp(ctx->files[i].io_file.path_abs, old_path) == 0) {
-      strcpy(ctx->files[i].io_file.path_abs, new_path);
-      strcpy(ctx->files[i].io_file.path_args, new_path);
+      snprintf(ctx->files[i].io_file.path_abs, sizeof(ctx->files[i].io_file.path_abs), "%s", new_path);
+      snprintf(ctx->files[i].io_file.path_args, sizeof(ctx->files[i].io_file.path_args), "%s", new_path);
       ctx->files[i].feature = LF_getFeatureForFile(new_path);
       if (ctx->files[i].lsp_datas.is_enable) {
-        strcpy(ctx->files[i].lsp_datas.path_abs, new_path);
+        snprintf(ctx->files[i].lsp_datas.path_abs, sizeof(ctx->files[i].lsp_datas.path_abs), "%s", new_path);
       }
       ctx->gui_context.ofw_context.refresh_ofw = true;
     }
   }
 }
 
+/* Prefix variants — a folder delete/rename invalidates EVERY buffer under it, not just one exact path;
+ * Otherwise stale EXIST buffers resurrect as ghost files (no didClose; workspace restore persists dead paths). Mirrors
+ * the single-file helpers. */
+static void syncFilesDeletedUnderFolder(EditorContext* ctx, const char* deleted_folder) {
+  size_t prefix_len = strlen(deleted_folder);
+  while (prefix_len > 0 && deleted_folder[prefix_len - 1] == '/') {
+    prefix_len--;
+  }
+  for (int i = 0; i < ctx->file_count; i++) {
+    const char* path = ctx->files[i].io_file.path_abs;
+    if (strncmp(path, deleted_folder, prefix_len) != 0 || path[prefix_len] != '/') {
+      continue;
+    }
+    if (ctx->file_count == 1) {
+      ctx->files[i].io_file.status = DONT_EXIST;
+    }
+    else {
+      int index_to_close = i;
+      // Parity with syncFileDeleted: notify the server (didClose) before the
+      // LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
+      LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
+      closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
+      if (ctx->current_file_index >= ctx->file_count) {
+        ctx->current_file_index = ctx->file_count - 1;
+      }
+      i--;
+    }
+  }
+}
+
+static void syncFilesRenamedUnderFolder(EditorContext* ctx, const char* old_folder, const char* new_folder) {
+  size_t prefix_len = strlen(old_folder);
+  while (prefix_len > 0 && old_folder[prefix_len - 1] == '/') {
+    prefix_len--;
+  }
+  for (int i = 0; i < ctx->file_count; i++) {
+    const char* path = ctx->files[i].io_file.path_abs;
+    if (strncmp(path, old_folder, prefix_len) != 0 || path[prefix_len] != '/') {
+      continue;
+    }
+    char new_path[PATH_MAX];
+    int n = snprintf(new_path, sizeof(new_path), "%s%s", new_folder, path + prefix_len);
+    if (n < 0 || (size_t)n >= sizeof(new_path)) {
+      notifyUser(ctx, LOG_ERROR, "Renamed path too long for an open buffer.");
+      continue;
+    }
+    snprintf(ctx->files[i].io_file.path_abs, sizeof(ctx->files[i].io_file.path_abs), "%s", new_path);
+    snprintf(ctx->files[i].io_file.path_args, sizeof(ctx->files[i].io_file.path_args), "%s", new_path);
+    ctx->files[i].feature = LF_getFeatureForFile(new_path);
+    if (ctx->files[i].lsp_datas.is_enable) {
+      snprintf(ctx->files[i].lsp_datas.path_abs, sizeof(ctx->files[i].lsp_datas.path_abs), "%s", new_path);
+    }
+    ctx->gui_context.ofw_context.refresh_ofw = true;
+  }
+}
+
+/* Restrict explorer inputs to single path components without '/' or control bytes. */
+static bool isValidEntryName(const char* name) {
+  if (name == NULL || name[0] == '\0') {
+    return false;
+  }
+  if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+    return false;
+  }
+  for (const unsigned char* p = (const unsigned char*)name; *p != '\0'; p++) {
+    if (*p == '/' || *p < 0x20 || *p == 0x7F) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static int remove_directory_recursive(const char* path) {
+  struct stat st;
+  if (lstat(path, &st) != 0) {
+    return -1;
+  }
+  /* Unlink symlinks directly instead of traversing into external directories. */
+  if (S_ISLNK(st.st_mode)) {
+    return unlink(path);
+  }
+  if (!S_ISDIR(st.st_mode)) {
+    return -1;
+  }
+
   DIR* d = opendir(path);
   size_t path_len = strlen(path);
   int r = -1;
@@ -117,7 +202,11 @@ static int remove_directory_recursive(const char* path) {
 
       if (buf) {
         snprintf(buf, len, "%s/%s", path, p->d_name);
-        if (p->d_type == DT_DIR) {
+        struct stat child_st;
+        if (lstat(buf, &child_st) != 0) {
+          r2 = -1;
+        }
+        else if (S_ISDIR(child_st.st_mode)) {
           r2 = remove_directory_recursive(buf);
         }
         else {
@@ -143,7 +232,7 @@ static char* get_input_text(TextBuffer* tb) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Context Menu callbacks                             */
+/* Context Menu callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void paint_explorer_context_popup(gui_TPW* popup, void* payload) {
@@ -191,7 +280,7 @@ static bool input_explorer_context_popup(gui_TPW* popup, int key, MEVENT* m_even
   ExplorerContextPopupState* state = (ExplorerContextPopupState*)payload;
   EditorContext* ctx = state->ctx;
 
-  // q : quit
+  // Q: quit
   if (key == 'q') {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
@@ -270,40 +359,56 @@ void gui_openExplorerContextPopup(EditorContext* ctx, int click_y, int click_x, 
     x = COLS - popup_w - 1;
   }
 
-  gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
-                          input_explorer_context_popup, destroy_explorer_context_popup, state);
+  gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
+                                           input_explorer_context_popup, destroy_explorer_context_popup, state);
+  if (popup == NULL) {
+    // Creation failed; gui_createToplevelPopup leaves the payload to
+    // The caller — release it.
+    free(state);
+  }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Input Dialog callbacks                             */
+/* Input Dialog callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void execute_input_action(ExplorerInputPopupState* state) {
   char* name = get_input_text(&state->input_buffer);
-  if (strlen(name) == 0) {
-    notifyUser(state->ctx, LOG_WARNING, "Name cannot be empty.");
+  if (!isValidEntryName(name)) {
+    notifyUser(state->ctx, LOG_WARNING, "Invalid file or folder name.");
     free(name);
     return;
   }
 
   char parent_path[PATH_MAX];
-  strcpy(parent_path, state->target_folder->path);
+  int pn = snprintf(parent_path, sizeof(parent_path), "%s", state->target_folder->path);
+  if (pn < 0 || (size_t)pn >= sizeof(parent_path)) {
+    notifyUser(state->ctx, LOG_ERROR, "Path too long.");
+    free(name);
+    return;
+  }
 
   char target_path[PATH_MAX];
-  snprintf(target_path, sizeof(target_path), "%s/%s", parent_path, name);
+  int tn = snprintf(target_path, sizeof(target_path), "%s/%s", parent_path, name);
+  if (tn < 0 || (size_t)tn >= sizeof(target_path)) {
+    notifyUser(state->ctx, LOG_ERROR, "Target path too long.");
+    free(name);
+    return;
+  }
 
   if (state->action_type == EXPLORER_ACTION_NEW_FILE) {
-    FILE* f = fopen(target_path, "w");
-    if (f) {
-      fclose(f);
+    /* Refuse overwriting existing files or following symlinks on creation. */
+    int fd = open(target_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+    if (fd >= 0) {
+      close(fd);
       notifyUser(state->ctx, LOG_INFO, "File '%s' created.", name);
     }
     else {
-      notifyUser(state->ctx, LOG_ERROR, "Failed to create file '%s'.", name);
+      notifyUser(state->ctx, LOG_ERROR, "Failed to create file '%s' (already exists or error).", name);
     }
   }
   else if (state->action_type == EXPLORER_ACTION_NEW_FOLDER) {
-    if (mkdir(target_path, 0777) == 0) {
+    if (mkdir(target_path, 0755) == 0) {
       notifyUser(state->ctx, LOG_INFO, "Folder '%s' created.", name);
     }
     else {
@@ -313,20 +418,43 @@ static void execute_input_action(ExplorerInputPopupState* state) {
   else if (state->action_type == EXPLORER_ACTION_RENAME) {
     char old_path[PATH_MAX];
     if (state->target_file_idx == -1) {
-      strcpy(old_path, state->target_folder->path);
+      int on = snprintf(old_path, sizeof(old_path), "%s", state->target_folder->path);
+      if (on < 0 || (size_t)on >= sizeof(old_path)) {
+        notifyUser(state->ctx, LOG_ERROR, "Path too long.");
+        free(name);
+        return;
+      }
       char old_path_copy[PATH_MAX];
-      strcpy(old_path_copy, old_path);
+      snprintf(old_path_copy, sizeof(old_path_copy), "%s", old_path);
       char* parent_dir = dirname(old_path_copy);
-      snprintf(target_path, sizeof(target_path), "%s/%s", parent_dir, name);
+      int rn = snprintf(target_path, sizeof(target_path), "%s/%s", parent_dir, name);
+      if (rn < 0 || (size_t)rn >= sizeof(target_path)) {
+        notifyUser(state->ctx, LOG_ERROR, "Target path too long.");
+        free(name);
+        return;
+      }
     }
     else {
-      strcpy(old_path, state->target_folder->files[state->target_file_idx].path);
+      int on = snprintf(old_path, sizeof(old_path), "%s", state->target_folder->files[state->target_file_idx].path);
+      if (on < 0 || (size_t)on >= sizeof(old_path)) {
+        notifyUser(state->ctx, LOG_ERROR, "Path too long.");
+        free(name);
+        return;
+      }
     }
 
-    if (rename(old_path, target_path) == 0) {
+    struct stat dst_st;
+    if (lstat(target_path, &dst_st) == 0) {
+      notifyUser(state->ctx, LOG_ERROR, "Target '%s' already exists.", name);
+    }
+    else if (rename(old_path, target_path) == 0) {
       notifyUser(state->ctx, LOG_INFO, "Renamed to '%s'.", name);
       if (state->target_file_idx != -1) {
         syncFileRenamed(state->ctx, old_path, target_path);
+      }
+      else {
+        // A folder rename rewrites the prefix of every buffer under it.
+        syncFilesRenamedUnderFolder(state->ctx, old_path, target_path);
       }
     }
     else {
@@ -487,7 +615,7 @@ static void gui_openExplorerInputPopup(EditorContext* ctx, ExplorerFolder* folde
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Confirmation callbacks                            */
+/* Confirmation callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void execute_delete_action(ExplorerConfirmPopupState* state) {
@@ -495,17 +623,36 @@ static void execute_delete_action(ExplorerConfirmPopupState* state) {
   bool is_dir = (state->target_file_idx == -1);
 
   if (is_dir) {
-    strcpy(path, state->target_folder->path);
+    /* Protect the workspace root from accidental recursive deletion. */
+    if (state->target_folder == &state->ctx->pwd) {
+      notifyUser(state->ctx, LOG_WARNING, "Cannot delete workspace root folder.");
+      return;
+    }
+    int n = snprintf(path, sizeof(path), "%s", state->target_folder->path);
+    if (n < 0 || (size_t)n >= sizeof(path)) {
+      notifyUser(state->ctx, LOG_ERROR, "Path too long.");
+      return;
+    }
     if (remove_directory_recursive(path) == 0) {
       notifyUser(state->ctx, LOG_INFO, "Deleted folder '%s'.", basename(path));
+      // Close/sync every buffer that lived inside the removed tree.
+      syncFilesDeletedUnderFolder(state->ctx, path);
     }
     else {
       notifyUser(state->ctx, LOG_ERROR, "Failed to delete folder.");
     }
   }
   else {
-    strcpy(path, state->target_folder->files[state->target_file_idx].path);
-    if (unlink(path) == 0) {
+    int n = snprintf(path, sizeof(path), "%s", state->target_folder->files[state->target_file_idx].path);
+    if (n < 0 || (size_t)n >= sizeof(path)) {
+      notifyUser(state->ctx, LOG_ERROR, "Path too long.");
+      return;
+    }
+    struct stat st;
+    if (lstat(path, &st) != 0 || S_ISDIR(st.st_mode)) {
+      notifyUser(state->ctx, LOG_ERROR, "Refused to delete non-file entry.");
+    }
+    else if (unlink(path) == 0) {
       notifyUser(state->ctx, LOG_INFO, "Deleted file '%s'.", basename(path));
       syncFileDeleted(state->ctx, path);
     }

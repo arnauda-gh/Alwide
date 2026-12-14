@@ -5,16 +5,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../utils/tools.h"
 #include "io_manager.h"
 
 void createConfigDir() {
   const char* home = getenv("HOME");
-  if (!home) {
+  if (!home || home[0] == '\0') {
     return;
   }
-  char command[PATH_MAX];
-  snprintf(command, sizeof(command), "mkdir -p \"%s%s\"", home, FILE_HISTORY_PATH);
-  system(command);
+  char dir_path[PATH_MAX];
+  int n = snprintf(dir_path, sizeof(dir_path), "%s%s", home, FILE_HISTORY_PATH);
+  if (n > 0 && (size_t)n < sizeof(dir_path)) {
+    mkdir_p(dir_path, 0700);
+  }
 }
 
 
@@ -28,9 +31,13 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
     return;
   }
 
-  int path_len = 200 /* Size of str can contain int */ + strlen(home) + strlen(FILE_HISTORY_PATH);
-  char path[path_len + 10];
-  snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  char path[PATH_MAX];
+  int n = snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  if (n < 0 || (size_t)n >= sizeof(path)) {
+    *row = 1;
+    *column = 0;
+    return;
+  }
 
   FILE* f = fopen(path, "r");
 
@@ -40,9 +47,18 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
     return;
   }
 
-  fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
+  // Fscanf writes ONLY what it matches — a truncated/corrupted entry leaves partial
+  // Garbage, so fall back to the defaults (same as every early-return path above).
+  int parsed = fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
 
   fclose(f);
+
+  if (parsed != 4) {
+    *row = 1;
+    *column = 0;
+    *screen_x = 1;
+    *screen_y = 1;
+  }
 }
 
 void setlastFilePosition(char* fileName, int row, int column, int screen_x, int screen_y) {
@@ -53,9 +69,11 @@ void setlastFilePosition(char* fileName, int row, int column, int screen_x, int 
     return;
   }
 
-  int path_len = 20 /* Size of str can contain int */ + strlen(home) + strlen(FILE_HISTORY_PATH);
-  char path[path_len + 10];
-  snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  char path[PATH_MAX];
+  int n = snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
+  if (n < 0 || (size_t)n >= sizeof(path)) {
+    return;
+  }
 
   FILE* f = fopen(path, "w");
 
@@ -76,7 +94,21 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
     int loaded_column;
 
     getLastFilePosition(file.path_abs, &loaded_row, &loaded_column, screen_x, screen_y);
-    // if assert don't pass file_history is corrupted.
+    // Clamp corrupted values into the asserts' domain instead of aborting — corrupted history
+    // Is recoverable input; unclamped it reaches moduloLineIdentifierR's walk and the renderer.
+    if (loaded_row < 1) {
+      loaded_row = 1;
+    }
+    if (loaded_column < 0) {
+      loaded_column = 0;
+    }
+    if (*screen_x < 1) {
+      *screen_x = 1;
+    }
+    if (*screen_y < 1) {
+      *screen_y = 1;
+    }
+    // If assert don't pass file_history is corrupted.
     assert(loaded_row >= 1);
     assert(loaded_column >= 0);
 

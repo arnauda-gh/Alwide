@@ -12,7 +12,22 @@ gui_TPW* gui_createToplevelPopup(gui_Context* gui_context, int y, int x, int hei
     return NULL;
   }
 
+  // Ncurses 6.6 rejects NEGATIVE begy/begx (newwin returns NULL) — clamp the anchor into the
+  // Screen first. Windows larger than the screen are tolerated (clipped at draw time); downward anchoring is.
+  if (y < 0) {
+    y = 0;
+  }
+  if (x < 0) {
+    x = 0;
+  }
+
   tpw_context->tpw = newwin(height, width, y, x);
+  if (tpw_context->tpw == NULL) {
+    // Never register a popup whose window does not exist — a visible + strong_focus node with
+    // Tpw == NULL swallows EVERY key (input routes to the first visible popup) while nothing is painted.
+    free(tpw_context);
+    return NULL;
+  }
   tpw_context->y = y;
   tpw_context->x = x;
   tpw_context->height = height;

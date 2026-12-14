@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <ncurses.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../environnement/constants.h"
@@ -45,15 +46,15 @@ void printEventList(MEVENT* event) {
   printIfPresent(event, BUTTON4_CLICKED, "BUTTON4_CLICKED");
 
   // BUTTON5_* is not available on all ncurses implementations, e.g. macOS.
-  #ifdef BUTTON5_PRESSED
-    printIfPresent(event, BUTTON5_PRESSED, "BUTTON5_PRESSED");
-  #endif
-  #ifdef BUTTON5_RELEASED
-    printIfPresent(event, BUTTON5_RELEASED, "BUTTON5_RELEASED");
-  #endif
-  #ifdef BUTTON5_CLICKED
-    printIfPresent(event, BUTTON5_CLICKED, "BUTTON5_CLICKED");
-  #endif
+#ifdef BUTTON5_PRESSED
+  printIfPresent(event, BUTTON5_PRESSED, "BUTTON5_PRESSED");
+#endif
+#ifdef BUTTON5_RELEASED
+  printIfPresent(event, BUTTON5_RELEASED, "BUTTON5_RELEASED");
+#endif
+#ifdef BUTTON5_CLICKED
+  printIfPresent(event, BUTTON5_CLICKED, "BUTTON5_CLICKED");
+#endif
 
   printIfPresent(event, BUTTON6_PRESSED, "BUTTON6_PRESSED");
   printIfPresent(event, BUTTON7_PRESSED, "BUTTON7_PRESSED");
@@ -70,9 +71,9 @@ void detectComplexMouseEvents(MEVENT* event) {
   }
   time_val current_time = timeInMilliseconds();
 
-  // fprintf(stderr, "BEGIN > id: %d, pos: (%d, %d, %d), masks: ", event->id, event->x, event->y, event->z);
-  // printEventList(event);
-  // fprintf(stderr, "\n    ==>");
+  // Fprintf(stderr, "BEGIN > id: %d, pos: (%d, %d, %d), masks: ", event->id, event->x, event->y, event->z);
+  // PrintEventList(event);
+  // Fprintf(stderr, "\n ==>");
 
   event->bstate = event->bstate & ~BUTTON1_CLICKED;
 
@@ -99,17 +100,17 @@ void detectComplexMouseEvents(MEVENT* event) {
   }
 
   if (event->bstate & BUTTON1_PRESSED) {
-    // printf("Pressed\n\r");
+    // Printf("Pressed\n\r");
     lastPress = current_time;
     last_press_x = event->x;
     last_press_y = event->y;
   }
   if (event->bstate & BUTTON1_RELEASED) {
-    // printf("Released\r\n");
+    // Printf("Released\r\n");
     lastRelease = current_time;
   }
   if (event->bstate & BUTTON1_CLICKED) {
-    // printf("Detected click !\n\r");
+    // Printf("Detected click !\n\r");
     lastClick = current_time;
     last_clicked_x = event->x;
     last_clicked_y = event->y;
@@ -119,27 +120,12 @@ void detectComplexMouseEvents(MEVENT* event) {
     last_press_y = event->y;
   }
   if (event->bstate & BUTTON1_DOUBLE_CLICKED) {
-    // printf("Detected double click !\n\r");
-    // lastClick = 0;
+    // Printf("Detected double click !\n\r");
+    // LastClick = 0;
   }
 
-  if (event->bstate & BUTTON4_PRESSED) {
-    MEVENT tmp_event;
-    tmp_event.bstate = BUTTON4_RELEASED;
-    tmp_event.x = event->x;
-    tmp_event.y = event->y;
-    tmp_event.z = event->z;
-  }
-
-  #ifdef BUTTON5_PRESSED
-    if (event->bstate & BUTTON5_PRESSED) {
-      MEVENT tmp_event;
-      tmp_event.bstate = BUTTON5_RELEASED;
-      tmp_event.x = event->x;
-      tmp_event.y = event->y;
-      tmp_event.z = event->z;
-    }
-  #endif
+  // The synthesized BUTTON4/5 release events were dead code (every
+  // Scroll handler only tests *_PRESSED) and were removed.
 }
 
 int normalize_legacy(int c) {
@@ -281,6 +267,13 @@ int normalize_legacy(int c) {
 }
 
 void logInput(int key) {
+  /* The per-keystroke dump writes everything typed — secrets included — to the log;
+      OFF unless ALWIDE_LOG_INPUT is set. Sanitizer/notifyUser output on fd 2 keeps flowing regardless. */
+  const char* log_input_flag = getenv("ALWIDE_LOG_INPUT");
+  if (log_input_flag == NULL || log_input_flag[0] == '\0') {
+    return;
+  }
+
   if (key == ERR) {
     return;
   }

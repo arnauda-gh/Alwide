@@ -12,6 +12,11 @@
 #define LF_PAIR_MAX_LENGTH     8
 #define LF_COMMENTS_MAX_LENGTH 16
 
+/* Bounds for tabulation.size -- every consumer loops `i < size` with no cap of its own,
+ * So an unbounded user/repo-supplied value would hang the editor. */
+#define LF_TAB_SIZE_MIN 1
+#define LF_TAB_SIZE_MAX 16
+
 /**
  * Detection rules for a language.
  */
@@ -54,7 +59,8 @@ typedef struct {
  */
 typedef struct {
   char exe[LANG_ID_LENGTH];
-  char arguments[LANG_ID_LENGTH];
+  char** arguments;
+  int arguments_count;
 } LF_LSP;
 
 /**
@@ -116,6 +122,7 @@ int LF_pairs_count(LF_LanguageFeature* ft);
 LF_Pair* LF_pair(LF_LanguageFeature* ft, int index);
 
 const char* LF_lsp_exe(LF_LanguageFeature* ft);
-const char* LF_lsp_args(LF_LanguageFeature* ft);
+char* const* LF_lsp_args(LF_LanguageFeature* ft);
+int LF_lsp_args_count(LF_LanguageFeature* ft);
 
 #endif // LANGUAGE_FEATURE_H

@@ -1,5 +1,6 @@
 #include "graphics_tools.h"
 #include <assert.h>
+#include <ctype.h>
 #include <limits.h>
 #include <string.h>
 #include "../data-management/encoding/utf8.h"
@@ -25,17 +26,23 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
       current_line_length = 0;
     }
     else {
-      Char_U8 tmp_ch = readChar_U8FromCharArray(ch + current_ch_index);
-      current_ch_index += sizeChar_U8(tmp_ch) - 1;
-      (*current_column)++;
-      if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
+      size_t consumed = 0;
+      Char_U8 tmp_ch =
+        readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
+      current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
+      // Track display CELLS (charPrintSize), not characters; reset the column on
+      // Soft wrap too — otherwise consumers using it as an X offset (pow.c) print at a stuck cursor.
+      const int cells = charPrintSize(tmp_ch, tab_size);
+      if (current_line_length + cells > line_length) {
         if (current_line_length > max_line) {
           max_line = current_line_length;
         }
         current_line_length = 0;
         (*current_row)++;
+        *current_column = 0;
       }
-      current_line_length += charPrintSize(tmp_ch, tab_size);
+      current_line_length += cells;
+      *current_column += cells;
     }
     current_ch_index++;
   }
@@ -50,7 +57,8 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
 
 void printToNcursesNCharFromString(WINDOW* w, char* str, int n) {
   for (int i = 0; i < n && str[i] != '\0'; i++) {
-    wprintw(w, "%c", str[i]);
+    unsigned char c = (unsigned char)str[i];
+    wprintw(w, "%c", iscntrl(c) ? ' ' : (char)c);
   }
 }
 
@@ -59,12 +67,16 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
   if (length == -1) {
     length = strlen(ch);
   }
-  if (max_line_number == 0) {
-    max_line_number = INT_MAX;
+  // Max_line_number is the TRUE rows available from offset_y; <= 0 prints nothing.
+  // Every wmove is checked — silent failures past the window bottom corrupt content.
+  if (max_line_number <= 0) {
+    return;
   }
   const Char_U8 space = readChar_U8FromCharArray(" ");
 
-  wmove(w, offset_y, offset_x);
+  if (wmove(w, offset_y, offset_x) == ERR) {
+    return;
+  }
 
   int current_row = 0;
   int current_ch_index = 0;
@@ -74,17 +86,26 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
     if (ch[current_ch_index] == '\n') {
       current_line_length = 0;
       current_row++;
-      wmove(w, offset_y + current_row, offset_x);
+      if (current_row >= max_line_number) {
+        break;
+      }
+      if (wmove(w, offset_y + current_row, offset_x) == ERR) {
+        break;
+      }
     }
     else {
-      Char_U8 tmp_ch = readChar_U8FromCharArray(ch + current_ch_index);
-      current_ch_index += sizeChar_U8(tmp_ch) - 1;
+      size_t consumed = 0;
+      Char_U8 tmp_ch =
+        readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
+      current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
 
       if (current_line_length + charPrintSize(tmp_ch, tab_size) > line_length) {
         current_line_length = 0;
         current_row++;
-        wmove(w, offset_y + current_row, offset_x);
         if (current_row >= max_line_number) {
+          break;
+        }
+        if (wmove(w, offset_y + current_row, offset_x) == ERR) {
           break;
         }
       }
@@ -106,6 +127,18 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
 }
 
 void gui_printChar_U8ToNcurses(WINDOW* w, Char_U8 ch) {
+  Unicode cp = utf8_to_unicode(ch);
+  if (isDangerousDisplayChar(cp)) {
+    /* Render BiDi/control chars visibly as 1-cell reverse '?' (Trojan Source protection). */
+    attr_t old_attrs = A_NORMAL;
+    short old_pair = 0;
+    wattr_get(w, &old_attrs, &old_pair, NULL);
+    wattr_set(w, old_attrs | A_REVERSE, old_pair, NULL);
+    waddch(w, '?');
+    wattr_set(w, old_attrs, old_pair, NULL);
+    return;
+  }
+
   int size = sizeChar_U8(ch);
   if (size > 0) {
     waddnstr(w, ch.t, size);

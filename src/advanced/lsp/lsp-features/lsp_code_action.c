@@ -22,7 +22,7 @@ void receiveCodeActionData(cJSON* packet, FileContainer* file, ModuleContext* da
   computed->code_actions.size = cJSON_GetArraySize(result);
   if (computed->code_actions.size == 0) {
     computed->code_actions.items = NULL;
-    // if there is no data we close the popup
+    // If there is no data we close the popup
     if (computed->completions.completions.size == 0) {
       if (data->view_port.gui->edw_context.pow_owner == COMPLETION) {
         gui_closeEDWPopup(data->view_port.gui);
@@ -55,7 +55,7 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
   }
 
   LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, file->lsp_datas.lang_id);
-  if (lsp == NULL) {
+  if (!LSP_isServerReady(lsp)) {
     return;
   }
 
@@ -63,7 +63,7 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
   int lsp_row = cursor_row(*cursor) - 1;
 
   // Gathers up to 10 diagnostics overlapping the current line to help the server
-  // find relevant quick-fixes.
+  // Find relevant quick-fixes.
   LSP_Diagnostic context_diags[10];
   int diags_count = 0;
 
@@ -83,19 +83,25 @@ void askCodeAction(FileContainer* file, Cursor* cursor) {
 }
 
 void executeCodeAction(FileContainer* fc, Cursor* cursor, LSP_CodeAction* action, ModuleContext* data) {
-  if (!action) {
+  (void)cursor;
+  if (!action || !fc) {
     return;
   }
 
+  char lang_id[LANG_ID_LENGTH];
+  char path_abs[PATH_MAX];
+  snprintf(lang_id, sizeof(lang_id), "%s", fc->lsp_datas.lang_id);
+  snprintf(path_abs, sizeof(path_abs), "%s", fc->io_file.path_abs);
+
   if (action->has_edit) {
-    // Apply the WorkspaceEdit
-    applyWorkspaceEdit(fc, cursor, &action->edit, data->payload_state_change);
+    // Apply the WorkspaceEdit across active, open, or newly opened files
+    applyWorkspaceEditToFiles(data, &action->edit);
   }
 
   if (action->has_command) {
-    LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, fc->lsp_datas.lang_id);
-    if (lsp) {
-      LSP_requestExecuteCommand(lsp, fc->io_file.path_abs, &action->command);
+    LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, lang_id);
+    if (LSP_isServerReady(lsp)) {
+      LSP_requestExecuteCommand(lsp, path_abs, &action->command);
     }
   }
 

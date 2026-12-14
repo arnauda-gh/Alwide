@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../../terminal/term_handler.h"
+#include "../../utils/logger.h"
 #include "../../utils/tools.h"
 #include "lsp_notification_dispatcher.h"
 #include "lsp_response_dispatcher.h"
@@ -14,37 +15,39 @@
 
 void handleServerRequest(cJSON* packet, LSP_Server* lsp, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
-  LSP_PacketID id = LSP_getPacketID(packet);
+  // Keep the request's id ITEM — the response must echo it verbatim
+  // (servers may originate requests with string ids; a numeric cast would garble them).
+  cJSON* id_item = cJSON_GetObjectItem(packet, "id");
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
   if (strcmp(method, "workspace/applyEdit") == 0) {
     cJSON* edit_json = cJSON_GetObjectItem(params, "edit");
     LSP_WorkspaceEdit edit = LSP_getWorkspaceEditFromJSON(edit_json);
 
-    // Find the active file to apply the edit
-    // (In a more complex setup, we'd find the FileContainer per URI)
-    int current_idx =
-      getIndexFileContainerForName(data, data->view_port.gui->ofw_context.ofw ? "" : ""); // dummy for now
-    // Let's use getActiveFile equivalent logic
-    FileContainer* active_fc = &(*data->files_state.files)[0]; // Fallback to first if index logic is complex
-    // Actually, we can just try to apply it to all open files that match the URI in applyWorkspaceEdit
-    for (int i = 0; i < *data->files_state.size; i++) {
-      applyWorkspaceEdit(&(*data->files_state.files)[i], data->cursor, &edit, data->payload_state_change);
-    }
+    bool applied = applyWorkspaceEditToFiles(data, &edit);
 
     LSP_destroyWorkspaceEdit(&edit);
 
-    // Respond to server: { applied: true }
+    // Respond to server: { applied: true/false }
     cJSON* result = cJSON_CreateObject();
-    cJSON_AddBoolToObject(result, "applied", true);
-    LSP_sendResponse(lsp, id, result);
+    cJSON_AddBoolToObject(result, "applied", applied);
+    LSP_sendResponse(lsp, id_item, result);
 
     gui_updateGUI(data->view_port.gui);
   }
   else {
-    fprintf(stderr, "Server request NOT SUPPORTED: %s\n", method);
-    // Minimum response for unknown requests
-    LSP_sendResponse(lsp, id, NULL);
+    // Per-method answers — result:null acks for showMessageRequest /
+    // (un)registerCapability, -32601 MethodNotFound for everything unimplemented.
+    fprintf(stderr, "Server request '%s' -> answering per-method\n", method);
+    cJSON* answer = LSP_buildServerRequestAnswer(packet);
+    if (answer != NULL) {
+      char* answer_text = cJSON_PrintUnformatted(answer);
+      if (answer_text != NULL) {
+        LSP_sendPacket(lsp, NULL, answer_text, LSP_RESPONSE);
+        free(answer_text);
+      }
+      cJSON_Delete(answer);
+    }
   }
 }
 
@@ -87,7 +90,9 @@ int getIndexFileContainerForUri(ModuleContext* payload, cJSON* params) {
   }
 
   char decoded_path[PATH_MAX];
-  decodeURI(uri, decoded_path, PATH_MAX);
+  if (!decodeFileURI(uri, decoded_path, sizeof(decoded_path))) {
+    return -1;
+  }
 
   char canonical_path[PATH_MAX];
   if (realpath(decoded_path, canonical_path) != NULL) {
@@ -96,12 +101,12 @@ int getIndexFileContainerForUri(ModuleContext* payload, cJSON* params) {
 
   // If realpath fails (e.g. file doesn't exist), try to canonicalize the directory
   char path_copy[PATH_MAX];
-  strncpy(path_copy, decoded_path, PATH_MAX);
+  snprintf(path_copy, sizeof(path_copy), "%s", decoded_path);
   char* dname = dirname(path_copy);
   char dir_abs[PATH_MAX];
   if (realpath(dname, dir_abs) != NULL) {
     char bname_copy[PATH_MAX];
-    strncpy(bname_copy, decoded_path, PATH_MAX);
+    snprintf(bname_copy, sizeof(bname_copy), "%s", decoded_path);
     char* bname = basename(bname_copy);
     snprintf(canonical_path, PATH_MAX, "%s/%s", dir_abs, bname);
     return getIndexFileContainerForName(payload, canonical_path);

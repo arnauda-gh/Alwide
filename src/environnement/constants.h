@@ -4,7 +4,11 @@
 #define LANG_ID_LENGTH 100
 
 // #define PARSE_PRINT
-#define SIMULATED_CURSOR
+// Build-time switch (value guard allows -DSIMULATED_CURSOR=0 / Makefile SIMULATED=0 override):
+// 1 — EDW draws its own cursor cell, hardware cursor hidden; 0 — no cell drawn, move_physical_cursor shows it.
+#ifndef SIMULATED_CURSOR
+#define SIMULATED_CURSOR 1
+#endif
 
 #define SCROLL_SPEED   2
 #define NO_EVENT_MOUSE 268435456
@@ -14,6 +18,9 @@
 
 #define FILE_EXPLORER_WIDTH       30
 #define FILE_EXPLORER_TREE_OFFSET 1
+// Columns kept free for the editor — the explorer width is capped at COLS - this reserve so the
+// Editor windows (placed right of few_width) never end up fully off-screen.
+#define FILE_EXPLORER_WIDTH_RESERVE 20
 
 #define BG_COLOR_DEFAULT 8
 #define BG_COLOR_HOVER   9
@@ -39,6 +46,8 @@
 #define MAX_SIZE_FILE_LOGIC 4000000 /*4 Mb*/
 
 #define SKIP_MOUSE_EVENT_DELAY 0
+
+#define MAX_INJECTION_DEPTH 8
 
 extern int color_index;
 extern int color_pair;

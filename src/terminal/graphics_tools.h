@@ -5,10 +5,9 @@
 
 #include "../data-management/utf_8_extractor.h"
 
-/**
- * Calculates the number of rows and columns a string will occupy on screen.
- * Handles UTF-8 characters and tab expansion.
- */
+/** Calculates the rows/columns a string occupies on screen (UTF-8, tab expansion). *current_column is the
+ * Display-CELL column of the LAST row (reset on '\n' and soft wrap, via charPrintSize); *screen_max_width = widest row
+ * in cells. */
 void countStringFrame(char* ch, int length, int* current_row, int* current_column, int* screen_max_width, int tab_size);
 
 /**
@@ -16,17 +15,9 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
  */
 void printToNcursesNCharFromString(WINDOW* w, char* str, int n);
 
-/**
- * Robustly prints a string to an ncurses window with wrapping and scrolling support.
- * @param w The ncurses window
- * @param ch The string to print
- * @param length Length of the string
- * @param offset_x Starting X position
- * @param offset_y Starting Y position
- * @param line_length Maximum width of a line before wrapping
- * @param max_line_number Maximum number of lines to print (0 for unlimited)
- * @param tab_size Number of spaces per tab
- */
+/** Robustly prints a string with wrapping and clipping (length -1 = NUL-terminated; line_length = wrap width; tab_size
+ * = spaces per tab). Max_line_number = TRUE rows available from offset_y (no "unlimited" sentinel); rows <= 0 print
+ * nothing; the first failed wmove aborts. */
 void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, int line_length, int max_line_number,
                    int tab_size);
 

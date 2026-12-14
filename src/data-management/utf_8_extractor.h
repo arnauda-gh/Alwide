@@ -22,20 +22,8 @@ void printChar_U8(FILE* f, Char_U8 ch);
  */
 int sizeChar_U8(Char_U8 ch);
 
-/**
- * Return the first Char_U8 of the current file.
- */
-Char_U8 readChar_U8FromFile(FILE* f);
-
-/**
- * Return the first Char_U8 from FILE with first c.
- */
-Char_U8 readChar_U8FromFileWithFirst(FILE* f, char c);
-
-/**
- * Return the first Char_U8 from FILE with first c using fd.
- */
-Char_U8 readChar_U8FromFileWithFirstUsingFd(int fd, char c);
+/** Decode one Char_U8, given the first byte `c` the caller already consumed; malformed/truncated → '?'. */
+Char_U8 readChar_U8FromFdWithFirst(int fd, char c);
 
 /**
  * Return the first Char_U8 from a Unicode codepoint.
@@ -52,6 +40,17 @@ Char_U8 readChar_U8FromCharArray(char* ch);
  * Return the first Char_U8 of char* with first c.
  */
 Char_U8 readChar_U8FromCharArrayWithFirst(char* array, char c);
+
+/**
+ * Safely decode one UTF-8 character from an untrusted, length-bounded buffer.
+ * Never reads past `remaining` bytes; on truncated/invalid UTF-8, consumes 1 byte and returns '?'.
+ */
+Char_U8 readChar_U8FromUntrustedArray(const char* buf, size_t remaining, size_t* out_consumed);
+
+/**
+ * Returns true for control (C0/C1) and Unicode BiDi formatting characters (Trojan Source).
+ */
+bool isDangerousDisplayChar(Unicode cp);
 
 /**
  * Print in the file the bits of a char.

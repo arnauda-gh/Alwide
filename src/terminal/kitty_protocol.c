@@ -111,9 +111,9 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON4_PRESSED;
       }
       else if (base_button == 65) {
-        #ifdef BUTTON5_PRESSED
-          mouse_event->bstate |= BUTTON5_PRESSED;
-        #endif
+#ifdef BUTTON5_PRESSED
+        mouse_event->bstate |= BUTTON5_PRESSED;
+#endif
       }
       else if (base_button == 66) {
         mouse_event->bstate |= BUTTON6_PRESSED;
@@ -122,10 +122,16 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON7_PRESSED;
       }
       else if (base_button == 128) {
-        mouse_event->bstate |= BUTTON8_PRESSED;
+        /* Press only — SGR reports releases ('m') for buttons 8/9
+                  too; acting on both would navigate twice per click. */
+        if (terminator == 'M') {
+          mouse_event->bstate |= BUTTON8_PRESSED;
+        }
       }
       else if (base_button == 129) {
-        mouse_event->bstate |= BUTTON9_PRESSED;
+        if (terminator == 'M') {
+          mouse_event->bstate |= BUTTON9_PRESSED;
+        }
       }
       else if (base_button == 0) {
         if (terminator == 'M') {
@@ -199,9 +205,9 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         mouse_event->bstate |= BUTTON4_PRESSED;
       }
       else if (base_button == 65) {
-        #ifdef BUTTON5_PRESSED
+#ifdef BUTTON5_PRESSED
         mouse_event->bstate |= BUTTON5_PRESSED;
-        #endif
+#endif
       }
       else if (base_button == 66) {
         mouse_event->bstate |= BUTTON6_PRESSED;
@@ -315,6 +321,12 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
         case 8:
           event->key_code = 57357;
           break; /* End */
+        case 200:
+          event->key_code = H_KEY_PASTE_START;
+          break; /* Bracketed paste start */
+        case 201:
+          event->key_code = H_KEY_PASTE_END;
+          break; /* Bracketed paste end */
         default:
           event->key_code = -2;
           break;
@@ -330,8 +342,8 @@ bool kitty_parse_sequence(int first_char, KittyKeyEvent* event, MEVENT* mouse_ev
 
 bool kitty_translate_event(const KittyKeyEvent* event, int* out_unified) {
   int key = event->key_code;
-  if (key == H_KEY_MOUSE) {
-    *out_unified = H_KEY_MOUSE;
+  if (key == H_KEY_MOUSE || key == H_KEY_PASTE_START || key == H_KEY_PASTE_END) {
+    *out_unified = key;
     return true;
   }
   int mods = event->modifiers;

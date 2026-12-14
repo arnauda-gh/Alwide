@@ -6,9 +6,10 @@
 #include "../../../data-management/state_control.h"
 #include "../../shared.h"
 #include "../lsp_client.h"
+#include "../lsp_dispatcher.h"
 
 void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, History** history_p,
-                   PayloadStateChange *payload_state_change, LF_Tabulation* tab);
+                   PayloadStateChange* payload_state_change, LF_Tabulation* tab);
 
 
 /**
@@ -17,14 +18,15 @@ void applyTextEdit(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* text_edit, His
  * The cursor position is tracked and updated based on the shifts.
  */
 void applyTextEditsArray(LSP_Server* lsp, Cursor* cursor, LSP_TextEdit* edits, int edits_size, History** history_p,
-                         PayloadStateChange *payload_state_change, LF_Tabulation* tab);
+                         PayloadStateChange* payload_state_change, LF_Tabulation* tab);
 
 /**
- * Applies a full WorkspaceEdit.
- * Currently primarily supports changes to the active file (fc).
+ * Applies a WorkspaceEdit across all targeted documents:
+ * - Active file: applied in memory without notification.
+ * - Other open files: applied in memory (unsaved) with notification.
+ * - Unopened regular files: opened in memory without switching focus, modified (unsaved), with notification.
  */
-void applyWorkspaceEdit(FileContainer* fc, Cursor* cursor, LSP_WorkspaceEdit* ws_edit,
-                        PayloadStateChange* payload_state_change);
+bool applyWorkspaceEditToFiles(ModuleContext* data, LSP_WorkspaceEdit* ws_edit);
 
 int compareTextEdit(const void* e1_p, const void* e2_p);
 

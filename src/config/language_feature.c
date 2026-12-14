@@ -7,8 +7,8 @@
 #include <string.h>
 
 #include "../environnement/global_variables.h"
-#include "../utils/tools.h"
 #include "../utils/logger.h"
+#include "../utils/tools.h"
 #include "config.h"
 
 LF_LanguageFeature default_feature = {
@@ -23,7 +23,7 @@ LF_LanguageFeature default_feature = {
   .comments = {.line = "//", .block_start = "/*", .block_end = "*/"}, // Reasonable defaults
   .tabulation = {.size = 2, .use_space = true},
   .pairs_count = 0,
-  .lsp = {.exe = "", .arguments = ""}};
+  .lsp = {.exe = "", .arguments = NULL, .arguments_count = 0}};
 
 void initLanguageFeatureList(LF_LanguageFeatureList* list) {
   list->list = NULL;
@@ -161,7 +161,32 @@ void LF_loadLanguageFeatures() {
     }
 
     cJSON* tab = cJSON_GetObjectItem(lang_json, "tabulation");
-    lang->tabulation.size = (int)cJSON_GetNumberValue(cJSON_GetObjectItem(tab, "size"));
+    /* Validate + clamp tabulation.size at parse -- an unclamped huge value makes Tab /
+     * File-open / paste loop effectively forever (consumers apply no cap of their own). */
+    int tab_size = default_feature.tabulation.size;
+    cJSON* size_item = cJSON_GetObjectItem(tab, "size");
+    if (cJSON_IsNumber(size_item)) {
+      double size_val = size_item->valuedouble;
+      if (size_val != size_val /* NaN */ || size_val > (double)INT_MAX || size_val < -(double)INT_MAX) {
+        notifyUser(NULL, LOG_WARNING, "Language '%s': tabulation.size is not a finite number; using default %d.",
+                   lang->id, tab_size);
+      }
+      else if (size_val != (double)(int)size_val) {
+        notifyUser(NULL, LOG_WARNING, "Language '%s': tabulation.size is not an integer; using default %d.", lang->id,
+                   tab_size);
+      }
+      else {
+        int clamped = (int)size_val;
+        if (clamped < LF_TAB_SIZE_MIN) {
+          clamped = LF_TAB_SIZE_MIN;
+        }
+        if (clamped > LF_TAB_SIZE_MAX) {
+          clamped = LF_TAB_SIZE_MAX;
+        }
+        tab_size = clamped;
+      }
+    }
+    lang->tabulation.size = tab_size;
     lang->tabulation.use_space = cJSON_IsTrue(cJSON_GetObjectItem(tab, "space"));
 
     cJSON* pairs_arr = cJSON_GetObjectItem(lang_json, "pairs");
@@ -208,23 +233,27 @@ void LF_loadLanguageFeatures() {
     }
 
     cJSON* args_arr = cJSON_GetObjectItem(lsp, "arguments");
-    int args_count = cJSON_GetArraySize(args_arr);
+    int args_count = cJSON_IsArray(args_arr) ? cJSON_GetArraySize(args_arr) : 0;
     if (args_count > 0) {
-      char args_buf[LANG_ID_LENGTH] = {0};
-      for (int j = 0; j < args_count; j++) {
-        const char* arg_val = cJSON_GetStringValue(cJSON_GetArrayItem(args_arr, j));
-        if (arg_val) {
-          strcat(args_buf, arg_val);
-          if (j < args_count - 1) {
-            strcat(args_buf, " ");
+      lang->lsp.arguments = calloc((size_t)args_count + 1, sizeof(char*));
+      int valid_count = 0;
+      if (lang->lsp.arguments != NULL) {
+        for (int j = 0; j < args_count; j++) {
+          const char* arg_val = cJSON_GetStringValue(cJSON_GetArrayItem(args_arr, j));
+          if (arg_val != NULL) {
+            char* dup = strdup(arg_val);
+            if (dup != NULL) {
+              lang->lsp.arguments[valid_count++] = dup;
+            }
           }
         }
+        lang->lsp.arguments[valid_count] = NULL;
       }
-      strncpy(lang->lsp.arguments, args_buf, sizeof(lang->lsp.arguments) - 1);
-      lang->lsp.arguments[sizeof(lang->lsp.arguments) - 1] = '\0';
+      lang->lsp.arguments_count = valid_count;
     }
     else {
-      lang->lsp.arguments[0] = '\0';
+      lang->lsp.arguments = NULL;
+      lang->lsp.arguments_count = 0;
     }
   }
 
@@ -287,7 +316,9 @@ LF_Pair* LF_pair(LF_LanguageFeature* ft, int index) {
 
 const char* LF_lsp_exe(LF_LanguageFeature* ft) { return ft->lsp.exe; }
 
-const char* LF_lsp_args(LF_LanguageFeature* ft) { return ft->lsp.arguments; }
+char* const* LF_lsp_args(LF_LanguageFeature* ft) { return ft->lsp.arguments; }
+
+int LF_lsp_args_count(LF_LanguageFeature* ft) { return ft->lsp.arguments_count; }
 
 const char* LF_detectLanguage(const char* filepath, const char* first_line) {
   if (!filepath) {
@@ -346,6 +377,12 @@ void destroyLanguageFeatureList(LF_LanguageFeatureList* list) {
     free(list->list[i].detect.filenames);
     free(list->list[i].detect.shebangs);
     free(list->list[i].pairs);
+    if (list->list[i].lsp.arguments != NULL) {
+      for (int j = 0; j < list->list[i].lsp.arguments_count; j++) {
+        free(list->list[i].lsp.arguments[j]);
+      }
+      free(list->list[i].lsp.arguments);
+    }
   }
   free(list->list);
   list->list = NULL;

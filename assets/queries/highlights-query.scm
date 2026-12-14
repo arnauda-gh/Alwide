@@ -54,17 +54,17 @@
   (comment)*
   .
   (comment) @keyword)
-  (#lua-match? @keyword "^;+ *inherits *:"))
+  (#match? @keyword "^;+ *inherits *:"))
 
 ((program
   .
   (comment)*
   .
   (comment) @keyword)
-  (#lua-match? @keyword "^;+ *extends *$"))
+  (#match? @keyword "^;+ *extends *$"))
 
 ((comment) @keyword
-  (#lua-match? @keyword "^;+%s*format%-ignore%s*$"))
+  (#match? @keyword "^;+[[:space:]]*format-ignore[[:space:]]*$"))
 
 ((predicate
   name: (identifier) @_name

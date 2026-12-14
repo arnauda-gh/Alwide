@@ -26,11 +26,23 @@ void gui_initFEWContext(gui_FEW* context) {
 }
 
 
+// The explorer may never consume more than COLS - reserve columns (widen is unbounded; a shrink can
+// Leave few_width >= COLS and push the editor off-screen). Clamp every width-setting site here; floor 0 = explorer
+// closes.
+static int clamp_few_width(int width) {
+  int max_width = COLS - FILE_EXPLORER_WIDTH_RESERVE;
+  if (width > max_width) {
+    width = max_width;
+  }
+  return max(0, width);
+}
+
+
 void gui_resizeFEW(gui_Context* gui_context, int few_new_width) {
   if (few_new_width == -1) {
     few_new_width = gui_context->few_context.few_width;
   }
-  few_new_width = max(0, few_new_width);
+  few_new_width = clamp_few_width(few_new_width);
   gui_context->few_context.few_width = few_new_width;
   // Resize File Explorer Window
   delwin(gui_context->few_context.few);
@@ -53,7 +65,8 @@ void gui_resizeFEW(gui_Context* gui_context, int few_new_width) {
 void gui_switchFEW(gui_Context* gui_context) {
   if (gui_context->few_context.few == NULL) {
     // Open File Explorer Window
-    gui_context->few_context.few_width = gui_context->few_context.saved_few_width;
+    // Clamp the restored width like gui_resizeFEW — a shrink while closed can leave saved_few_width >= COLS.
+    gui_context->few_context.few_width = clamp_few_width(gui_context->few_context.saved_few_width);
     gui_context->few_context.few = newwin(0, gui_context->few_context.few_width, 0, 0);
     gui_context->few_context.refresh_few = true;
     wbkgd(gui_context->few_context.few, COLOR_PAIR(DEFAULT_COLOR_PAIR));
@@ -192,7 +205,7 @@ void gui_repaintFEW(gui_FEW* context, ExplorerFolder* pwd, bool is_focused) {
   werase(context->few);
   wmove(context->few, 0, 0);
 
-  // the internal fct need edit this var to lake them.
+  // The internal fct need edit this var to lake them.
   // We need to make a copy of them to keep the value right in the gui_context.
   int tmp_few_x_offset = context->few_x_offset;
   int tmp_few_y_offset = context->few_y_offset;
@@ -310,7 +323,7 @@ bool gui_handleFEWKeyboardInput(void* ctx_void, int key) {
         return true;
       }
 
-    // CRUD Keybinds
+      // CRUD Keybinds
     case K_SPECIAL(K_MOD_CTRL, KEY_ENTER):
     case 'a':
       {
