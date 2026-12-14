@@ -35,3 +35,6 @@ analysis/repro/c/repro_lsp01
 
 # Python test artifacts
 __pycache__/
+
+# Analysis workspace (local-only, never tracked)
+analysis/
