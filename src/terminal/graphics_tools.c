@@ -19,7 +19,7 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
   while (current_ch_index < length) {
     if (ch[current_ch_index] == '\n') {
       (*current_row)++;
-      *current_column = 0;
+ *current_column = 0;
       if (current_line_length > max_line) {
         max_line = current_line_length;
       }
@@ -30,8 +30,8 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
       Char_U8 tmp_ch =
         readChar_U8FromUntrustedArray(ch + current_ch_index, (size_t)(length - current_ch_index), &consumed);
       current_ch_index += (consumed > 0) ? (int)consumed - 1 : 0;
-      // TM-09: track display CELLS (charPrintSize), not characters; reset the column on
-      // soft wrap too — otherwise consumers using it as an X offset (pow.c) print at a stuck cursor.
+ // Track display CELLS (charPrintSize), not characters; reset the column on
+ // Soft wrap too — otherwise consumers using it as an X offset (pow.c) print at a stuck cursor.
       const int cells = charPrintSize(tmp_ch, tab_size);
       if (current_line_length + cells > line_length) {
         if (current_line_length > max_line) {
@@ -39,10 +39,10 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
         }
         current_line_length = 0;
         (*current_row)++;
-        *current_column = 0;
+ *current_column = 0;
       }
       current_line_length += cells;
-      *current_column += cells;
+ *current_column += cells;
     }
     current_ch_index++;
   }
@@ -51,7 +51,7 @@ void countStringFrame(char* ch, int length, int* current_row, int* current_colum
   }
 
   if (screen_max_width != NULL) {
-    *screen_max_width = max_line;
+ *screen_max_width = max_line;
   }
 }
 
@@ -67,8 +67,8 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
   if (length == -1) {
     length = strlen(ch);
   }
-  // TM-01: max_line_number is the TRUE rows available from offset_y; <= 0 prints nothing.
-  // Every wmove is checked — silent failures past the window bottom corrupt content.
+ // Max_line_number is the TRUE rows available from offset_y; <= 0 prints nothing.
+ // Every wmove is checked — silent failures past the window bottom corrupt content.
   if (max_line_number <= 0) {
     return;
   }
@@ -129,7 +129,7 @@ void printToWindow(WINDOW* w, char* ch, int length, int offset_x, int offset_y, 
 void gui_printChar_U8ToNcurses(WINDOW* w, Char_U8 ch) {
   Unicode cp = utf8_to_unicode(ch);
   if (isDangerousDisplayChar(cp)) {
-    /* Render BiDi/control chars visibly as 1-cell reverse '?' (Trojan Source protection). */
+ /* Render BiDi/control chars visibly as 1-cell reverse '?' (Trojan Source protection). */
     attr_t old_attrs = A_NORMAL;
     short old_pair = 0;
     wattr_get(w, &old_attrs, &old_pair, NULL);

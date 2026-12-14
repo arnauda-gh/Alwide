@@ -60,10 +60,9 @@ from tests.e2e.harness import AlwideSession
 
 SURVIVED_MARKER = "ALWIDE_LSP08_RESPAWN_SURVIVED_k3m9"
 DEATH_MARKER = "marked dead"
-REAP_MARKER = "reaped dead LSP server pid"
+REAP_MARKER = "Reaped dead LSP server pid"
 RESPAWN_MARKER = "respawning (attempt"
 CAP_MARKER = "respawn cap of 3"
-LSP08_MARKER = "LSP-08:"
 
 FAKE_CLANGD_TEMPLATE = r'''#!@@PYTHON@@
 # Fake LSP server for tests/e2e/test_lsp_server_crash_recovery.py (LSP-08).
@@ -314,15 +313,13 @@ class TestLspServerCrashRecovery(unittest.TestCase):
                 "fake server crash on the first request",
             )
 
-            # 3) Death detection: the LSP-08 death marker must reach the editor
+            # 3) Death detection: the death marker must reach the editor
             #    log (pre-fix: nothing — the server dies silently).
             wait_until(
                 lambda: DEATH_MARKER in read_text(editor_log_path),
                 15.0,
-                "LSP-08 'marked dead' marker in the editor log",
+                "'marked dead' marker in the editor log",
             )
-            editor_log = read_text(editor_log_path)
-            self.assertIn(LSP08_MARKER, editor_log, f"no LSP-08 marker at all; log tail: {editor_log[-2000:]!r}")
 
             # 4) Reap evidence: the boot-1 child must be reaped (no zombie left
             #    in /proc). Pre-fix nothing waitpid-ed at death time.

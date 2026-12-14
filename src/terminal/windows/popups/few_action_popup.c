@@ -62,7 +62,7 @@ static void gui_openExplorerInputPopup(EditorContext* ctx, ExplorerFolder* folde
 static void gui_openExplorerConfirmPopup(EditorContext* ctx, ExplorerFolder* folder, int file_idx);
 
 /* -------------------------------------------------------------------------- */
-/*                          Helper Sync Functions                            */
+/* Helper Sync Functions */
 /* -------------------------------------------------------------------------- */
 
 static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
@@ -73,8 +73,8 @@ static void syncFileDeleted(EditorContext* ctx, const char* deleted_path) {
       }
       else {
         int index_to_close = i;
-        // LSP-14: the file was deleted on disk and its buffer is closed for good — notify the server
-        // (didClose) before the LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
+ // The file was deleted on disk and its buffer is closed for good — notify the server
+ // (didClose) before the LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
         LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
         closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
         if (ctx->current_file_index >= ctx->file_count) {
@@ -100,8 +100,8 @@ static void syncFileRenamed(EditorContext* ctx, const char* old_path, const char
   }
 }
 
-/* TM-04: prefix variants — a folder delete/rename invalidates EVERY buffer under it, not just one exact path;
- * otherwise stale EXIST buffers resurrect as ghost files (no didClose; workspace restore persists dead paths). Mirrors the single-file helpers. */
+/* Prefix variants — a folder delete/rename invalidates EVERY buffer under it, not just one exact path;
+ * Otherwise stale EXIST buffers resurrect as ghost files (no didClose; workspace restore persists dead paths). Mirrors the single-file helpers. */
 static void syncFilesDeletedUnderFolder(EditorContext* ctx, const char* deleted_folder) {
   size_t prefix_len = strlen(deleted_folder);
   while (prefix_len > 0 && deleted_folder[prefix_len - 1] == '/') {
@@ -117,8 +117,8 @@ static void syncFilesDeletedUnderFolder(EditorContext* ctx, const char* deleted_
     }
     else {
       int index_to_close = i;
-      // LSP-14 parity with syncFileDeleted: notify the server (didClose) before the
-      // LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
+ // Parity with syncFileDeleted: notify the server (didClose) before the
+ // LSP datas are freed; file_count > 1 here, so closeFile destroys the container.
       LSP_notifyLspFileDidCloseForBuffer(&ctx->files[i].lsp_datas, ctx->files[i].io_file.path_abs);
       closeFile(&ctx->files, &ctx->file_count, &index_to_close, &ctx->refresh_local_vars);
       if (ctx->current_file_index >= ctx->file_count) {
@@ -176,7 +176,7 @@ static int remove_directory_recursive(const char* path) {
   if (lstat(path, &st) != 0) {
     return -1;
   }
-  /* Unlink symlinks directly instead of traversing into external directories. */
+ /* Unlink symlinks directly instead of traversing into external directories. */
   if (S_ISLNK(st.st_mode)) {
     return unlink(path);
   }
@@ -235,7 +235,7 @@ static char* get_input_text(TextBuffer* tb) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Context Menu callbacks                             */
+/* Context Menu callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void paint_explorer_context_popup(gui_TPW* popup, void* payload) {
@@ -283,7 +283,7 @@ static bool input_explorer_context_popup(gui_TPW* popup, int key, MEVENT* m_even
   ExplorerContextPopupState* state = (ExplorerContextPopupState*)payload;
   EditorContext* ctx = state->ctx;
 
-  // q : quit
+ // Q: quit
   if (key == 'q') {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
@@ -352,7 +352,7 @@ void gui_openExplorerContextPopup(EditorContext* ctx, int click_y, int click_x, 
   int popup_w = 16;
   int popup_h = 6;
 
-  // Bound positioning
+ // Bound positioning
   int y = click_y;
   int x = click_x;
   if (y + popup_h >= LINES) {
@@ -365,14 +365,14 @@ void gui_openExplorerContextPopup(EditorContext* ctx, int click_y, int click_x, 
   gui_TPW* popup = gui_createToplevelPopup(&ctx->gui_context, y, x, popup_h, popup_w, paint_explorer_context_popup,
                                            input_explorer_context_popup, destroy_explorer_context_popup, state);
   if (popup == NULL) {
-    // TM-06: creation failed; gui_createToplevelPopup leaves the payload to
-    // the caller — release it.
+ // Creation failed; gui_createToplevelPopup leaves the payload to
+ // The caller — release it.
     free(state);
   }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Input Dialog callbacks                             */
+/* Input Dialog callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void execute_input_action(ExplorerInputPopupState* state) {
@@ -400,7 +400,7 @@ static void execute_input_action(ExplorerInputPopupState* state) {
   }
 
   if (state->action_type == EXPLORER_ACTION_NEW_FILE) {
-    /* Refuse overwriting existing files or following symlinks on creation. */
+ /* Refuse overwriting existing files or following symlinks on creation. */
     int fd = open(target_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
     if (fd >= 0) {
       close(fd);
@@ -456,7 +456,7 @@ static void execute_input_action(ExplorerInputPopupState* state) {
         syncFileRenamed(state->ctx, old_path, target_path);
       }
       else {
-        // TM-04: a folder rename rewrites the prefix of every buffer under it.
+ // A folder rename rewrites the prefix of every buffer under it.
         syncFilesRenamedUnderFolder(state->ctx, old_path, target_path);
       }
     }
@@ -467,7 +467,7 @@ static void execute_input_action(ExplorerInputPopupState* state) {
 
   free(name);
 
-  // Reload tree structures
+ // Reload tree structures
   if (state->action_type == EXPLORER_ACTION_RENAME && state->target_file_idx == -1) {
     reloadFolder(&state->ctx->pwd);
   }
@@ -499,7 +499,7 @@ static void paint_explorer_input_popup(gui_TPW* popup, void* payload) {
   mvwprintw(w, 2, 2, "Name: ");
   renderTextBuffer(w, &state->input_buffer, 8, 2, width - 10, 1);
 
-  // Draw Confirm Button
+ // Draw Confirm Button
   bool is_confirm_hovered = (state->hovered_button == POPUP_BUTTON_CONFIRM);
   if (is_confirm_hovered) {
     wattron(w, A_REVERSE | A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
@@ -515,7 +515,7 @@ static void paint_explorer_input_popup(gui_TPW* popup, void* payload) {
     wattroff(w, COLOR_PAIR(INFO_COLOR_PAIR));
   }
 
-  // Draw Cancel Button
+ // Draw Cancel Button
   bool is_cancel_hovered = (state->hovered_button == POPUP_BUTTON_CANCEL);
   if (is_cancel_hovered) {
     wattron(w, A_REVERSE | A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
@@ -618,7 +618,7 @@ static void gui_openExplorerInputPopup(EditorContext* ctx, ExplorerFolder* folde
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Confirmation callbacks                            */
+/* Confirmation callbacks */
 /* -------------------------------------------------------------------------- */
 
 static void execute_delete_action(ExplorerConfirmPopupState* state) {
@@ -626,7 +626,7 @@ static void execute_delete_action(ExplorerConfirmPopupState* state) {
   bool is_dir = (state->target_file_idx == -1);
 
   if (is_dir) {
-    /* Protect the workspace root from accidental recursive deletion. */
+ /* Protect the workspace root from accidental recursive deletion. */
     if (state->target_folder == &state->ctx->pwd) {
       notifyUser(state->ctx, LOG_WARNING, "Cannot delete workspace root folder.");
       return;
@@ -638,7 +638,7 @@ static void execute_delete_action(ExplorerConfirmPopupState* state) {
     }
     if (remove_directory_recursive(path) == 0) {
       notifyUser(state->ctx, LOG_INFO, "Deleted folder '%s'.", basename(path));
-      // TM-04: close/sync every buffer that lived inside the removed tree.
+ // Close/sync every buffer that lived inside the removed tree.
       syncFilesDeletedUnderFolder(state->ctx, path);
     }
     else {
@@ -687,7 +687,7 @@ static void paint_explorer_confirm_popup(gui_TPW* popup, void* payload) {
   mvwprintw(w, 3, 2, "'%s'?", name);
   wattroff(w, A_BOLD);
 
-  // Draw Confirm Button
+ // Draw Confirm Button
   bool is_confirm_hovered = (state->hovered_button == POPUP_BUTTON_CONFIRM);
   if (is_confirm_hovered) {
     wattron(w, A_REVERSE | A_BOLD | COLOR_PAIR(WARNING_COLOR_PAIR));
@@ -703,7 +703,7 @@ static void paint_explorer_confirm_popup(gui_TPW* popup, void* payload) {
     wattroff(w, COLOR_PAIR(WARNING_COLOR_PAIR));
   }
 
-  // Draw Cancel Button
+ // Draw Cancel Button
   bool is_cancel_hovered = (state->hovered_button == POPUP_BUTTON_CANCEL);
   if (is_cancel_hovered) {
     wattron(w, A_REVERSE | A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));

@@ -4,30 +4,30 @@
 #include "editor_context.h"
 
 /** High-level editor actions (act_* API): the editor_input.c switches only
- * dispatch keys here; act_SaveNoneStatus/act_SaveAsCommit drive save-as. */
+ * Dispatch keys here; act_SaveNoneStatus/act_SaveAsCommit drive save-as. */
 
 // ---------------------------------------------------------------------------
 // Quit / close / save (R1 + R2, renamed to the act_* API)
 // ---------------------------------------------------------------------------
 
 // Ctrl+Q quit decision. True when handled (*out_action set); false while the
-// close (DM-01) or save-as popup is focused — those handle Ctrl+Q themselves.
+// Close or save-as popup is focused — those handle Ctrl+Q themselves.
 bool act_Quit(EditorContext* ctx, EventLoopAction* out_action);
 
-// Ctrl+W buffer close: edited buffers (with others open) confirm first (DM-01);
-// unedited/the-only buffer closes instantly. Always consumes the key.
+// Ctrl+W buffer close: edited buffers (with others open) confirm first;
+// Unedited/the-only buffer closes instantly. Always consumes the key.
 void act_CloseBuffer(EditorContext* ctx);
 
 // Ctrl+S untitled-buffer action: true (status NONE) opens the save-as popup and
-// the caller must skip act_Save; false for saved buffers. Cancel keeps work intact.
+// The caller must skip act_Save; false for saved buffers. Cancel keeps work intact.
 bool act_SaveNoneStatus(EditorContext* ctx);
 
 // Save-as commit: setupFile() + saveFileContainer() turn an untitled buffer into
-// a saved one; failure reverts to untitled so act_Save's CO-03 assert never trips.
+// A saved one; failure reverts to untitled so act_Save's assert never trips.
 bool act_SaveAsCommit(EditorContext* ctx, int file_index, char* path);
 
-// Ctrl+S saved-file save body: LSP formatting wait, save, CO-03's fail-fast
-// assert(status == EXIST), viewport persistence, undo-history state control.
+// Ctrl+S saved-file save body: LSP formatting wait, save, 's fail-fast
+// Assert(status == EXIST), viewport persistence, undo-history state control.
 void act_Save(EditorContext* ctx);
 
 // ---------------------------------------------------------------------------
@@ -35,16 +35,16 @@ void act_Save(EditorContext* ctx);
 // ---------------------------------------------------------------------------
 
 // H_KEY_PASTE_START: consume a bracketed paste as plain text, stripping
-// control sequences (anti-pastejacking); routes the text to the focused
-// toplevel popup or inserts it in the editor buffer.
+// Control sequences (anti-pastejacking); routes the text to the focused
+// Toplevel popup or inserts it in the editor buffer.
 void act_BracketedPaste(EditorContext* ctx);
 
 // BEGIN_MOUSE_LISTEN / MOUSE_IN_OUT / H_KEY_RESIZE: resize the editor
-// windows and reposition the notifications.
+// Windows and reposition the notifications.
 void act_Resize(EditorContext* ctx);
 
 // Character navigation (Ctrl+K/J/I/N, arrows), with signature-help popup
-// dismissal when stepping over/into a bracket.
+// Dismissal when stepping over/into a bracket.
 void act_MoveRight(EditorContext* ctx);
 void act_MoveLeft(EditorContext* ctx);
 void act_MoveUp(EditorContext* ctx);
@@ -94,12 +94,12 @@ void act_Paste(EditorContext* ctx);
 void act_ToggleComment(EditorContext* ctx);
 
 // H_KEY_ENTER (and H_KEY_SHIFT_ENTER after its goToEnd fallthrough): insert
-// a new line, with on-type formatting.
+// A new line, with on-type formatting.
 void act_NewLine(EditorContext* ctx);
 
 // Deletions: Ctrl+H / Ctrl+Delete (word backward), H_KEY_DELETE (backward
-// char, auto-pair aware), H_KEY_SUPPR (forward char), Ctrl+Suppr (word
-// forward), Ctrl+D (line).
+// Char, auto-pair aware), H_KEY_SUPPR (forward char), Ctrl+Suppr (word
+// Forward), Ctrl+D (line).
 void act_DeleteWordBackward(EditorContext* ctx);
 void act_DeleteBackward(EditorContext* ctx);
 void act_DeleteForward(EditorContext* ctx);

@@ -43,7 +43,7 @@ void LSP_resetServerStruct(LSP_Server* server) {
   server->position_encoding = LSP_POSITION_ENCODING_UTF16;
 }
 
-// https://stackoverflow.com/questions/6171552/popen-simultaneous-read-and-write
+// Https://stackoverflow.com/questions/6171552/popen-simultaneous-read-and-write
 bool LSP_openLSPServer(const char* name, char* const* command_args, const char* language, LSP_Server* server) {
   LSP_resetServerStruct(server);
 
@@ -90,7 +90,7 @@ bool LSP_openLSPServer(const char* name, char* const* command_args, const char* 
   pthread_mutex_init(&server->pending_lock, NULL);
   server->lock_initialized = true;
 
-  // Create pipe in the 2 directions.
+ // Create pipe in the 2 directions.
   if (pipe(server->inpipefd) != 0 || pipe(server->outpipefd) != 0) {
     goto fail;
   }
@@ -100,14 +100,14 @@ bool LSP_openLSPServer(const char* name, char* const* command_args, const char* 
     goto fail;
   }
   if (server->pid == 0) {
-    // Child
+ // Child
     setpgid(0, 0);
 
-    // Bind Stdin/Stdout on pipes.
+ // Bind Stdin/Stdout on pipes.
     dup2(server->outpipefd[0], STDIN_FILENO);
     dup2(server->inpipefd[1], STDOUT_FILENO);
 
-    // Redirect stderr without spawning a shell.
+ // Redirect stderr without spawning a shell.
     int err_fd = -1;
 #ifdef _SHOW_ERROR
     err_fd = open(err_log_path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
@@ -125,11 +125,11 @@ bool LSP_openLSPServer(const char* name, char* const* command_args, const char* 
     }
 
 #ifdef __linux__
-    // ask kernel to deliver SIGTERM in case the parent dies
+ // Ask kernel to deliver SIGTERM in case the parent dies
     prctl(PR_SET_PDEATHSIG, SIGTERM);
 #endif
 
-    // Close unused pipe ends (and originals duplicated onto stdio).
+ // Close unused pipe ends (and originals duplicated onto stdio).
     if (server->outpipefd[0] > STDERR_FILENO) {
       close(server->outpipefd[0]);
     }
@@ -146,10 +146,10 @@ bool LSP_openLSPServer(const char* name, char* const* command_args, const char* 
     execvp(path, argv);
     _exit(127);
   }
-  // Ensure the child is in its own process group from the parent side too, closing the race before exec/kill.
+ // Ensure the child is in its own process group from the parent side too, closing the race before exec/kill.
   setpgid(server->pid, server->pid);
 
-  // close unused pipe ends
+ // Close unused pipe ends
   close(server->outpipefd[0]);
   server->outpipefd[0] = -1;
   close(server->inpipefd[1]);
@@ -187,14 +187,14 @@ static void freePendingPackets(LSP_Server* server) {
     curr = curr->next;
     free(tmp->method);
     free(tmp->params);
-    free(tmp->coalesce_key); // LSP-07
+    free(tmp->coalesce_key);
     free(tmp);
   }
   server->pending_packets = NULL;
 }
 
-// LSP-08: full server-death handling: free pending response contexts (dead
-// servers never answer → leak), log, WNOHANG-reap + clear pid (no recycled-pid kill).
+// Full server-death handling: free pending response contexts (dead
+// Servers never answer → leak), log, WNOHANG-reap + clear pid (no recycled-pid kill).
 static void markServerDead(LSP_Server* server) {
   if (!server->lock_initialized) {
     return;
@@ -208,7 +208,7 @@ static void markServerDead(LSP_Server* server) {
   dead_pid = server->pid;
   pthread_mutex_unlock(&server->pending_lock);
 
-  fprintf(stderr, "LSP-08: LSP server for language '%s' (pid %d) marked dead.\n", server->language, (int)dead_pid);
+  fprintf(stderr, "LSP server for language '%s' (pid %d) marked dead.\n", server->language, (int)dead_pid);
 
   if (dead_pid > 0) {
     int status;
@@ -216,15 +216,15 @@ static void markServerDead(LSP_Server* server) {
       pthread_mutex_lock(&server->pending_lock);
       server->pid = -1;
       pthread_mutex_unlock(&server->pending_lock);
-      fprintf(stderr, "LSP-08: reaped dead LSP server pid %d.\n", (int)dead_pid);
+      fprintf(stderr, "Reaped dead LSP server pid %d.\n", (int)dead_pid);
     }
   }
 }
 
 void LSP_closeLSPServer(LSP_Server* server) {
   if (server->pid > 0) {
-    // Kill the process group first so any blocked read/write on the pipes wakes up immediately
-    // before we acquire pending_lock or join init_thread.
+ // Kill the process group first so any blocked read/write on the pipes wakes up immediately
+ // Before we acquire pending_lock or join init_thread.
     if (kill(-server->pid, SIGKILL) != 0) {
       kill(server->pid, SIGKILL);
     }
@@ -305,9 +305,9 @@ bool LSP_getServerSyncState(LSP_Server* server, bool* is_init_done, LSP_Position
   pthread_mutex_lock(&server->pending_lock);
   bool alive = !server->is_dead && !server->is_closing;
   if (alive) {
-    *is_init_done = server->is_init_done;
-    *encoding = server->position_encoding;
-    *sync_kind = server->sync_kind;
+ *is_init_done = server->is_init_done;
+ *encoding = server->position_encoding;
+ *sync_kind = server->sync_kind;
   }
   pthread_mutex_unlock(&server->pending_lock);
   return alive;
@@ -316,8 +316,8 @@ bool LSP_getServerSyncState(LSP_Server* server, bool* is_init_done, LSP_Position
 
 void skipUntilContent(LSP_Server* server) {}
 
-// LSP-07: cap on packets buffered while the server initializes: per-keystroke
-// didChange on big files would otherwise grow the queue toward OOM (drops are logged).
+// Cap on packets buffered while the server initializes: per-keystroke
+// DidChange on big files would otherwise grow the queue toward OOM (drops are logged).
 #define LSP_MAX_PENDING_PACKETS 64
 
 #define LSP_MAX_PACKET_SIZE (64 * 1024 * 1024)
@@ -325,8 +325,8 @@ void skipUntilContent(LSP_Server* server) {}
 #define LSP_HEADER_POLL_TIMEOUT_MS 1000
 #define LSP_BODY_POLL_TIMEOUT_MS 2000
 
-// LSP-02: absolute deadline (monotonic) shared by ALL read phases: per-read poll
-// timeouts reset per byte, so a trickling server could otherwise freeze the UI thread for hours.
+// Absolute deadline (monotonic) shared by ALL read phases: per-read poll
+// Timeouts reset per byte, so a trickling server could otherwise freeze the UI thread for hours.
 #define LSP_PACKET_READ_DEADLINE_MS 10000
 
 static long long lspMonotonicMs(void) {
@@ -394,8 +394,8 @@ static int readServerLine(LSP_Server* server, char* buf, size_t bufsize, long lo
       return -1;
     }
     if (pr == 0) {
-      // Per-read timeout: if the poll was capped by (and thus outlived) the
-      // absolute deadline, the server is untrusted — mark it dead (LSP-02).
+ // Per-read timeout: if the poll was capped by (and thus outlived) the
+ // Absolute deadline, the server is untrusted — mark it dead.
       if (lspDeadlineRemainingMs(deadline_ms) == 0) {
         fprintf(stderr, "LSP packet read deadline exceeded while reading headers.\n");
         markServerDead(server);
@@ -433,12 +433,12 @@ static int readServerLine(LSP_Server* server, char* buf, size_t bufsize, long lo
         overflow = true;
       }
     }
-    // else: overflow — consume and discard the rest of the oversized line.
+ // Else: overflow — consume and discard the rest of the oversized line.
   }
 }
 
 // Consume and discard exactly content_length body bytes to keep the stream aligned
-// with the next packet; all polls are capped by the absolute deadline (LSP-02).
+// With the next packet; all polls are capped by the absolute deadline.
 static bool drainServerBody(LSP_Server* server, size_t content_length, long long deadline_ms) {
   char scratch[4096];
   size_t remaining = content_length;
@@ -458,8 +458,8 @@ static bool drainServerBody(LSP_Server* server, size_t content_length, long long
       return false;
     }
     if (pr == 0) {
-      // Not enough body: stream untrusted. If the poll outlived the absolute
-      // deadline, mark the server dead too (LSP-02).
+ // Not enough body: stream untrusted. If the poll outlived the absolute
+ // Deadline, mark the server dead too.
       if (lspDeadlineRemainingMs(deadline_ms) == 0) {
         fprintf(stderr, "LSP packet read deadline exceeded while draining an oversized body.\n");
         markServerDead(server);
@@ -485,8 +485,8 @@ static bool drainServerBody(LSP_Server* server, size_t content_length, long long
 }
 
 char* LSP_readPacket(LSP_Server* server) {
-  // LSP-02: one absolute deadline for all phases — per-read timeouts reset per
-  // byte, so a trickling server would otherwise pin the UI thread here forever.
+ // One absolute deadline for all phases — per-read timeouts reset per
+ // Byte, so a trickling server would otherwise pin the UI thread here forever.
   const long long deadline_ms = lspMonotonicMs() + LSP_PACKET_READ_DEADLINE_MS;
   char line[LSP_HEADER_LINE_MAX];
   bool first_line = true;
@@ -494,10 +494,10 @@ char* LSP_readPacket(LSP_Server* server) {
   bool content_length_invalid = false;
   size_t content_length = 0;
 
-  // Header section: buffer lines until the empty CRLF terminator. Header
-  // order and extra headers (Content-Type, ...) are tolerated, and the whole
-  // section is always consumed up to the terminator, so a malformed section
-  // never desynchronizes the stream: the next packet starts right after it.
+ // Header section: buffer lines until the empty CRLF terminator. Header
+ // Order and extra headers (Content-Type,...) are tolerated, and the whole
+ // Section is always consumed up to the terminator, so a malformed section
+ // Never desynchronizes the stream: the next packet starts right after it.
   bool header_section_ended = false;
   while (!header_section_ended) {
     int n = readServerLine(server, line, sizeof(line), deadline_ms);
@@ -514,21 +514,21 @@ char* LSP_readPacket(LSP_Server* server) {
 
     if (first_line) {
       first_line = false;
-      // Tolerate a leading UTF-8 BOM at the start of the header section.
+ // Tolerate a leading UTF-8 BOM at the start of the header section.
       if (n >= 3 && (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB &&
           (unsigned char)line[2] == 0xBF) {
         memmove(line, line + 3, strlen(line + 3) + 1);
       }
     }
 
-    // Empty line: end of the header section.
+ // Empty line: end of the header section.
     if (line[0] == '\0' || (line[0] == '\r' && line[1] == '\0')) {
       header_section_ended = true;
       continue;
     }
 
-    // "Name: value" line. Lines without a colon are not headers: ignore them
-    // and keep scanning (a desynchronized stream may contain junk lines).
+ // "Name: value" line. Lines without a colon are not headers: ignore them
+ // And keep scanning (a desynchronized stream may contain junk lines).
     char* colon = strchr(line, ':');
     if (colon == NULL) {
       continue;
@@ -540,7 +540,7 @@ char* LSP_readPacket(LSP_Server* server) {
       continue; // first Content-Length wins; duplicates are ignored
     }
 
-    // Extract and validate the Content-Length value.
+ // Extract and validate the Content-Length value.
     const char* value = colon + 1;
     while (*value == ' ' || *value == '\t') {
       value++;
@@ -563,8 +563,8 @@ char* LSP_readPacket(LSP_Server* server) {
     return NULL;
   }
 
-  // Rejected length (0 or > 64 MiB): drain exactly content_length body bytes
-  // when the size is known, so the stream stays aligned with the next packet.
+ // Rejected length (0 or > 64 MiB): drain exactly content_length body bytes
+ // When the size is known, so the stream stays aligned with the next packet.
   if (content_length == 0 || content_length > LSP_MAX_PACKET_SIZE) {
     if (content_length > 0 && !drainServerBody(server, content_length, deadline_ms)) {
       return NULL;
@@ -574,7 +574,7 @@ char* LSP_readPacket(LSP_Server* server) {
     return NULL;
   }
 
-  // reach first '{' some lsp servers add more break lines...  :/
+ // Reach first '{' some lsp servers add more break lines...:/
   bool found_brace = false;
   while (!found_brace) {
     int ms_left = lspDeadlineRemainingMs(deadline_ms);
@@ -614,7 +614,7 @@ char* LSP_readPacket(LSP_Server* server) {
     found_brace = (c == '{');
   }
 
-  // Allocate the content array
+ // Allocate the content array
   char* content = malloc(content_length + 1 /* +1 for null char*/);
   if (content == NULL) {
     return NULL;
@@ -623,8 +623,8 @@ char* LSP_readPacket(LSP_Server* server) {
   content[0] = '{'; // We already read the first '{'
   size_t bytes_read = 0;
   while (bytes_read < content_length - 1) {
-    // LSP-02: cumulative deadline check — the 2 s per-read timeout below would
-    // otherwise reset on each trickled byte, pinning the UI thread here for hours.
+ // Cumulative deadline check — the 2 s per-read timeout below would
+ // Otherwise reset on each trickled byte, pinning the UI thread here for hours.
     int ms_left = lspDeadlineRemainingMs(deadline_ms);
     if (ms_left == 0) {
       fprintf(stderr, "LSP packet read deadline exceeded while reading the body.\n");
@@ -672,8 +672,8 @@ char* LSP_readPacket(LSP_Server* server) {
 }
 
 cJSON* LSP_readPacketAsJSON(LSP_Server* server, bool block) {
-  // LSP-06: drain window/logMessage iteratively — a self-call per message would
-  // let a chatty server overflow the stack with a long burst.
+ // Drain window/logMessage iteratively — a self-call per message would
+ // Let a chatty server overflow the stack with a long burst.
   while (true) {
     if (block == false) {
       struct pollfd pfd = {.fd = server->inpipefd[0], .events = POLLIN};
@@ -715,7 +715,7 @@ static int _LSP_sendPacketInternal(LSP_Server* server, char* method, char* param
   cJSON* json_request_obj = NULL;
 
   if (type == LSP_RESPONSE) {
-    // For responses, params already contains the full JSON string
+ // For responses, params already contains the full JSON string
     content_str = strdup(params);
   }
   else {
@@ -773,7 +773,7 @@ static int _LSP_sendPacketInternal(LSP_Server* server, char* method, char* param
   }
   free(atSend);
 
-  // Logging
+ // Logging
   if (type == LSP_RESPONSE) {
     fprintf(stderr, "\n\n ================ RESPONSE ================>>> \n");
   }
@@ -805,8 +805,8 @@ static int _LSP_sendPacketInternal(LSP_Server* server, char* method, char* param
   return 0;
 }
 
-// LSP-07: internal send core. `coalesce_key` (non-NULL only for didChange) marks
-// a packet coalescable while it waits in the pending queue (see queueing branch).
+// Internal send core. `coalesce_key` (non-NULL only for didChange) marks
+// A packet coalescable while it waits in the pending queue (see queueing branch).
 static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_PACKET_TYPE type,
                             const char* coalesce_key) {
   if (server == NULL || !server->lock_initialized) {
@@ -826,10 +826,10 @@ static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_
     packet_id = server->request_id;
   }
 
-  // Buffer packets until the initialize handshake and pending queue flush complete.
+ // Buffer packets until the initialize handshake and pending queue flush complete.
   if (!is_initialize && !server->is_init_done) {
-    // LSP-07: coalesce per key (URI): a newer notification with the same
-    // method+key replaces the queued one in place — only the latest snapshot matters.
+ // Coalesce per key (URI): a newer notification with the same
+ // Method+key replaces the queued one in place — only the latest snapshot matters.
     if (coalesce_key != NULL && method != NULL) {
       for (LSP_PendingPacket* curr = server->pending_packets; curr != NULL; curr = curr->next) {
         if (curr->coalesce_key != NULL && curr->method != NULL && strcmp(curr->method, method) == 0 &&
@@ -839,22 +839,22 @@ static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_
             free(curr->params);
             curr->params = new_params;
           }
-          // On OOM the stale entry stays queued: it is still a valid (older)
-          // notification for the same document.
+ // On OOM the stale entry stays queued: it is still a valid (older)
+ // Notification for the same document.
           pthread_mutex_unlock(&server->pending_lock);
           return (int)packet_id;
         }
       }
     }
 
-    // LSP-07: queue cap, REFUSE-NEW policy (keep queued, drop incoming — FIFO
-    // preserved). A refused request returns id 0, so no response context is registered.
+ // Queue cap, REFUSE-NEW policy (keep queued, drop incoming — FIFO
+ // Preserved). A refused request returns id 0, so no response context is registered.
     int pending_count = 0;
     for (LSP_PendingPacket* curr = server->pending_packets; curr != NULL; curr = curr->next) {
       pending_count++;
     }
     if (pending_count >= LSP_MAX_PENDING_PACKETS) {
-      fprintf(stderr, "LSP-07: pending packet queue full (%d packets); dropping new packet method=%s uri=%s\n",
+      fprintf(stderr, "Pending packet queue full (%d packets); dropping new packet method=%s uri=%s\n",
               pending_count, method ? method : "(none)", coalesce_key ? coalesce_key : "(none)");
       pthread_mutex_unlock(&server->pending_lock);
       return 0;
@@ -862,7 +862,7 @@ static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_
 
     LSP_PendingPacket* new_packet = malloc(sizeof(LSP_PendingPacket));
     if (new_packet == NULL) {
-      // LSP-07: the old code never checked this malloc (NULL-deref on OOM).
+ // The old code never checked this malloc (NULL-deref on OOM).
       pthread_mutex_unlock(&server->pending_lock);
       return 0;
     }
@@ -875,8 +875,8 @@ static int lsp_sendPacketEx(LSP_Server* server, char* method, char* params, LSP_
 
     if ((method != NULL && new_packet->method == NULL) || new_packet->params == NULL ||
         (coalesce_key != NULL && new_packet->coalesce_key == NULL)) {
-      // LSP-07: allocation checks — drop the packet instead of queueing a
-      // half-initialized node.
+ // Allocation checks — drop the packet instead of queueing a
+ // Half-initialized node.
       free(new_packet->method);
       free(new_packet->params);
       free(new_packet->coalesce_key);
@@ -923,7 +923,7 @@ int LSP_sendPacketWithJSON(LSP_Server* server, char* method, cJSON* content, LSP
   return temp_id;
 }
 
-// LSP-07: JSON-params send with an explicit pending-queue coalescing key
+// JSON-params send with an explicit pending-queue coalescing key
 // (only meaningful while the packet gets queued before is_init_done).
 static int lsp_sendPacketWithJSONKey(LSP_Server* server, char* method, cJSON* content, LSP_PACKET_TYPE type,
                                      const char* coalesce_key) {
@@ -933,10 +933,10 @@ static int lsp_sendPacketWithJSONKey(LSP_Server* server, char* method, cJSON* co
   return temp_id;
 }
 
-//////// ---------------- JSON-RPC ID MATCHING (LSP-16) ----------------
+//////// ---------------- JSON-RPC ID MATCHING ----------------
 
-/* LSP-16: JSON-RPC ids are numbers OR strings; match/echo via the id item's canonical
- * decimal string — never a blind numeric cast ((unsigned long)NaN is UB). */
+/* JSON-RPC ids are numbers OR strings; match/echo via the id item's canonical
+ * Decimal string — never a blind numeric cast ((unsigned long)NaN is UB). */
 #define LSP_CANONICAL_ID_BUF 32
 
 static bool lspCanonicalIdString(cJSON* id_item, char* buf, size_t bufsize) {
@@ -945,7 +945,7 @@ static bool lspCanonicalIdString(cJSON* id_item, char* buf, size_t bufsize) {
   }
   if (cJSON_IsNumber(id_item)) {
     double value = id_item->valuedouble;
-    // NaN / negative / out of unsigned-long range: no canonical form.
+ // NaN / negative / out of unsigned-long range: no canonical form.
     if (!(value >= 0.0) || value >= 18446744073709551616.0 || value > (double)ULONG_MAX) {
       return false;
     }
@@ -962,7 +962,7 @@ static bool lspCanonicalIdString(cJSON* id_item, char* buf, size_t bufsize) {
   return false;
 }
 
-// LSP-16: true iff the packet's "id" item canonically equals `expected`
+// True iff the packet's "id" item canonically equals `expected`
 // (a numeric id; covers a server answering it as the string "N").
 static bool lspPacketIdMatches(cJSON* packet, LSP_PacketID expected) {
   char wire_id[LSP_CANONICAL_ID_BUF];
@@ -987,7 +987,7 @@ LSP_PACKET_TYPE LSP_getPacketType(cJSON* content) {
     return LSP_REQUEST;
   }
 
-  // If there something wrong with server happened. Or something not handled.
+ // If there something wrong with server happened. Or something not handled.
   assert(false);
   return LSP_RESPONSE;
 }
@@ -1005,8 +1005,8 @@ void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, c
   snprintf(new_context->file_name, PATH_MAX, "%s", file_name);
   new_context->payload = payload;
 
-  // LSP-08: pending_lock serializes list mutations against markServerDead,
-  // which now clears the whole list (possibly from the init thread).
+ // Pending_lock serializes list mutations against markServerDead,
+ // Which now clears the whole list (possibly from the init thread).
   if (server->lock_initialized) {
     pthread_mutex_lock(&server->pending_lock);
   }
@@ -1018,15 +1018,15 @@ void LSP_addResponseContext(LSP_Server* server, LSP_PacketID id, char* method, c
 }
 
 
-// LSP-16: pop by canonical id item; no match → false → orphan-drop. The payload
-// pointer is copied into *context; only the list node is freed (caller owns payload).
+// Pop by canonical id item; no match → false → orphan-drop. The payload
+// Pointer is copied into *context; only the list node is freed (caller owns payload).
 bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseContext* context) {
   char wire_id[LSP_CANONICAL_ID_BUF];
   if (!lspCanonicalIdString(id_item, wire_id, sizeof(wire_id))) {
     return false; // null/bool/object/array id, unusable number, over-long string
   }
 
-  // LSP-08: see LSP_addResponseContext (list may be cleared by markServerDead).
+ // See LSP_addResponseContext (list may be cleared by markServerDead).
   if (server->lock_initialized) {
     pthread_mutex_lock(&server->pending_lock);
   }
@@ -1036,9 +1036,9 @@ bool LSP_popResponseContext(LSP_Server* server, cJSON* id_item, LSP_ResponseCont
     char context_id[LSP_CANONICAL_ID_BUF];
     snprintf(context_id, sizeof(context_id), "%lu", (unsigned long)(*link)->id);
     if (strcmp(context_id, wire_id) == 0) {
-      *context = **link;
+ *context = **link;
       LSP_ResponseContext* tmp = *link;
-      *link = tmp->next;
+ *link = tmp->next;
       free(tmp);
       found = true;
       break;
@@ -1055,8 +1055,8 @@ bool LSP_hasPendingRequest(LSP_Server* server, char* method) {
   if (!LSP_isServerReady(server)) {
     return false;
   }
-  // LSP-08: lock for the list walk (isServerReady above already took and
-  // released the lock — do not nest).
+ // Lock for the list walk (isServerReady above already took and
+ // Released the lock — do not nest).
   if (server->lock_initialized) {
     pthread_mutex_lock(&server->pending_lock);
   }
@@ -1075,13 +1075,13 @@ bool LSP_hasPendingRequest(LSP_Server* server, char* method) {
   return pending;
 }
 
-// LSP-04: file-aware variant of LSP_hasPendingRequest (no isServerReady gate:
-// de-duplication must stay conservative even while a server is transitioning).
+// File-aware variant of LSP_hasPendingRequest (no isServerReady gate:
+// De-duplication must stay conservative even while a server is transitioning).
 bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const char* file_name) {
   if (server == NULL || method == NULL || file_name == NULL) {
     return false;
   }
-  // LSP-08: lock for the list walk (see LSP_addResponseContext).
+ // Lock for the list walk (see LSP_addResponseContext).
   if (server->lock_initialized) {
     pthread_mutex_lock(&server->pending_lock);
   }
@@ -1100,13 +1100,13 @@ bool LSP_hasPendingRequestForFile(LSP_Server* server, const char* method, const 
   return pending;
 }
 
-// LSP-04: unregister matching contexts so late responses are orphan-dropped
-// instead of applied to a changed buffer; frees each payload (free(NULL) safe).
+// Unregister matching contexts so late responses are orphan-dropped
+// Instead of applied to a changed buffer; frees each payload (free(NULL) safe).
 int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char* file_name) {
   if (server == NULL || method == NULL) {
     return 0;
   }
-  // LSP-08: lock for the list mutations (see LSP_addResponseContext).
+ // Lock for the list mutations (see LSP_addResponseContext).
   if (server->lock_initialized) {
     pthread_mutex_lock(&server->pending_lock);
   }
@@ -1117,7 +1117,7 @@ int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char*
     bool matches = strcmp(current->method, method) == 0 &&
                    (file_name == NULL || strcmp(current->file_name, file_name) == 0);
     if (matches) {
-      *link = current->next;
+ *link = current->next;
       free(current->payload);
       free(current);
       dropped++;
@@ -1132,8 +1132,8 @@ int LSP_dropResponseContexts(LSP_Server* server, const char* method, const char*
   return dropped;
 }
 
-// LSP-08: caller must hold pending_lock or be single-threaded (post-join); the
-// function must NOT lock itself — the mutex is non-recursive (markServerDead holds it).
+// Caller must hold pending_lock or be single-threaded (post-join); the
+// Function must NOT lock itself — the mutex is non-recursive (markServerDead holds it).
 void LSP_clearResponseContext(LSP_Server* server) {
   LSP_ResponseContext* current = server->response_contexts;
   while (current != NULL) {
@@ -1176,23 +1176,23 @@ static cJSON* buildInitPacket(LSP_Server* lsp, char* client_name, char* client_v
 
   cJSON* textDocument = cJSON_AddObjectToObject(capabilities, "textDocument");
 
-  // Synchronization
+ // Synchronization
   cJSON* sync = cJSON_AddObjectToObject(textDocument, "synchronization");
   cJSON_AddBoolToObject(sync, "dynamicRegistration", true);
   cJSON_AddBoolToObject(sync, "willSave", true);
   cJSON_AddBoolToObject(sync, "didSave", true);
 
-  // Completion
+ // Completion
   cJSON* completion = cJSON_AddObjectToObject(textDocument, "completion");
   cJSON_AddBoolToObject(completion, "dynamicRegistration", true);
   cJSON* completionItem = cJSON_AddObjectToObject(completion, "completionItem");
   cJSON_AddBoolToObject(completionItem, "snippetSupport", false);
 
-  // Formatting
+ // Formatting
   cJSON* formatting = cJSON_AddObjectToObject(textDocument, "formatting");
   cJSON_AddBoolToObject(formatting, "dynamicRegistration", true);
 
-  // On-Type Formatting
+ // On-Type Formatting
   cJSON* onType = cJSON_AddObjectToObject(textDocument, "onTypeFormatting");
   cJSON_AddBoolToObject(onType, "dynamicRegistration", true);
 
@@ -1230,10 +1230,10 @@ static cJSON* buildInitPacket(LSP_Server* lsp, char* client_name, char* client_v
 static void extractDataFromServerCapability(LSP_Server* lsp) {
   cJSON* server_capabilities = cJSON_GetObjectItem(lsp->init_result, "capabilities");
 
-  // Default to UTF-16
+ // Default to UTF-16
   LSP_PositionEncoding encoding = LSP_POSITION_ENCODING_UTF16;
-  // Default to Full (1) or None (0)? LSP spec says servers should provide it.
-  // If not provided, we'll assume None to be safe, or Full if we want to try.
+ // Default to Full (1) or None (0)? LSP spec says servers should provide it.
+ // If not provided, we'll assume None to be safe, or Full if we want to try.
   int sync_kind = 0;
   char** trigger_chars = NULL;
   int trigger_chars_count = 0;
@@ -1294,7 +1294,7 @@ static void extractDataFromServerCapability(LSP_Server* lsp) {
 }
 
 // TODO Implement send of Capabality
-// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#initialize
+// Https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#initialize
 void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_version, char* current_workspace_path) {
   pthread_mutex_lock(&lsp->pending_lock);
   bool closing = lsp->is_closing;
@@ -1306,7 +1306,7 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
   cJSON* init_params = buildInitPacket(lsp, client_name, client_version, current_workspace_path);
   int tmp_id = LSP_sendPacketWithJSON(lsp, "initialize", init_params, LSP_REQUEST);
 
-  // print for logs. to delete.
+ // Print for logs. to delete.
   char* init_params_text = cJSON_Print(init_params);
   if (init_params_text != NULL) {
     fprintf(stderr, "INIT_SEND:\n%s\n", init_params_text);
@@ -1316,31 +1316,31 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
   cJSON_Delete(init_params);
 
   if (tmp_id == 0) {
-    // LSP-08: route through markServerDead so a failed handshake gets the full
-    // death handling (response-context cleanup + child reap) as well.
+ // Route through markServerDead so a failed handshake gets the full
+ // Death handling (response-context cleanup + child reap) as well.
     markServerDead(lsp);
     return;
   }
 
-  // Wait for the lsp init packet to be received
+ // Wait for the lsp init packet to be received
   cJSON* content = NULL;
   while (true) {
     content = LSP_readPacketAsJSON(lsp, true);
     if (content == NULL) {
       fprintf(stderr, "LSP server closed connection during initialization.\n");
-      // LSP-08: full death handling (response contexts + child reap), same as
-      // every other death-detection path.
+ // Full death handling (response contexts + child reap), same as
+ // Every other death-detection path.
       markServerDead(lsp);
       return;
     }
     LSP_PACKET_TYPE type = LSP_getPacketType(content);
-    // LSP-16: canonical id match — a string-echoed `initialize` answer (spec-legal)
-    // matches the numeric id we sent; a blind numeric cast would miss it and spin.
+ // Canonical id match — a string-echoed `initialize` answer (spec-legal)
+ // Matches the numeric id we sent; a blind numeric cast would miss it and spin.
     if (type == LSP_RESPONSE && lspPacketIdMatches(content, (LSP_PacketID)tmp_id)) {
       break;
     }
-    // LSP-19: per-method answers for server-originated requests, sent DIRECTLY
-    // via _LSP_sendPacketInternal — LSP_sendPacket would queue them until is_init_done.
+ // Per-method answers for server-originated requests, sent DIRECTLY
+ // Via _LSP_sendPacketInternal — LSP_sendPacket would queue them until is_init_done.
     if (type == LSP_REQUEST) {
       cJSON* answer = LSP_buildServerRequestAnswer(content);
       if (answer != NULL) {
@@ -1352,7 +1352,7 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
         cJSON_Delete(answer);
       }
     }
-    // Notifications and any already-answered request are consumed here.
+ // Notifications and any already-answered request are consumed here.
     cJSON_Delete(content);
   }
 
@@ -1365,10 +1365,10 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
 
   lsp->init_result = LSP_extractPacketResult(content);
 
-  // Extract data from the packet just received from the lsp server.
+ // Extract data from the packet just received from the lsp server.
   extractDataFromServerCapability(lsp);
 
-  // print for logs. to delete.
+ // Print for logs. to delete.
   char* init_text = cJSON_Print(lsp->init_result);
   if (init_text != NULL) {
     fprintf(stderr, "INIT: \n%s\n", init_text);
@@ -1385,16 +1385,16 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
   }
   pthread_mutex_unlock(&lsp->pending_lock);
 
-  // Mandatory 'initialized' notification after initialization handshake (written outside pending_lock).
+ // Mandatory 'initialized' notification after initialization handshake (written outside pending_lock).
   bool ok = (_LSP_sendPacketInternal(lsp, "initialized", "{}", LSP_NOTIFICATION, 0) >= 0);
 
-  // Drain pending packets in batches outside pending_lock so write() never blocks holding pending_lock.
+ // Drain pending packets in batches outside pending_lock so write() never blocks holding pending_lock.
   while (true) {
     pthread_mutex_lock(&lsp->pending_lock);
     bool closing = lsp->is_closing;
     pthread_mutex_unlock(&lsp->pending_lock);
     if (closing) {
-      // Server is being closed on purpose: keep the old quiet cleanup.
+ // Server is being closed on purpose: keep the old quiet cleanup.
       pthread_mutex_lock(&lsp->pending_lock);
       lsp->is_init_done = false;
       freePendingPackets(lsp);
@@ -1402,8 +1402,8 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
       break;
     }
     if (!ok) {
-      // LSP-08: a write failure during the post-init flush is a server death —
-      // full death handling (response contexts + child reap).
+ // A write failure during the post-init flush is a server death —
+ // Full death handling (response contexts + child reap).
       markServerDead(lsp);
       break;
     }
@@ -1425,7 +1425,7 @@ void LSP_initializeServer(LSP_Server* lsp, char* client_name, char* client_versi
       batch = batch->next;
       free(tmp->method);
       free(tmp->params);
-      free(tmp->coalesce_key); // LSP-07
+      free(tmp->coalesce_key);
       free(tmp);
     }
   }
@@ -1442,8 +1442,8 @@ LSP_PacketID LSP_getPacketID(cJSON* request_body) {
   assert(LSP_getPacketType(request_body) == LSP_REQUEST || LSP_getPacketType(request_body) == LSP_RESPONSE);
   cJSON* id_obj = cJSON_GetObjectItem(request_body, "id");
   assert(id_obj != NULL);
-  // LSP-16: unusable ids (string/null/..., or out-of-range) return 0 — the
-  // "no request" sentinel no context holds. Never blind-cast: (unsigned long)NaN is UB.
+ // Unusable ids (string/null/..., or out-of-range) return 0 — the
+ // "no request" sentinel no context holds. Never blind-cast: (unsigned long)NaN is UB.
   if (!cJSON_IsNumber(id_obj)) {
     return 0;
   }
@@ -1611,7 +1611,7 @@ void LSP_destroyTextDocumentPositionParams(LSP_TextDocumentPositionParams text_d
 LSP_TextEdit LSP_getTextEditOf(LSP_Range range, char* new_text) {
   LSP_TextEdit text_edit;
   text_edit.range = range;
-  /* LSP-10: NULL new_text marks a malformed edit — strdup(NULL) would crash;
+ /* NULL new_text marks a malformed edit — strdup(NULL) would crash;
      consumers skip it instead of applying an unintended empty replacement. */
   text_edit.new_text = new_text ? strdup(new_text) : NULL;
   return text_edit;
@@ -1629,8 +1629,8 @@ cJSON* LSP_getJSONTextEdit(LSP_Range range, char* new_text) {
   return text_edit;
 }
 
-/* LSP-10: only string "newText" + well-formed "range" edits are applicable;
- * malformed payloads parse into skip markers (new_text == NULL) and are left untouched. */
+/* Only string "newText" + well-formed "range" edits are applicable;
+ * Malformed payloads parse into skip markers (new_text == NULL) and are left untouched. */
 static bool lspTextEditRangeIsValid(cJSON* range) {
   if (!cJSON_IsObject(range)) {
     return false;
@@ -1689,7 +1689,7 @@ LSP_WorkspaceEdit LSP_getWorkspaceEditFromJSON(cJSON* json) {
     return workspace_edit;
   }
 
-  // LSP 3.17 uses 'documentChanges' or 'changes'
+ // LSP 3.17 uses 'documentChanges' or 'changes'
   cJSON* document_changes = cJSON_GetObjectItem(json, "documentChanges");
   if (cJSON_IsArray(document_changes)) {
     workspace_edit.document_changes_count = cJSON_GetArraySize(document_changes);
@@ -1766,7 +1766,7 @@ LSP_CodeAction LSP_getCodeActionFromJSON(cJSON* json) {
         code_action.command.arguments = cJSON_Duplicate(cmd_args, true);
       }
       code_action.has_command = true;
-      // If title is missing at root, try to get it from command
+ // If title is missing at root, try to get it from command
       if (code_action.title[0] == '\0') {
         cJSON* cmd_title = cJSON_GetObjectItem(command_item, "title");
         if (cJSON_IsString(cmd_title)) {
@@ -1828,8 +1828,8 @@ void LSP_destroyCodeActionList(LSP_CodeActionList* list) {
   list->size = 0;
 }
 
-// LSP-19: canonical answer to a server-originated REQUEST: id echoed verbatim, result:null
-// ack for showMessageRequest/(un)registerCapability, else -32601. Caller owns; NULL on OOM.
+// Canonical answer to a server-originated REQUEST: id echoed verbatim, result:null
+// Ack for showMessageRequest/(un)registerCapability, else -32601. Caller owns; NULL on OOM.
 cJSON* LSP_buildServerRequestAnswer(cJSON* packet) {
   char* method = LSP_getPacketMethod(packet);
   cJSON* id_item = cJSON_GetObjectItem(packet, "id");
@@ -1861,8 +1861,8 @@ cJSON* LSP_buildServerRequestAnswer(cJSON* packet) {
   return response;
 }
 
-// LSP-16: `id_item` is echoed verbatim (type preserved) so the server matches
-// its own request; NULL sends an id-less response (unreachable from the wire).
+// `id_item` is echoed verbatim (type preserved) so the server matches
+// Its own request; NULL sends an id-less response (unreachable from the wire).
 void LSP_sendResponse(LSP_Server* server, cJSON* id_item, cJSON* result) {
   cJSON* response = cJSON_CreateObject();
   cJSON_AddStringToObject(response, "jsonrpc", "2.0");
@@ -1937,7 +1937,7 @@ LSP_Location LSP_getLocationOrLocationLinkFromJSON_internal(cJSON* json) {
     uri_obj = cJSON_GetObjectItem(json, "targetUri");
   }
 
-  // we abstract the range system to just save the range where to jump. Prioritizing precises ranges.
+ // We abstract the range system to just save the range where to jump. Prioritizing precises ranges.
   cJSON* range_obj = cJSON_GetObjectItem(json, "range");
   if (range_obj == NULL) {
     range_obj = cJSON_GetObjectItem(json, "targetSelectionRange");
@@ -1972,15 +1972,15 @@ void LSP_getLocationArrayFromJSON(cJSON* json, LSP_LocationArray* array) {
     array->items = malloc(sizeof(LSP_Location) * count);
     for (int i = 0; i < count; i++) {
       cJSON* item = cJSON_GetArrayItem(json, i);
-      // Handle Location or LocationLink
+ // Handle Location or LocationLink
       cJSON* uri = cJSON_GetObjectItem(item, "uri");
       if (uri == NULL) {
-        // LocationLink has targetUri instead
+ // LocationLink has targetUri instead
         uri = cJSON_GetObjectItem(item, "targetUri");
       }
       cJSON* range = cJSON_GetObjectItem(item, "range");
       if (range == NULL) {
-        // LocationLink has targetRange or targetSelectionRange
+ // LocationLink has targetRange or targetSelectionRange
         range = cJSON_GetObjectItem(item, "targetRange");
       }
 
@@ -2075,7 +2075,7 @@ void LSP_getCompletionListFromJSON(cJSON* json, LSP_CompletionList* list) {
     LSP_getCompletionArrayFromJSON(json, &list->completions);
   }
   else {
-    // isIncomplete
+ // IsIncomplete
     cJSON* isIncompleteItem = cJSON_GetObjectItem(json, "isIncomplete");
     list->isIncomplete = !(isIncompleteItem == NULL || cJSON_IsFalse(isIncompleteItem));
 
@@ -2103,7 +2103,7 @@ void LSP_getCompletionArrayFromJSON(cJSON* json, LSP_CompletionArray* array) {
 void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
   assert(item != NULL);
 
-  // defaults
+ // Defaults
   item->detail[0] = '\0';
   item->description[0] = '\0';
   item->kind = ct_Text;
@@ -2113,11 +2113,11 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
   item->additionalTextEdits = NULL;
   item->additionalTextEditsSize = 0;
 
-  // copy the label
+ // Copy the label
   assert(cJSON_GetObjectItem(json, "label") != NULL);
   snprintf(item->label, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(cJSON_GetObjectItem(json, "label")));
 
-  // fill if present labelDetails
+ // Fill if present labelDetails
   cJSON* tmp_item;
   if ((tmp_item = cJSON_GetObjectItem(json, "labelDetails")) != NULL) {
     cJSON* tmp_item_2;
@@ -2125,24 +2125,24 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
       snprintf(item->detail, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item_2));
     }
     if ((tmp_item_2 = cJSON_GetObjectItem(tmp_item, "description")) != NULL) {
-      // LSP-12: bound by the field's real size (MESSAGE_LENGTH), not METHOD_MAX_LENGTH —
-      // the latter gratuitously truncates long server descriptions.
+ // Bound by the field's real size (MESSAGE_LENGTH), not METHOD_MAX_LENGTH —
+ // The latter gratuitously truncates long server descriptions.
       snprintf(item->description, sizeof(item->description), "%s", cJSON_GetStringValue(tmp_item_2));
     }
   }
 
-  // fill if present detail — query the item ROOT: mainstream servers (gopls,
-  // rust-analyzer, pyright) put "detail" at the top level, not in "labelDetails".
+ // Fill if present detail — query the item ROOT: mainstream servers (gopls,
+ // Rust-analyzer, pyright) put "detail" at the top level, not in "labelDetails".
   if ((tmp_item = cJSON_GetObjectItem(json, "detail")) != NULL) {
     snprintf(item->detail, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
   }
 
-  // fill if present kind
+ // Fill if present kind
   if ((tmp_item = cJSON_GetObjectItem(json, "kind")) != NULL) {
     item->kind = cJSON_GetNumberValue(tmp_item);
   }
 
-  // fill if present the documentation
+ // Fill if present the documentation
   if ((tmp_item = cJSON_GetObjectItem(json, "documentation"))) {
     if (cJSON_IsString(tmp_item)) {
       snprintf(item->documentation, MESSAGE_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
@@ -2153,7 +2153,7 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
     }
   }
 
-  // fill if present sortText
+ // Fill if present sortText
   if ((tmp_item = cJSON_GetObjectItem(json, "sortText"))) {
     snprintf(item->sortText, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
   }
@@ -2161,7 +2161,7 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
     strncpy(item->sortText, item->label, METHOD_MAX_LENGTH);
   }
 
-  // fill if present filterText
+ // Fill if present filterText
   if ((tmp_item = cJSON_GetObjectItem(json, "filterText"))) {
     snprintf(item->filterText, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
   }
@@ -2169,7 +2169,7 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
     strncpy(item->filterText, item->label, METHOD_MAX_LENGTH);
   }
 
-  // fill if present insertText
+ // Fill if present insertText
   if ((tmp_item = cJSON_GetObjectItem(json, "insertText"))) {
     snprintf(item->insertText, METHOD_MAX_LENGTH, "%s", cJSON_GetStringValue(tmp_item));
   }
@@ -2177,11 +2177,11 @@ void LSP_getCompletionItemFromJSON(cJSON* json, LSP_CompletionItem* item) {
     strncpy(item->insertText, item->label, METHOD_MAX_LENGTH);
   }
 
-  // fill if present textEdit
+ // Fill if present textEdit
   if ((tmp_item = cJSON_GetObjectItem(json, "textEdit"))) {
     item->text_edit = LSP_getTextEditFromJSON(tmp_item);
-    // LSP-10: a malformed textEdit parses into a skip marker (new_text == NULL);
-    // leave is_text_edit false so completion falls back to the plain insertText.
+ // A malformed textEdit parses into a skip marker (new_text == NULL);
+ // Leave is_text_edit false so completion falls back to the plain insertText.
     item->is_text_edit = (item->text_edit.new_text != NULL);
   }
 
@@ -2216,7 +2216,7 @@ void LSP_destroyCompletionList(LSP_CompletionList* completion_list) {
   }
   free(completion_list->completions.items);
 
-  // defaults
+ // Defaults
   completion_list->isIncomplete = false;
   completion_list->completions.items = NULL;
   completion_list->completions.size = 0;
@@ -2274,21 +2274,21 @@ void LSP_getMarkedStringFromJSON(cJSON* json, LSP_MarkedString* item) {
     cJSON* kind = cJSON_GetObjectItem(json, "kind");
     cJSON* value = cJSON_GetObjectItem(json, "value");
     if (kind && value) {
-      // MarkupContent
+ // MarkupContent
       if (strcmp(cJSON_GetStringValue(kind), "markdown") == 0) {
         item->documentationType = dt_MARKDOWN;
       }
       snprintf(item->value, MESSAGE_LENGTH, "%s", cJSON_GetStringValue(value));
     }
     else if (value) {
-      // MarkedString with { language, value }
+ // MarkedString with { language, value }
 
-      /* TODO handle MarkedString as a markdown documentationType with
-       *  * The pair of a language and a value is an equivalent to markdown:
-       *  ```${language}
-       *  ${value}
-       *  ```
-       */
+ /* TODO handle MarkedString as a markdown documentationType with
+ * * The pair of a language and a value is an equivalent to markdown:
+ * ```${language}
+ * ${value}
+ * ```
+ */
       snprintf(item->value, MESSAGE_LENGTH, "%s", cJSON_GetStringValue(value));
     }
   }
@@ -2357,7 +2357,7 @@ void LSP_getSignatureHelpFromJSON(cJSON* json, LSP_SignatureHelp* help) {
         param->start = (int)cJSON_GetNumberValue(cJSON_GetArrayItem(p_label, 0));
         param->end = (int)cJSON_GetNumberValue(cJSON_GetArrayItem(p_label, 1));
 
-        // If offsets are provided, we can extract the label from the signature label
+ // If offsets are provided, we can extract the label from the signature label
         if (param->start >= 0 && param->end > param->start && param->end <= (int)strlen(sig->label)) {
           int len = param->end - param->start;
           if (len >= MESSAGE_LENGTH) {
@@ -2423,8 +2423,8 @@ bool LSP_dispatchOnReceive(LSP_Server* lsp, void (*dispatcher)(cJSON* packet, LS
 
 //// -------- Send Functions --------
 
-// LSP-14: defined in lsp_emitter.c (`int global_version = 2;`) — the single
-// wire-version counter shared by didOpen and didChange.
+// Defined in lsp_emitter.c (`int global_version = 2;`) — the single
+// Wire-version counter shared by didOpen and didChange.
 extern int global_version;
 
 void LSP_notifyLspFileDidOpen(LSP_Server* lsp, char* file_name, char* file_content) {
@@ -2433,8 +2433,8 @@ void LSP_notifyLspFileDidOpen(LSP_Server* lsp, char* file_name, char* file_conte
   }
   cJSON* request_content = cJSON_CreateObject();
 
-  // LSP-14: version from the shared monotonic counter (not hardcoded 1): a reopen
-  // after didClose never regresses below a version the server already saw for the URI.
+ // Version from the shared monotonic counter (not hardcoded 1): a reopen
+ // After didClose never regresses below a version the server already saw for the URI.
   cJSON* text_document = LSP_getJSONTextDocumentItem(file_name, lsp->language, global_version++, file_content);
   cJSON_AddItemToObject(request_content, "textDocument", text_document);
 
@@ -2471,8 +2471,8 @@ void LSP_notifyLspFileDidChange(LSP_Server* lsp, char* file_name, cJSON* array_o
   cJSON_AddItemToObject(request_content, "textDocument", text_document);
   cJSON_AddItemToObject(request_content, "contentChanges", array_of_changes);
 
-  // LSP-07: coalescing key = document URI — during a slow init only the latest
-  // didChange per URI stays queued, instead of one full-text snapshot per keystroke.
+ // Coalescing key = document URI — during a slow init only the latest
+ // DidChange per URI stays queued, instead of one full-text snapshot per keystroke.
   char uri[URI_MAX];
   getLocalURI(file_name, uri);
   lsp_sendPacketWithJSONKey(lsp, "textDocument/didChange", request_content, LSP_NOTIFICATION, uri);
@@ -2517,7 +2517,7 @@ void LSP_requestHover(LSP_Server* lsp, char* file_name, LSP_Position pos) {
   LSP_PacketID id = LSP_sendPacketWithJSON(lsp, "textDocument/hover", request_content, LSP_REQUEST);
   if (id != 0) {
     LSP_Position* p = malloc(sizeof(LSP_Position));
-    *p = pos;
+ *p = pos;
     LSP_addResponseContext(lsp, id, "textDocument/hover", file_name, p);
   }
 
@@ -2555,7 +2555,7 @@ void LSP_requestGoto(LSP_Server* lsp, char* file_name, LSP_Position pos, LSP_GOT
   cJSON* position_json = LSP_getJSONPosition(pos);
   cJSON_AddItemToObject(request_content, "position", position_json);
 
-  // little tweakfor find_reference which is not strictly following the same API
+ // Little tweakfor find_reference which is not strictly following the same API
   if (goto_type == LSP_FIND_REFERENCE) {
     cJSON* context = cJSON_CreateObject();
     cJSON_AddBoolToObject(context, "includeDeclaration", true);

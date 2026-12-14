@@ -21,15 +21,15 @@ static void paint_quit_popup(gui_TPW* popup, void* payload) {
   werase(w);
   box(w, 0, 0);
 
-  // Centered Title
+ // Centered Title
   wattron(w, A_BOLD | COLOR_PAIR(WARNING_COLOR_PAIR));
   mvwprintw(w, 0, (width - 20) / 2, " [ Unsaved Changes ] ");
   wattroff(w, A_BOLD | COLOR_PAIR(WARNING_COLOR_PAIR));
 
-  // Message
+ // Message
   mvwprintw(w, 2, (width - 37) / 2, "You have at least one file not saved.");
 
-  // Footer Options
+ // Footer Options
   wattron(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
   mvwprintw(w, 4, 4, "[Ctrl + S] Save and quit");
   wattroff(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
@@ -60,7 +60,7 @@ static void quit_save_as_done(EditorContext* ctx, int file_index, bool saved) {
     if (isFileEdited(fc) && fc->io_file.status != NONE) {
       if (!saveFileContainer(fc)) {
         notifyUser(ctx, LOG_ERROR, "Failed to save file!");
-        return; // Quit aborted (TM-05): editor stays alive, buffers intact.
+        return; // Quit aborted ( editor stays alive, buffers intact.
       }
       setlastFilePosition(fc->io_file.path_abs, cursor_row(fc->cursor), cursor_col(fc->cursor), fc->screen_x,
                           fc->screen_y);
@@ -74,16 +74,16 @@ static void quit_save_as_done(EditorContext* ctx, int file_index, bool saved) {
 static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* payload) {
   EditorContext* ctx = (EditorContext*)payload;
 
-  // q : quit
+ // Q: quit
   if (key == 'q') {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
   }
 
-  // Ctrl+S: Save and quit
+ // Ctrl+S: Save and quit
   if (key == K_SPECIAL(K_MOD_CTRL, 's')) {
-    // Save-as flow: an edited untitled buffer is named first via the save-as popup; the quit
-    // continues from quit_save_as_done once saved (TM-05: never silently discard untitled work).
+ // Save-as flow: an edited untitled buffer is named first via the save-as popup; the quit
+ // Continues from quit_save_as_done once saved (never silently discard untitled work).
     for (int i = 0; i < ctx->file_count; i++) {
       FileContainer* fc = &ctx->files[i];
       if (isFileEdited(fc) && fc->io_file.status == NONE) {
@@ -93,8 +93,8 @@ static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
       }
     }
 
-    // Save all edited files. A failed save aborts the quit (TM-05: same check
-    // as the close popup) — the editor stays alive with every buffer intact.
+ // Save all edited files. A failed save aborts the quit (same check
+ // As the close popup) — the editor stays alive with every buffer intact.
     for (int i = 0; i < ctx->file_count; i++) {
       FileContainer* fc = &ctx->files[i];
       if (isFileEdited(fc) && fc->io_file.status != NONE) {
@@ -113,7 +113,7 @@ static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
     return true;
   }
 
-  // Ctrl+Q: Quit without saving
+ // Ctrl+Q: Quit without saving
   if (key == K_SPECIAL(K_MOD_CTRL, 'q')) {
     ctx->force_quit = true;
     gui_closeTPW(&ctx->gui_context, popup);
@@ -121,7 +121,7 @@ static bool input_quit_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pay
     return true;
   }
 
-  // Consume any other key inputs so they do not fall back into the editor
+ // Consume any other key inputs so they do not fall back into the editor
   return true;
 }
 
@@ -135,7 +135,7 @@ void gui_openQuitPopup(EditorContext* ctx) {
     return;
   }
 
-  // Position at center: height=6, width=62
+ // Position at center: height=6, width=62
   gui_TPW* popup = gui_showTPWPositioned(&ctx->gui_context, 6, 62, GUI_TPW_POS_CENTER,
                                                      paint_quit_popup, input_quit_popup,
                                                      destroy_quit_popup, ctx);
@@ -149,7 +149,7 @@ bool gui_isQuitPopupActive(EditorContext* ctx) {
   return ctx->quit_popup_active;
 }
 
-//// -------------- CLOSE-BUFFER POPUP (DM-01) --------------
+//// -------------- CLOSE-BUFFER POPUP --------------
 // Shown when closing a buffer (Ctrl+W) would destroy unsaved changes; mirrors the quit popup's save/discard interaction.
 
 static void paint_close_popup(gui_TPW* popup, void* payload) {
@@ -159,15 +159,15 @@ static void paint_close_popup(gui_TPW* popup, void* payload) {
   werase(w);
   box(w, 0, 0);
 
-  // Centered Title
+ // Centered Title
   wattron(w, A_BOLD | COLOR_PAIR(WARNING_COLOR_PAIR));
   mvwprintw(w, 0, (width - 20) / 2, " [ Unsaved Changes ] ");
   wattroff(w, A_BOLD | COLOR_PAIR(WARNING_COLOR_PAIR));
 
-  // Message
+ // Message
   mvwprintw(w, 2, (width - 48) / 2, "This file has unsaved changes. Close it anyway?");
 
-  // Footer Options
+ // Footer Options
   wattron(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
   mvwprintw(w, 4, 2, "[Ctrl + S] Save and close");
   wattroff(w, A_BOLD | COLOR_PAIR(INFO_COLOR_PAIR));
@@ -182,14 +182,14 @@ static void paint_close_popup(gui_TPW* popup, void* payload) {
 }
 
 // Actually close the targeted buffer. Only reached after the user chose save or
-// discard; mirrors the post-close updates of the Ctrl+W handler.
+// Discard; mirrors the post-close updates of the Ctrl+W handler.
 static void close_buffer_popup_finish(gui_TPW* popup, EditorContext* ctx) {
   gui_closeTPW(&ctx->gui_context, popup);
   if (ctx->close_popup_file_index != ctx->current_file_index) {
     return; // Defensive: target moved; never destroy the wrong buffer.
   }
-  // LSP-14: the popup path mirrors the Ctrl+W hook — didClose BEFORE closeFile destroys the buffer;
-  // cancel never reaches here, so a cancelled prompt sends no close.
+ // The popup path mirrors the Ctrl+W hook — didClose BEFORE closeFile destroys the buffer;
+ // Cancel never reaches here, so a cancelled prompt sends no close.
   if (ctx->file_count > 1) {
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     LSP_notifyLspFileDidCloseForBuffer(&fc->lsp_datas, fc->io_file.path_abs);
@@ -200,8 +200,8 @@ static void close_buffer_popup_finish(gui_TPW* popup, EditorContext* ctx) {
 }
 
 // Save-as continuation for the close popup: close the buffer once it has been
-// saved under a real name (mirrors close_buffer_popup_finish's post-save
-// close). On cancel the buffer stays open with its unsaved work.
+// Saved under a real name (mirrors close_buffer_popup_finish's post-save
+// Close). On cancel the buffer stays open with its unsaved work.
 static void close_save_as_done(EditorContext* ctx, int file_index, bool saved) {
   if (!saved) {
     notifyUser(ctx, LOG_WARNING, "Close aborted: the untitled buffer stays open with its unsaved work.");
@@ -222,15 +222,15 @@ static bool input_close_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pa
   bool valid_index = (index >= 0 && index < ctx->file_count);
   FileContainer* fc = valid_index ? &ctx->files[index] : NULL;
 
-  // Ctrl+S: save the file, then close the buffer.
+ // Ctrl+S: save the file, then close the buffer.
   if (key == K_SPECIAL(K_MOD_CTRL, 's')) {
     if (!valid_index) {
       gui_closeTPW(&ctx->gui_context, popup);
       return true;
     }
     if (fc->io_file.status == NONE) {
-      // Save-as flow (DM-01 dead end removed): name the untitled buffer first;
-      // the close continues from close_save_as_done once it is saved.
+ // Save-as flow (dead end removed): name the untitled buffer first;
+ // The close continues from close_save_as_done once it is saved.
       gui_closeTPW(&ctx->gui_context, popup);
       gui_openSaveAsPopup(ctx, index, close_save_as_done);
       return true;
@@ -246,7 +246,7 @@ static bool input_close_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pa
     return true;
   }
 
-  // 'd': discard the unsaved changes and close the buffer.
+ // 'd': discard the unsaved changes and close the buffer.
   if (key == 'd') {
     if (!valid_index) {
       gui_closeTPW(&ctx->gui_context, popup);
@@ -256,13 +256,13 @@ static bool input_close_popup(gui_TPW* popup, int key, MEVENT* m_event, void* pa
     return true;
   }
 
-  // 'q' / 'Q' / Ctrl+Q: cancel — keep the buffer open with its unsaved changes.
+ // 'q' / 'Q' / Ctrl+Q: cancel — keep the buffer open with its unsaved changes.
   if (key == 'q' || key == 'Q' || key == K_SPECIAL(K_MOD_CTRL, 'q')) {
     gui_closeTPW(&ctx->gui_context, popup);
     return true;
   }
 
-  // Consume any other key inputs so they do not fall back into the editor
+ // Consume any other key inputs so they do not fall back into the editor
   return true;
 }
 
@@ -276,7 +276,7 @@ void gui_openClosePopup(EditorContext* ctx, int file_index) {
     return;
   }
 
-  // Position at center: height=6, width=62 (same geometry as the quit popup)
+ // Position at center: height=6, width=62 (same geometry as the quit popup)
   ctx->close_popup_file_index = file_index;
   gui_TPW* popup = gui_showTPWPositioned(&ctx->gui_context, 6, 62, GUI_TPW_POS_CENTER,
                                          paint_close_popup, input_close_popup,

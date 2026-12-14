@@ -412,7 +412,7 @@ class TestLspDidClose(unittest.TestCase):
                 "LSP-14: closing lsp14_a.c also sent a didClose for the still-open lsp14_b.c",
             )
             self.assertIn(
-                "LSP-14: textDocument/didClose sent for",
+                "textDocument/didClose sent for",
                 read_text(editor_log_path),
                 "the editor-side LSP-14 close marker is missing from alwide.log",
             )
@@ -571,7 +571,7 @@ class TestLspDidClose(unittest.TestCase):
                 f"(server log: {server_log!r})",
             )
             self.assertNotIn(
-                "LSP-14: textDocument/didClose sent for",
+                "textDocument/didClose sent for",
                 read_text(os.path.join(s.state_home, "alwide", "alwide.log")),
                 "the close path fired the LSP-14 marker for an untitled buffer",
             )

@@ -10,23 +10,23 @@
 #define DIR_WORKSPACE_NAME "workspace"
 
 typedef struct Workspace {
-  // Is used
+ // Is used
   bool is_used;
 
-  // UI Layout
+ // UI Layout
   bool showing_opened_file_window;
   bool showing_file_explorer_window;
   int file_explorer_size;
 
-  // Opened files.
+ // Opened files.
   char** files;
   int file_count;
   int current_opened_file;
 
-  // Dir path
+ // Dir path
   char* dir_path;
 
-  // Navigation History
+ // Navigation History
   int nav_back_size;
   NavigationLocation* nav_back_items;
   int nav_forward_size;

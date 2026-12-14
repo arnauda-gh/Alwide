@@ -14,7 +14,7 @@ typedef struct {
   LSP_Hover hover;
   LSP_SignatureHelp signature_help;
   LSP_CodeActionList code_actions;
-  // used by the TUI when multiple choice happens to let choose the user.
+ // Used by the TUI when multiple choice happens to let choose the user.
   LSP_LocationArray gotos;
   LSP_GOTO_TYPE goto_type;
 } LSP_ComputedData;
@@ -27,8 +27,8 @@ typedef struct {
   bool is_enable;
   LSP_ComputedData* computed;
   char path_abs[PATH_MAX];
-  // LSP-04: formatting staleness guard — `formatting_guard` snapshots `edit_count`
-  // at request time; a mismatch at response time means the buffer changed (stale).
+ // Formatting staleness guard — `formatting_guard` snapshots `edit_count`
+ // At request time; a mismatch at response time means the buffer changed (stale).
   unsigned long long edit_count;
   unsigned long long formatting_guard;
 } LSP_Data;
@@ -36,12 +36,12 @@ typedef struct {
 struct _LSPServerLinkedList_Cell {
   LSP_Server lsp_server;
   struct _LSPServerLinkedList_Cell* next;
-  // LSP-08: death-recovery bookkeeping on the CELL (not LSP_Server):
-  // LSP_resetServerStruct memsets the server on every (re)spawn, wiping counters.
+ // Death-recovery bookkeeping on the CELL (not LSP_Server):
+ // LSP_resetServerStruct memsets the server on every (re)spawn, wiping counters.
   int respawn_attempts;
-  // True once the respawn cap has been hit and the user has been notified
-  // ("giving up"): keeps the dead cell quiet (no notify spam on every later
-  // LSP call) while LSP features for the language stay disabled.
+ // True once the respawn cap has been hit and the user has been notified
+ // ("giving up"): keeps the dead cell quiet (no notify spam on every later
+ // LSP call) while LSP features for the language stay disabled.
   bool death_notified;
 };
 
@@ -58,8 +58,8 @@ void setLspDatas(LSP_Data* lsp_data, IO_FileID io_file, LF_LanguageFeature* feat
 
 void destroyLspDatas(LSP_Data* lsp_datas);
 
-// LSP-14: send didClose for a closing buffer so the server forgets it (no leak /
-// late diagnostics / reopen regression). No-ops for non-LSP/untitled/dead cells.
+// Send didClose for a closing buffer so the server forgets it (no leak /
+// Late diagnostics / reopen regression). No-ops for non-LSP/untitled/dead cells.
 void LSP_notifyLspFileDidCloseForBuffer(LSP_Data* lsp_datas, const char* path_abs);
 
 void LSP_destroyComputedData(LSP_ComputedData* lsp_payload);

@@ -31,7 +31,7 @@ from tests.e2e.harness import AlwideSession
 
 # Marker the fixed build logs (stderr -> alwide.log in debug builds) when the
 # NULL-workspace-path skip fires.
-LSP17_MARKER = "LSP-17:"
+LSP17_MARKER = "No workspace path"
 
 FAKE_CLANGD_TEMPLATE = r'''#!@@PYTHON@@
 # Fake LSP server for tests/e2e/test_lsp_null_pwd.py (LSP-17 dynamic proof).

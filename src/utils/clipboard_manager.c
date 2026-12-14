@@ -24,21 +24,21 @@ char* xclip_path;
 char* wl_copy_path;
 char* wl_paste_path;
 
-// CO-13: per-copy sequence (with the pid it makes helper-mode temp file names
-// unique across copies and processes).
+// Per-copy sequence (with the pid it makes helper-mode temp file names
+// Unique across copies and processes).
 static unsigned long clipboard_copy_seq = 0;
 
-// CO-19: bound a single paste -- wl-paste/xclip can emit arbitrarily much and a TUI buffer has
-// no legitimate use for more (mirrors the historical 4 MB MAX_SIZE_FILE_LOGIC bound).
+// Bound a single paste -- wl-paste/xclip can emit arbitrarily much and a TUI buffer has
+// No legitimate use for more (mirrors the historical 4 MB MAX_SIZE_FILE_LOGIC bound).
 #define MAX_CLIPBOARD_PASTE_BYTES 4000000
 
-// CO-04: never busy-spin on a stalled helper -- poll with a real timeout and bound the stall by
-// an IDLE deadline (refreshed per byte read; a total-duration one would truncate big pastes).
+// Never busy-spin on a stalled helper -- poll with a real timeout and bound the stall by
+// An IDLE deadline (refreshed per byte read; a total-duration one would truncate big pastes).
 #define CLIPBOARD_POLL_TIMEOUT_MS 50
 #define CLIPBOARD_DEADLINE_MS 2000
 
 // PR_SET_PDEATHSIG is specific to Linux. Other platforms can still run the
-// clipboard helper without this extra child-process cleanup behavior.
+// Clipboard helper without this extra child-process cleanup behavior.
 static void setChildDeathSignal(void) {
   #ifdef __linux__
     prctl(PR_SET_PDEATHSIG, SIGTERM);
@@ -50,8 +50,8 @@ static bool isWaylandSession(void) {
   return wayland_display != NULL && wayland_display[0] != '\0';
 }
 
-// CO-04: idle-gap stall deadline (monotonic, refreshed per byte read) -- on expiry the helper is
-// killed and the paste returns gracefully, so a stalled helper never freezes the key handler.
+// Idle-gap stall deadline (monotonic, refreshed per byte read) -- on expiry the helper is
+// Killed and the paste returns gracefully, so a stalled helper never freezes the key handler.
 static void clipboardDeadline(struct timespec* deadline) {
   clock_gettime(CLOCK_MONOTONIC, deadline);
   deadline->tv_sec += CLIPBOARD_DEADLINE_MS / 1000;
@@ -67,8 +67,8 @@ static bool clipboardDeadlinePassed(const struct timespec* deadline) {
          (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
 }
 
-// CO-04/CO-19: kill before reaping on any early exit -- a stalled helper blocks waitpid forever,
-// and a still-writing helper blocks on the pipe we closed.
+// / kill before reaping on any early exit -- a stalled helper blocks waitpid forever,
+// And a still-writing helper blocks on the pipe we closed.
 static void reapClipboardChild(pid_t child_pid, bool* child_is_dead, int* child_status) {
   if (child_pid <= 0 || *child_is_dead) {
     return;
@@ -76,7 +76,7 @@ static void reapClipboardChild(pid_t child_pid, bool* child_is_dead, int* child_
   kill(child_pid, SIGKILL);
   while (waitpid(child_pid, child_status, 0) == -1 && errno == EINTR) {
   }
-  *child_is_dead = true;
+ *child_is_dead = true;
 }
 
 static bool getClipboardFilePath(char* out_path, size_t out_size) {
@@ -134,16 +134,16 @@ static bool spawnDetachedClipboardWriter(const char* exe_path, char* const argv[
       if (clip_fd < 0) {
         _exit(1);
       }
-      // CO-13: unique per-copy file -- unlink right after opening: the dup'd fd keeps the
-      // content alive until the helper exits, and no later save can touch this name.
+ // Unique per-copy file -- unlink right after opening: the dup'd fd keeps the
+ // Content alive until the helper exits, and no later save can touch this name.
       unlink(clip_file);
       dup2(clip_fd, STDIN_FILENO);
       if (clip_fd > STDERR_FILENO) {
         close(clip_fd);
       }
 
-      /* Do NOT call setChildDeathSignal() (PR_SET_PDEATHSIG) here: the intermediate
-       * parent exits immediately for double-fork detachment, which would kill the grandchild. */
+ /* Do NOT call setChildDeathSignal() (PR_SET_PDEATHSIG) here: the intermediate
+ * Parent exits immediately for double-fork detachment, which would kill the grandchild. */
 
       execv(exe_path, argv);
       _exit(1);
@@ -176,8 +176,8 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
   char tmp_file[PATH_MAX];
   int fd;
   if (xclip || wl_copy) {
-    // CO-13: the detached grandchild can outlive this call -- never reuse one file name across
-    // copies, or a second Ctrl+C truncates the file the first helper is still reading.
+ // The detached grandchild can outlive this call -- never reuse one file name across
+ // Copies, or a second Ctrl+C truncates the file the first helper is still reading.
     char clip_dir[PATH_MAX];
     if (!getAlwideRuntimeDir(clip_dir, sizeof(clip_dir), "clipboard")) {
       return false;
@@ -199,9 +199,9 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
     }
   }
   else {
-    // Fallback mode (no helper): the fixed last_clip name IS the paste-side
-    // contract (openClipboardReader reads it synchronously; no detached
-    // reader exists), so reuse is safe and required.
+ // Fallback mode (no helper): the fixed last_clip name IS the paste-side
+ // Contract (openClipboardReader reads it synchronously; no detached
+ // Reader exists), so reuse is safe and required.
     if (!getClipboardFilePath(tmp_file, sizeof(tmp_file))) {
       return false;
     }
@@ -221,7 +221,7 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
   }
 
   while (cursor_lt(begin, end)) {
-    // may improve performance.
+ // May improve performance.
     begin = moveRight(begin);
     if (begin.line_id.absolute_column == 0) {
       printChar_U8(f_out, readChar_U8FromCharArray("\n"));
@@ -232,7 +232,7 @@ bool saveToClipBoard(Cursor begin, Cursor end) {
   }
   fclose(f_out);
 
-  // If xclip and wl-copy are not found just using last_clip file.
+ // If xclip and wl-copy are not found just using last_clip file.
   if (xclip == false && wl_copy == false) {
     return false;
   }
@@ -259,14 +259,14 @@ static FILE* openClipboardReader(pid_t* out_child_pid) {
 
   int pipe_read[2];
   if (pipe(pipe_read) == -1) {
-    *out_child_pid = 0;
+ *out_child_pid = 0;
     return NULL;
   }
 
   FILE* f = NULL;
   pid_t child_pid = 0;
 
-  // prefer using wl_paste instead of xclip
+ // Prefer using wl_paste instead of xclip
   if (wl_paste == true && (isWaylandSession() || xclip == false)) {
     child_pid = fork();
     if (child_pid == 0) {
@@ -300,7 +300,7 @@ static FILE* openClipboardReader(pid_t* out_child_pid) {
   else {
     close(pipe_read[0]);
     close(pipe_read[1]);
-    // If xclip and wl_paste are not found just using last_clip file.
+ // If xclip and wl_paste are not found just using last_clip file.
     char tmp_file[PATH_MAX];
     if (getClipboardFilePath(tmp_file, sizeof(tmp_file))) {
       int fd = open(tmp_file, O_RDONLY | O_NOFOLLOW);
@@ -314,7 +314,7 @@ static FILE* openClipboardReader(pid_t* out_child_pid) {
     child_pid = 0;
   }
 
-  *out_child_pid = child_pid;
+ *out_child_pid = child_pid;
   return f;
 }
 
@@ -324,7 +324,7 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
   FILE* f = openClipboardReader(&child_pid);
   if (f == NULL) {
     if (paste_error != NULL) {
-      *paste_error = true;
+ *paste_error = true;
     }
     return cursor;
   }
@@ -333,9 +333,9 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
   int child_status = 0;
   int fd = fileno(f);
   if (fd == -1) {
-    fclose(f); // CO-04: graceful — no perror+exit on a broken descriptor.
+    fclose(f); // graceful — no perror+exit on a broken descriptor.
     if (paste_error != NULL) {
-      *paste_error = true;
+ *paste_error = true;
     }
     return cursor;
   }
@@ -347,7 +347,7 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
   struct timespec deadline;
   clipboardDeadline(&deadline);
 
-  unsigned char c; // CO-19: unsigned — a 0xFF byte must never look like EOF.
+  unsigned char c; // unsigned — a 0xFF byte must never look like EOF.
   long pasted = 0;
   bool timed_out = false;
 
@@ -363,14 +363,14 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
         continue;
       }
       fprintf(stderr, "read error in clipboard read\n");
-      break; // CO-04: graceful — keep what we have; pre-fix this was exit(-1).
+      break; // graceful — keep what we have; pre-fix this was exit(-1).
     }
 
     if (polled == 0) {
       if (child_is_dead) {
         break; // helper dead and pipe drained: the paste is complete.
       }
-      // check the status of the child.
+ // Check the status of the child.
       pid_t terminated_pid = waitpid(child_pid, &child_status, WNOHANG);
 
       if (terminated_pid == -1) {
@@ -379,9 +379,9 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
         }
         fprintf(stderr, "child management in clipboard failed.\n");
         perror("waitpid");
-        break; // CO-04: graceful; pre-fix this was exit(-1).
+        break; // graceful; pre-fix this was exit(-1).
       }
-      // child is dead
+ // Child is dead
       if (terminated_pid == child_pid) {
         child_is_dead = true;
       }
@@ -393,21 +393,21 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
       continue;
     }
 
-    // EOF comes only from read()'s return — the old `c == EOF` test (a 0xFF
-    // byte in a signed char) silently truncated the paste mid-stream (CO-19).
+ // EOF comes only from read()'s return — the old `c == EOF` test (a 0xFF
+ // Byte in a signed char) silently truncated the paste mid-stream.
     if (size <= 0) {
       break;
     }
 
-    // CO-19: bound a single paste; pre-fix a huge wl-paste output allocated
-    // straight into the buffer (OOM).
+ // Bound a single paste; pre-fix a huge wl-paste output allocated
+ // Straight into the buffer (OOM).
     if (pasted >= MAX_CLIPBOARD_PASTE_BYTES) {
       break;
     }
     pasted++;
-    clipboardDeadline(&deadline); // CO-04: progress resets the stall deadline.
+    clipboardDeadline(&deadline); // progress resets the stall deadline.
 
-    if (iscntrl(c)) { // c is unsigned char — well-defined argument (CO-19).
+    if (iscntrl(c)) { // c is unsigned char — well-defined argument (.
       if (c == '\n') {
         cursor = insertNewLineInLineC(cursor);
       }
@@ -434,10 +434,10 @@ Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error) {
   fclose(f);
   reapClipboardChild(child_pid, &child_is_dead, &child_status);
   if (timed_out) {
-    // CO-04: notify (the file's existing stderr pattern); the paste returns
-    // gracefully with whatever arrived before the stall deadline.
+ // Notify (the file's existing stderr pattern); the paste returns
+ // Gracefully with whatever arrived before the stall deadline.
     if (paste_error != NULL) {
-      *paste_error = true;
+ *paste_error = true;
     }
     fprintf(stderr, "clipboard helper stalled (no data for %d ms); %ld byte(s) pasted\n",
             CLIPBOARD_DEADLINE_MS, pasted);
@@ -461,7 +461,7 @@ int getClipboardText(char* buf, int max_len) {
   int child_status = 0;
   int fd = fileno(f);
   if (fd == -1) {
-    fclose(f); // CO-04: graceful.
+    fclose(f); // graceful.
     return 0;
   }
 
@@ -469,19 +469,19 @@ int getClipboardText(char* buf, int max_len) {
   fds[0].fd = fd;
   fds[0].events = POLLIN;
 
-  // CO-04: same deadline/poll-timeout contract as loadFromClipBoard — this is
-  // the popup paste path (file_management.c), frozen by the same busy-spin.
+ // Same deadline/poll-timeout contract as loadFromClipBoard — this is
+ // The popup paste path (file_management.c), frozen by the same busy-spin.
   struct timespec deadline;
   clipboardDeadline(&deadline);
 
-  unsigned char c; // CO-19: unsigned — a 0xFF byte must never look like EOF.
+  unsigned char c; // unsigned — a 0xFF byte must never look like EOF.
   int len = 0;
   bool timed_out = false;
 
   for (;;) {
     if (len >= max_len - 1) {
       break; // buffer full (pre-fix the waitpid below could block on a writer
-             // stuck on the closed pipe — same freeze class as CO-04).
+ // Stuck on the closed pipe — same freeze class as.
     }
     if (!child_is_dead && clipboardDeadlinePassed(&deadline)) {
       timed_out = true;
@@ -494,14 +494,14 @@ int getClipboardText(char* buf, int max_len) {
         continue;
       }
       fprintf(stderr, "read error in clipboard read\n");
-      break; // CO-04: graceful.
+      break; // graceful.
     }
 
     if (polled == 0) {
       if (child_is_dead) {
         break; // No more bytes and child is dead.
       }
-      // check the status of the child.
+ // Check the status of the child.
       pid_t terminated_pid = waitpid(child_pid, &child_status, WNOHANG);
 
       if (terminated_pid == -1) {
@@ -510,9 +510,9 @@ int getClipboardText(char* buf, int max_len) {
         }
         fprintf(stderr, "child management in clipboard failed.\n");
         perror("waitpid");
-        break; // CO-04: graceful.
+        break; // graceful.
       }
-      // child is dead
+ // Child is dead
       if (terminated_pid == child_pid) {
         child_is_dead = true;
       }
@@ -524,13 +524,13 @@ int getClipboardText(char* buf, int max_len) {
       continue;
     }
 
-    // EOF comes only from read()'s return (CO-19: `c == EOF` truncated at 0xFF).
+ // EOF comes only from read()'s return (`c == EOF` truncated at 0xFF).
     if (size <= 0) {
       break;
     }
 
     buf[len++] = (char)c;
-    clipboardDeadline(&deadline); // CO-04: progress resets the stall deadline.
+    clipboardDeadline(&deadline); // progress resets the stall deadline.
   }
 
   buf[len] = '\0';

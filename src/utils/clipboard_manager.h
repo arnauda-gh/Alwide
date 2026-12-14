@@ -8,12 +8,12 @@
 
 bool saveToClipBoard(Cursor begin, Cursor end);
 
-/* paste_error (optional, NULL-able): set when the paste hit an error —
- * reader unavailable, broken descriptor, or the stall deadline expired
+/* Paste_error (optional, NULL-able): set when the paste hit an error —
+ * Reader unavailable, broken descriptor, or the stall deadline expired
  * (content returned is then possibly incomplete). The caller decides the
- * user-facing policy (act_Paste notifies); the textbox path
+ * User-facing policy (act_Paste notifies); the textbox path
  * (getClipboardText, data-management) has no EditorContext and stays
- * stderr-only. */
+ * Stderr-only. */
 Cursor loadFromClipBoard(FileContainer* fc, bool* paste_error);
 
 int getClipboardText(char* buf, int max_len);

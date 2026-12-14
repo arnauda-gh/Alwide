@@ -9,7 +9,7 @@ static bool isLineCommented(LineNode* line, const char* prefix) {
     return false;
   }
 
-  // Skip leading whitespace
+ // Skip leading whitespace
   int i = 0;
   while (i < line->element_number && (line->ch[i].t[0] == ' ' || line->ch[i].t[0] == '\t')) {
     i++;
@@ -19,7 +19,7 @@ static bool isLineCommented(LineNode* line, const char* prefix) {
     return false; // Empty or whitespace only
   }
 
-  // Check for prefix
+ // Check for prefix
   int prefix_len = strlen(prefix);
   if (line->element_number - i < prefix_len) {
     return false;
@@ -39,11 +39,11 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
     return;
   }
 
-  // Save current selection/cursor state
+ // Save current selection/cursor state
   Cursor original_cursor = fc->cursor;
   Cursor original_select = fc->select_cursor;
 
-  // Normalize range
+ // Normalize range
   Cursor start = original_cursor;
   Cursor end = original_select;
   if (cursor_is_disabled(end)) {
@@ -57,8 +57,8 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
 
   int start_row = start.file_id.absolute_row;
   int end_row = end.file_id.absolute_row;
-  // TS-16: half-open end -- a selection ending at column 0 of line N selects nothing on N,
-  // so the toggle must not touch that row (the loops below stop at toggle_end_row).
+ // Half-open end -- a selection ending at column 0 of line N selects nothing on N,
+ // So the toggle must not touch that row (the loops below stop at toggle_end_row).
   int toggle_end_row = end_row;
   if (end.line_id.absolute_column == 0 && end_row > start_row) {
     toggle_end_row = end_row - 1;
@@ -66,7 +66,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
   const char* prefix = fc->feature->comments.line;
   int prefix_len = strlen(prefix);
 
-  // 1. Determine if we should comment or uncomment
+ // 1. Determine if we should comment or uncomment
   bool all_commented = true;
   for (int r = start_row; r <= toggle_end_row; r++) {
     Cursor it = tryToReachAbsPosition(original_cursor, r, 0);
@@ -91,12 +91,12 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
   int select_row = cursor_is_disabled(original_select) ? -1 : original_select.file_id.absolute_row;
   int select_col = cursor_is_disabled(original_select) ? -1 : original_select.line_id.absolute_column;
 
-  // 2. Apply change using high-level functions
+ // 2. Apply change using high-level functions
   for (int r = start_row; r <= toggle_end_row; r++) {
     Cursor it = tryToReachAbsPosition(original_cursor, r, 0);
     LineNode* line = getLineForFileIdentifier(it.file_id);
 
-    // Find indentation
+ // Find indentation
     int indent = 0;
     while (indent < line->element_number && (line->ch[indent].t[0] == ' ' || line->ch[indent].t[0] == '\t')) {
       indent++;
@@ -108,7 +108,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
         Cursor delete_end = tryToReachAbsPosition(it, r, indent + prefix_len);
         deleteSelectionWithState(history_frame, &delete_start, &delete_end, payload_state_change);
 
-        // Adjust column position if cursor or selection was on this line
+ // Adjust column position if cursor or selection was on this line
         if (r == cursor_row) {
           if (cursor_col >= indent + prefix_len) {
             cursor_col -= prefix_len;
@@ -128,7 +128,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
       }
     }
     else {
-      // Don't comment purely empty lines unless it's the only line
+ // Don't comment purely empty lines unless it's the only line
       bool empty = true;
       for (int i = 0; i < line->element_number; i++) {
         if (!isspace((unsigned char)line->ch[i].t[0])) {
@@ -142,7 +142,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
         insert_pos = insertCharArrayAtCursorWithState(history_frame, insert_pos, (char*)prefix, payload_state_change,
                                                       LF_tab(fc->feature));
 
-        // Adjust column position if cursor or selection was on this line
+ // Adjust column position if cursor or selection was on this line
         if (r == cursor_row) {
           if (cursor_col >= indent) {
             cursor_col += prefix_len;
@@ -157,7 +157,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
     }
   }
 
-  // Restore cursor/selection
+ // Restore cursor/selection
   fc->cursor = tryToReachAbsPosition(original_cursor, cursor_row, cursor_col);
   fc->desired_column = cursor_col;
 
@@ -165,7 +165,7 @@ void ilj_toggleComments(FileContainer* fc, History** history_frame, PayloadState
     fc->select_cursor = tryToReachAbsPosition(original_cursor, select_row, select_col);
   }
 
-  // Jump to the line under if called on only one line
+ // Jump to the line under if called on only one line
   if (start_row == end_row) {
     if (hasElementAfterFile(fc->cursor.file_id)) {
       fc->cursor = moveDown(fc->cursor, fc->desired_column);

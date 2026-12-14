@@ -13,13 +13,13 @@
 static struct termios saved_termios;
 static bool termios_saved = false;
 /* Re-entrancy guard: a signal landing while the atexit restore runs must not
- * double-restore (SA_RESETHAND already disarms our disposition anyway). */
+ * Double-restore (SA_RESETHAND already disarms our disposition anyway). */
 static volatile sig_atomic_t restore_running = 0;
 
 /* Disable exactly what gui_initNCurses enables: all-motion SGR mouse
  * (?1003h ?1006h), bracketed paste (?2004h), hidden cursor (curs_set(0)),
- * alternate screen (initscr), beam cursor (\033[5 q -> \033[0 q) and the
- * kitty keyboard flags (=1u -> 0u). write(2) only: async-signal-safe. */
+ * Alternate screen (initscr), beam cursor (\033[5 q -> \033[0 q) and the
+ * Kitty keyboard flags (=1u -> 0u). write(2) only: async-signal-safe. */
 static void term_writeRestoreSequences(void) {
   static const char restore[] = "\033[?1003l\033[?1006l\033[?2004l\033[?25h\033[?1049l\033[0 q\033[0u";
   ssize_t written = write(STDOUT_FILENO, restore, sizeof(restore) - 1);
@@ -29,7 +29,7 @@ static void term_writeRestoreSequences(void) {
 static void term_restoreTerminal(void) {
   term_writeRestoreSequences();
   if (termios_saved) {
-    /* tcsetattr is async-signal-safe (POSIX); TCSANOW: restore immediately. */
+ /* Tcsetattr is async-signal-safe (POSIX); TCSANOW: restore immediately. */
     tcsetattr(STDIN_FILENO, TCSANOW, &saved_termios);
   }
 }
@@ -48,8 +48,8 @@ static void term_restoreSignal(int sig) {
   }
   restore_running = 1;
   term_restoreTerminal();
-  /* Preserve the fatal semantics (core dump / exit code): SA_RESETHAND reset
-   * the disposition on entry, so re-raising hits the default action. */
+ /* Preserve the fatal semantics (core dump / exit code): SA_RESETHAND reset
+ * The disposition on entry, so re-raising hits the default action. */
   raise(sig);
 }
 
@@ -60,7 +60,7 @@ void term_captureTerminalModes(void) {
 }
 
 /* App-level input modes, raw escape sequences on stdout (normal paths only —
- * the signal/atexit restore path uses term_writeRestoreSequences above). */
+ * The signal/atexit restore path uses term_writeRestoreSequences above). */
 void term_enableInputModes(void) {
   printf("\033[?1003h\033[?1006h\033[?2004h\033[5 q");
 }

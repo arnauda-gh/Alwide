@@ -22,7 +22,7 @@ void printChar_U8(FILE* f, Char_U8 ch);
  */
 int sizeChar_U8(Char_U8 ch);
 
-/** Decode one Char_U8, given the first byte `c` the caller already consumed; malformed/truncated → '?' (DM-06). */
+/** Decode one Char_U8, given the first byte `c` the caller already consumed; malformed/truncated → '?'. */
 Char_U8 readChar_U8FromFdWithFirst(int fd, char c);
 
 /**

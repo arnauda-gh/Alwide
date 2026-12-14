@@ -8,7 +8,7 @@
 void readPublishDiagnostic(cJSON* params, LSP_ComputedData* computed_data) {
   cJSON* diagnostics_item = cJSON_GetObjectItem(params, "diagnostics");
 
-  // Clean previous diagnostics
+ // Clean previous diagnostics
   LSP_destroyDiagnosticList(&computed_data->diagnostics);
 
   computed_data->diagnostics.size = cJSON_GetArraySize(diagnostics_item);
@@ -25,13 +25,13 @@ void notificationDispatcher(cJSON* packet, ModuleContext* data) {
   char* method = LSP_getPacketMethod(packet);
   cJSON* params = cJSON_GetObjectItem(packet, "params");
 
-  // LSP-19: $/progress is a notification (no id — answering would violate the
-  // spec) and carries no uri: drop before the file lookup, which could never resolve it.
+ // $/progress is a notification (no id — answering would violate the
+ // Spec) and carries no uri: drop before the file lookup, which could never resolve it.
   if (strcmp(method, "$/progress") == 0) {
     return;
   }
 
-  // fetch computed data
+ // Fetch computed data
   int index = getIndexFileContainerForUri(data, params);
   if (index == -1) {
     notifyUser(NULL, LOG_DEBUG, "LSP Notification: Couldn't find the file for the current packet.");

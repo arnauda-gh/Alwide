@@ -4,7 +4,7 @@ Char_U8 unicode_to_utf8(Unicode c) {
   Char_U8 ch = {{0, 0, 0, 0}};
 
   if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
-    /* DM-07: out-of-range codepoints and UTF-16 surrogates → '?': pre-fix, out-of-range fell through
+ /* Out-of-range codepoints and UTF-16 surrogates → '?': pre-fix, out-of-range fell through
        to a NUL written to disk and surrogates encoded as WTF-8. 0x00 stays encodable (filtered upstream). */
     ch.t[0] = '?';
     return ch;
@@ -54,7 +54,7 @@ Unicode utf8_to_unicode(Char_U8 ch) {
 int utf8_size(Char_U8 ch) {
   unsigned char b = (unsigned char)ch.t[0];
 
-  /* DM-17: strict lead-byte classification — invalid leads (stray continuations 0x80-0xBF, overlongs
+ /* Strict lead-byte classification — invalid leads (stray continuations 0x80-0xBF, overlongs
      0xC0-0xC1, 5/6-byte forms 0xF5-0xFF) report length 1, routing them to the '?' replacement path, not byte-cache inflation. */
   if (b < 0x80) {
     return 1;

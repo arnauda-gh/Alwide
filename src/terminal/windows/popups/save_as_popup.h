@@ -4,7 +4,7 @@
 #include "../../../core/editor_context.h"
 
 // Save-as completion callback, invoked exactly once when the popup resolves: saved=true — saved under the typed
-// name (status EXIST); saved=false — cancelled, buffer untouched. NOT invoked while the user keeps retrying.
+// Name (status EXIST); saved=false — cancelled, buffer untouched. NOT invoked while the user keeps retrying.
 typedef void (*SaveAsDoneFn)(EditorContext* ctx, int file_index, bool saved);
 
 // Opens the strong-focus filename-input popup for the buffer at file_index

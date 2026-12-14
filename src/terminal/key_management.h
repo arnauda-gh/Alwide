@@ -9,54 +9,54 @@
  *
  * --- 1. Bit-Packed Key Implementation ---
  * All terminal input (Kitty Protocol, ANSI escapes, and Legacy bytes) is unified into
- * a single 32-bit 'int key' using the following bitfield layout:
+ * A single 32-bit 'int key' using the following bitfield layout:
  *
- * Bits 0-23  [24b] : Codepoint / Keycode (Unicode character or Ncurses KEY_*)
- * Bit 24     [ 1b] : Shift Modifier (K_MOD_SHIFT)
- * Bit 25     [ 1b] : Alt Modifier (K_MOD_ALT)
- * Bit 26     [ 1b] : Ctrl Modifier (K_MOD_CTRL)
- * Bit 27     [ 1b] : Super (Windows/Cmd) Modifier (K_MOD_SUPER)
- * Bit 28     [ 1b] : Special Flag (K_FLAG_SPECIAL):
- *                    1 = Action/Command (Routing to runSpecialKeyHandler)
- *                    0 = Character (Routing to handleCharBufferInsertion)
- * Bit 29     [ 1b] : Release Flag (K_FLAG_RELEASE):
- *                    1 = Key Release event
- *                    0 = Key Press/Repeat event
+ * Bits 0-23 [24b]: Codepoint / Keycode (Unicode character or Ncurses KEY_*)
+ * Bit 24 [ 1b]: Shift Modifier (K_MOD_SHIFT)
+ * Bit 25 [ 1b]: Alt Modifier (K_MOD_ALT)
+ * Bit 26 [ 1b]: Ctrl Modifier (K_MOD_CTRL)
+ * Bit 27 [ 1b]: Super (Windows/Cmd) Modifier (K_MOD_SUPER)
+ * Bit 28 [ 1b]: Special Flag (K_FLAG_SPECIAL):
+ * 1 = Action/Command (Routing to runSpecialKeyHandler)
+ * 0 = Character (Routing to handleCharBufferInsertion)
+ * Bit 29 [ 1b]: Release Flag (K_FLAG_RELEASE):
+ * 1 = Key Release event
+ * 0 = Key Press/Repeat event
  *
  * --- 2. Input Workflow ---
  * The main loop in src/main.c orchestrates the following flow:
  *
- *   [Main Loop] -> calls readNextInput(&ctx)
- *      |
- *      +--> [Step A: getch()]
- *      |    Polls Ncurses input stream (timeout: 20ms).
- *      |
- *      +--> [Step B: Kitty/ANSI Parsing]
- *      |    If byte is ESC (27), enters kitty_parse_sequence().
- *      |    - Modern (Kitty): Parses CSI ... u sequences for precise modifier/release info.
- *      |    - ANSI: Parses legacy CSI (e.g., [A) for standard arrows/function keys.
- *      |    - Returns a unified 'int key'.
- *      |
- *      +--> [Step C: UTF-8 Manual Decoding]
- *      |    If Step B fails and byte has bit 7 set (>=128), manually decodes
- *      |    multibyte UTF-8 sequences from the Ncurses stream to prevent IO corruption.
- *      |
- *      +--> [Step D: Legacy Normalization]
- *      |    If Step C fails, calls normalize_legacy().
- *      |    - Maps ASCII Controls (1-31) to K_MOD_CTRL | [char].
- *      |    - Maps Ncurses keycodes (KEY_UP, etc.) to Special Unified Keys.
- *      |
- *   [Main Loop] -> calls dispatchInput(ctx, key)
- *      |
- *      +--> [Routing]
- *           - If K_IS_SPECIAL(key): routes to runSpecialKeyHandler (Commands).
- *           - Else: routes to handleCharBufferInsertion (Typing).
+ * [Main Loop] -> calls readNextInput(&ctx)
+ * |
+ * +--> [Step A: getch()]
+ * | Polls Ncurses input stream (timeout: 20ms).
+ * |
+ * +--> [Step B: Kitty/ANSI Parsing]
+ * | If byte is ESC (27), enters kitty_parse_sequence().
+ * | - Modern (Kitty): Parses CSI... u sequences for precise modifier/release info.
+ * | - ANSI: Parses legacy CSI (e.g., [A) for standard arrows/function keys.
+ * | - Returns a unified 'int key'.
+ * |
+ * +--> [Step C: UTF-8 Manual Decoding]
+ * | If Step B fails and byte has bit 7 set (>=128), manually decodes
+ * | multibyte UTF-8 sequences from the Ncurses stream to prevent IO corruption.
+ * |
+ * +--> [Step D: Legacy Normalization]
+ * | If Step C fails, calls normalize_legacy().
+ * | - Maps ASCII Controls (1-31) to K_MOD_CTRL | [char].
+ * | - Maps Ncurses keycodes (KEY_UP, etc.) to Special Unified Keys.
+ * |
+ * [Main Loop] -> calls dispatchInput(ctx, key)
+ * |
+ * +--> [Routing]
+ * - If K_IS_SPECIAL(key): routes to runSpecialKeyHandler (Commands).
+ * - Else: routes to handleCharBufferInsertion (Typing).
  *
  * --- 3. Fallback Mechanism ---
  * 1. Tier 1 (Kitty Protocol): Primary choice. Provides full modifier state and release
- *    events for all keys. Active if the terminal supports it.
+ * Events for all keys. Active if the terminal supports it.
  * 2. Tier 2 (ANSI Sequences): Fallback for standard terminals. Handles simple
- *    combinations (e.g., Shift+Arrow) using Ncurses translation.
+ * Combinations (e.g., Shift+Arrow) using Ncurses translation.
  * 3. Tier 3 (ASCII/Legacy): Final fallback. Maps Ctrl+Key (1-26) and raw bytes.
  *
  */
@@ -148,7 +148,7 @@
 #ifndef BUTTON7_PRESSED
 #define BUTTON7_PRESSED 0x80000000
 #endif
-/* TM-14: 32-bit ncurses lacks BUTTON8/9_PRESSED (the 64-bit fallback truncates to 0; `2 << 35` is UB on
+/* 32-bit ncurses lacks BUTTON8/9_PRESSED (the 64-bit fallback truncates to 0; `2 << 35` is UB on
    newer ncurses) — use the unused triple-click bits 29/24 (never set: the app parses SGR/X10 itself; gated to PRESS at the use site). */
 #ifdef BUTTON8_PRESSED
 #undef BUTTON8_PRESSED

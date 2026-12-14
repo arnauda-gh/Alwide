@@ -59,8 +59,8 @@ ParserContainer* getParserForLanguage(ParserList* list, char* language) {
 
 TSQuery* loadQueries(const ParserContainer* container, char path[PATH_MAX], uint32_t* error_offset,
                      TSQueryError* error_type) {
-  // TS-06: init *length -- loadFullFile leaves it untouched on failure; ts_query_new on a
-  // NULL source with garbage length derefs NULL, with 0 it silently drops highlighting.
+ // Init *length -- loadFullFile leaves it untouched on failure; ts_query_new on a
+ // NULL source with garbage length derefs NULL, with 0 it silently drops highlighting.
   long length = 0;
   char* source = loadFullFile(path, &length);
   if (source == NULL) {
@@ -72,84 +72,84 @@ TSQuery* loadQueries(const ParserContainer* container, char path[PATH_MAX], uint
 }
 
 void getTSLanguageFromString(const TSLanguage** lang, char* language) {
-  // ADD_NEW_LANGUAGE
+ // ADD_NEW_LANGUAGE
   if (strcmp(language, "c") == 0) {
-    *lang = tree_sitter_c();
+ *lang = tree_sitter_c();
   }
   else if (strcmp(language, "python") == 0) {
-    *lang = tree_sitter_python();
+ *lang = tree_sitter_python();
   }
   else if (strcmp(language, "markdown") == 0) {
-    *lang = tree_sitter_markdown();
+ *lang = tree_sitter_markdown();
   }
   else if (strcmp(language, "markdown_inline") == 0) {
-    *lang = tree_sitter_markdown_inline();
+ *lang = tree_sitter_markdown_inline();
   }
   else if (strcmp(language, "java") == 0) {
-    *lang = tree_sitter_java();
+ *lang = tree_sitter_java();
   }
   else if (strcmp(language, "cpp") == 0) {
-    *lang = tree_sitter_cpp();
+ *lang = tree_sitter_cpp();
   }
   else if (strcmp(language, "c-sharp") == 0) {
-    *lang = tree_sitter_c_sharp();
+ *lang = tree_sitter_c_sharp();
   }
   else if (strcmp(language, "make") == 0) {
-    *lang = tree_sitter_make();
+ *lang = tree_sitter_make();
   }
   else if (strcmp(language, "css") == 0) {
-    *lang = tree_sitter_css();
+ *lang = tree_sitter_css();
   }
   else if (strcmp(language, "dart") == 0) {
-    *lang = tree_sitter_dart();
+ *lang = tree_sitter_dart();
   }
   else if (strcmp(language, "go") == 0) {
-    *lang = tree_sitter_go();
+ *lang = tree_sitter_go();
   }
   else if (strcmp(language, "javascript") == 0) {
-    *lang = tree_sitter_javascript();
+ *lang = tree_sitter_javascript();
   }
   else if (strcmp(language, "json") == 0) {
-    *lang = tree_sitter_json();
+ *lang = tree_sitter_json();
   }
   else if (strcmp(language, "bash") == 0) {
-    *lang = tree_sitter_bash();
+ *lang = tree_sitter_bash();
   }
   else if (strcmp(language, "query") == 0) {
-    *lang = tree_sitter_query();
+ *lang = tree_sitter_query();
   }
   else if (strcmp(language, "vhdl") == 0) {
-    *lang = tree_sitter_vhdl();
+ *lang = tree_sitter_vhdl();
   }
   else if (strcmp(language, "lua") == 0) {
-    *lang = tree_sitter_lua();
+ *lang = tree_sitter_lua();
   }
   else if (strcmp(language, "asm") == 0) {
-    *lang = tree_sitter_asm();
+ *lang = tree_sitter_asm();
   }
   else if (strcmp(language, "html") == 0) {
-    *lang = tree_sitter_html();
+ *lang = tree_sitter_html();
   }
   else if (strcmp(language, "latex") == 0) {
-    *lang = tree_sitter_latex();
+ *lang = tree_sitter_latex();
   }
   else if (strcmp(language, "ini") == 0) {
-    *lang = tree_sitter_ini();
+ *lang = tree_sitter_ini();
   }
   else if (strcmp(language, "yaml") == 0 || strcmp(language, "yml") == 0) {
-    *lang = tree_sitter_yaml();
+ *lang = tree_sitter_yaml();
   }
   else {
-    *lang = NULL;
+ *lang = NULL;
   }
 }
 
 
 bool loadNewParser(ParserContainer* container, char* language) {
-  // Set file name
+ // Set file name
   snprintf(container->lang_id, sizeof(container->lang_id), "%s", language);
 
-  // Getting TSLanguage
+ // Getting TSLanguage
   getTSLanguageFromString(&container->lang, language);
 
   if (container->lang == NULL) {
@@ -159,13 +159,13 @@ bool loadNewParser(ParserContainer* container, char* language) {
     return false;
   }
 
-  // Fetching the folder where to load theme and queries.
+ // Fetching the folder where to load theme and queries.
   char* load_path_raw = cJSON_GetStringValue(cJSON_GetObjectItem(config, "default_path"));
   char load_path[PATH_MAX];
   resolvePath(load_path, sizeof(load_path), load_path_raw);
 
   char path[PATH_MAX];
-  // Loading Theme
+ // Loading Theme
   snprintf(path, sizeof(path), "%s/theme", load_path);
 
   bool load_result = getThemeFromFile(path, &container->theme_list);
@@ -175,11 +175,11 @@ bool loadNewParser(ParserContainer* container, char* language) {
     return false;
   }
 
-  // Queries
+ // Queries
   snprintf(path, sizeof(path), "%s/queries/highlights-%s.scm", load_path, container->lang_id);
 
-  // TS-06: init so the graceful branch below (printQueryLoadError) never reads
-  // uninitialized locals when loadQueries bails out on a missing/unreadable file.
+ // Init so the graceful branch below (printQueryLoadError) never reads
+ // Uninitialized locals when loadQueries bails out on a missing/unreadable file.
   uint32_t error_offset = 0;
   TSQueryError error_type = TSQueryErrorNone;
   container->queries = loadQueries(container, path, &error_offset, &error_type);
@@ -191,10 +191,10 @@ bool loadNewParser(ParserContainer* container, char* language) {
     return false;
   }
 
-  // Setup regex map for #match? predicate
+ // Setup regex map for #match? predicate
   initRegexMap(&container->regex_map);
 
-  // Post processing
+ // Post processing
   initColorsForTheme(container->theme_list, &color_index, &color_pair);
 
   container->parser = ts_parser_new();
@@ -219,8 +219,8 @@ void onStateChangeTS(Action action, TS_Data* data) {
     return;
   }
 
-  // TS-14: skip ACTION_NONE -- actionToChangeDescriptor fills the descriptor only for
-  // INSERT/DELETE/DELETE_ONE, so a no-op would apply an unset descriptor to the tree.
+ // Skip ACTION_NONE -- actionToChangeDescriptor fills the descriptor only for
+ // INSERT/DELETE/DELETE_ONE, so a no-op would apply an unset descriptor to the tree.
   if (action.action == ACTION_NONE) {
     return;
   }
@@ -248,7 +248,7 @@ char read_buffer[CHAR_CHUNK_SIZE_TSINPUT * 4];
 
 const char* internalReaderForTree(void* payload, uint32_t byte_index, TSPoint position, uint32_t* bytes_read) {
   PayloadInternalReader* values = payload;
-  *bytes_read =
+ *bytes_read =
     readNu8CharAtPosition(&values->cursor, position.row, position.column, read_buffer, CHAR_CHUNK_SIZE_TSINPUT);
   return read_buffer;
 }
@@ -274,7 +274,7 @@ void parseTree(FileNode** root, History** history_frame, TS_Data* highlight_data
   highlight_data->tree = ts_parser_parse(parser->parser, highlight_data->tree, input);
   ts_tree_delete(old_tree);
 
-  *old_history_frame = *history_frame;
+ *old_history_frame = *history_frame;
 }
 
 
@@ -290,8 +290,8 @@ void destroyRegexMap(RegexMap* regex_map) {
   free(regex_map->items);
 }
 
-// TS-11: compile into a temp regex_t and check rc first -- an unchecked regcomp leaves an
-// uninitialized map slot that getRegexForRegexId would hand to regexec (UB).
+// Compile into a temp regex_t and check rc first -- an unchecked regcomp leaves an
+// Uninitialized map slot that getRegexForRegexId would hand to regexec (UB).
 bool addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_t regex_id) {
   regex_t tmp;
   int rc = regcomp(&tmp, pattern, REG_EXTENDED);
@@ -313,7 +313,7 @@ bool addRegexPatternToRegexMap(RegexMap* regex_map, const char* pattern, uint32_
 bool getRegexForRegexId(const RegexMap* regex_map, uint32_t regex_id, regex_t* regex) {
   for (int i = 0; i < regex_map->size; i++) {
     if (regex_map->items[i].regex_id == regex_id) {
-      *regex = regex_map->items[i].regex;
+ *regex = regex_map->items[i].regex;
       return true;
     }
   }

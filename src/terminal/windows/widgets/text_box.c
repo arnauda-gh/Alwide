@@ -14,10 +14,10 @@ void renderTextBuffer(WINDOW* w, TextBuffer* tb, int offset_x, int offset_y, int
   int tab_size = tb->feature ? tb->feature->tabulation.size : 4;
   if (tab_size <= 0) tab_size = 4;
 
-  // 1. Draw the text buffer using printToWindow
+ // 1. Draw the text buffer using printToWindow
   printToWindow(w, full_text, -1, offset_x, offset_y, line_length, max_line_number, tab_size);
 
-  // 2. Draw selection or simulated cursor
+ // 2. Draw selection or simulated cursor
   char* prefix = dumpSelection(start, tb->cursor);
   int cur_r = 0;
   int cur_c = 0;
@@ -25,22 +25,22 @@ void renderTextBuffer(WINDOW* w, TextBuffer* tb, int offset_x, int offset_y, int
   countStringFrame(prefix, strlen(prefix), &cur_r, &cur_c, &wrap_w, tab_size);
 
   if (cursor_is_disabled(tb->select_cursor)) {
-    // Single cursor
+ // Single cursor
     int target_x = offset_x + cur_c;
     int target_y = offset_y + cur_r;
-    // Ensure we don't draw out of bounds
+ // Ensure we don't draw out of bounds
     if (max_line_number == 0 || cur_r < max_line_number) {
       mvwchgat(w, target_y, target_x, 1, A_REVERSE, INFO_COLOR_PAIR, NULL);
     }
   } else {
-    // Selection highlight
+ // Selection highlight
     char* select_prefix = dumpSelection(start, tb->select_cursor);
     int sel_r = 0;
     int sel_c = 0;
     int sel_wrap_w = line_length;
     countStringFrame(select_prefix, strlen(select_prefix), &sel_r, &sel_c, &sel_wrap_w, tab_size);
 
-    // Highlight characters between (cur_r, cur_c) and (sel_r, sel_c)
+ // Highlight characters between (cur_r, cur_c) and (sel_r, sel_c)
     int start_r = cur_r < sel_r ? cur_r : sel_r;
     int end_r = cur_r > sel_r ? cur_r : sel_r;
     int start_c = cur_r < sel_r ? cur_c : (cur_r > sel_r ? sel_c : (cur_c < sel_c ? cur_c : sel_c));

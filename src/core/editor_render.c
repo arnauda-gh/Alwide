@@ -9,15 +9,15 @@
 
 void runGuiUpdate(EditorContext* ctx) {
   FileContainer* fc = &ctx->files[ctx->current_file_index];
-  // Refresh Editor Windows vars
+ // Refresh Editor Windows vars
   if (ctx->gui_context.edw_context.refresh_edw == true) {
     whd_reset(&ctx->highlight_descriptor);
 
-    // calculate tree_sitter Highlight
+ // Calculate tree_sitter Highlight
     TS_highlightCurrentFile(&fc->highlight_data, ctx->gui_context.edw_context.ftw, fc->screen_x, fc->screen_y,
                             fc->cursor, &ctx->highlight_descriptor);
 
-    // add lsp highlights
+ // Add lsp highlights
     LSP_highlightCurrentFile(&fc->lsp_datas, fc->cursor, &ctx->highlight_descriptor, &ctx->gui_context);
   }
 

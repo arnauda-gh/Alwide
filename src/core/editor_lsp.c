@@ -28,9 +28,9 @@ void handleLspServers(EditorContext* ctx, int* key) {
   while (cell != NULL) {
     ModuleContext payload = buildModuleContext(ctx);
     while (LSP_dispatchOnReceive(&cell->lsp_server, dispatcher, &payload)) {
-      // Refresh payload in case of realloc during dispatch
+ // Refresh payload in case of realloc during dispatch
       if (*key == ERR) {
-        *key = ONLY_REPAINT_INPUT;
+ *key = ONLY_REPAINT_INPUT;
       }
       payload = buildModuleContext(ctx);
     }
@@ -62,8 +62,8 @@ void waitForLspResponse(EditorContext* ctx, int timeout_ms) {
     usleep(5000); // 5ms
   }
 
-  // LSP-04: wait timed out with formatting in flight — drop the pending contexts
-  // so the late answer hits the orphan path (LSP-01); no $/cancelRequest sent.
+ // Wait timed out with formatting in flight — drop the pending contexts
+ // So the late answer hits the orphan path; no $/cancelRequest sent.
   if (timed_out) {
     FileContainer* fc = &ctx->files[ctx->current_file_index];
     int dropped = 0;
@@ -83,7 +83,7 @@ void waitForLspResponse(EditorContext* ctx, int timeout_ms) {
 }
 
 void askOnCharTypeLspInfos(EditorContext* ctx, int key, FileContainer* fc, Cursor* cursor) {
-  /* Only ask for LSP info on pure printable characters (Bits 0-23) */
+ /* Only ask for LSP info on pure printable characters (Bits 0-23) */
   int codepoint = K_CODE(key);
   assert(codepoint == key);
   bool hasAsked = askSignatureHelpOnChar(ctx, codepoint, fc, cursor); // priority 1

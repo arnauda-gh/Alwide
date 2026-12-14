@@ -25,7 +25,7 @@ static int find_clicked_tab_index(gui_Context* gui, FileContainer* files, int fi
                                   const MEVENT* m);
 
 /* -------------------------------------------------------------------------- */
-/*                                Mouse Helpers                               */
+/* Mouse Helpers */
 /* -------------------------------------------------------------------------- */
 
 static inline bool is_left_click_pressed(const MEVENT* m) { return m->bstate & BUTTON1_PRESSED; }
@@ -42,8 +42,8 @@ static inline bool is_right_click_action(const MEVENT* m) { return is_right_clic
 
 static inline bool is_scroll_up(const MEVENT* m) { return m->bstate & BUTTON4_PRESSED; }
 static inline bool is_scroll_down(const MEVENT* m) {
-  // TODO: Support scroll-down on ncurses builds without BUTTON5_*.
-  // macOS system ncurses does not expose BUTTON5_PRESSED.
+ // TODO: Support scroll-down on ncurses builds without BUTTON5_*.
+ // MacOS system ncurses does not expose BUTTON5_PRESSED.
   #ifdef BUTTON5_PRESSED
     return m->bstate & BUTTON5_PRESSED;
   #else
@@ -59,7 +59,7 @@ static inline bool is_shift_active(const MEVENT* m) { return m->bstate & BUTTON_
 static inline bool is_ctrl_active(const MEVENT* m) { return m->bstate & BUTTON_CTRL; }
 
 /* -------------------------------------------------------------------------- */
-/*                               Internal Utils                               */
+/* Internal Utils */
 /* -------------------------------------------------------------------------- */
 
 bool isClickInsideWindow(WINDOW* w, MEVENT* m_event) {
@@ -83,7 +83,7 @@ static Cursor calculate_cursor_from_click(const Cursor* current, const MEVENT* m
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               Main Handlers                                */
+/* Main Handlers */
 /* -------------------------------------------------------------------------- */
 
 static void handle_file_explorer_interaction(EditorContext* ctx) {
@@ -113,7 +113,7 @@ static void handle_editor_interaction(EditorContext* ctx) {
   gui_Context* gui = &ctx->gui_context;
   FileContainer* fc = &ctx->files[ctx->current_file_index];
 
-  // Main editor window interaction
+ // Main editor window interaction
   if (is_left_click_pressed(&ctx->m_event)) {
     if (gui->focused_panel != PANEL_EDITOR) {
       gui_updateFEW(&ctx->gui_context);
@@ -143,7 +143,7 @@ void handleClick(EditorContext* ctx) {
   gui_Context* gui = &ctx->gui_context;
   int edw_start_x = getbegx(gui->edw_context.lnw);
 
-  // Dispatch based on click location or current focus
+ // Dispatch based on click location or current focus
   bool click_in_explorer = (ctx->m_event.x < edw_start_x && gui->focus_w == NULL) ||
                            (gui->few_context.few != NULL && gui->focus_w == gui->few_context.few);
 
@@ -160,7 +160,7 @@ void handleClick(EditorContext* ctx) {
     handle_editor_interaction(ctx);
   }
 
-  // Cleanup drag state
+ // Cleanup drag state
   if (is_left_click_released(&ctx->m_event) || is_left_click(&ctx->m_event)) {
     gui->focus_w = NULL;
     ctx->mouse_drag = false;
@@ -168,7 +168,7 @@ void handleClick(EditorContext* ctx) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               Editor Handlers                              */
+/* Editor Handlers */
 /* -------------------------------------------------------------------------- */
 
 static void handle_editor_cursor_action(gui_Context* gui_context, Cursor* cursor, Cursor* select_cursor,
@@ -181,11 +181,11 @@ static void handle_editor_cursor_action(gui_Context* gui_context, Cursor* cursor
     Cursor target = calculate_cursor_from_click(cursor, m_event, screen_x, screen_y, off_x, off_y, tab_size);
 
     if (!cursor_is_disabled(*select_cursor)) {
-      *cursor = target;
+ *cursor = target;
     }
     else if (cursor_ne(*cursor, target)) {
-      *select_cursor = *cursor;
-      *cursor = target;
+ *select_cursor = *cursor;
+ *cursor = target;
     }
     setDesiredColumn(*cursor, desired_column);
     gui_closeEDWPopup(gui_context);
@@ -193,7 +193,7 @@ static void handle_editor_cursor_action(gui_Context* gui_context, Cursor* cursor
 
   if (is_left_click_pressed(m_event)) {
     setSelectCursorOff(cursor, select_cursor, SELECT_OFF_RIGHT);
-    *cursor = calculate_cursor_from_click(cursor, m_event, screen_x, screen_y, off_x, off_y, tab_size);
+ *cursor = calculate_cursor_from_click(cursor, m_event, screen_x, screen_y, off_x, off_y, tab_size);
     setDesiredColumn(*cursor, desired_column);
     gui_closeEDWPopup(gui_context);
   }
@@ -210,22 +210,22 @@ static void handle_editor_scrolling(gui_Context* gui, int* screen_x, int* screen
 
   if (is_scroll_up(m) || is_scroll_left(m)) {
     if (is_scroll_left(m) || shifted) {
-      *screen_x = (*screen_x > SCROLL_SPEED) ? *screen_x - SCROLL_SPEED : 1;
+ *screen_x = (*screen_x > SCROLL_SPEED) ? *screen_x - SCROLL_SPEED: 1;
     }
     else {
-      *screen_y = (*screen_y > SCROLL_SPEED) ? *screen_y - SCROLL_SPEED : 1;
+ *screen_y = (*screen_y > SCROLL_SPEED) ? *screen_y - SCROLL_SPEED: 1;
     }
     gui_updateEDW(gui);
   }
   else if (is_scroll_down(m) || is_scroll_right(m)) {
     if (is_scroll_right(m) || shifted) {
-      *screen_x += SCROLL_SPEED;
+ *screen_x += SCROLL_SPEED;
     }
     else {
-      *screen_y += SCROLL_SPEED;
+ *screen_y += SCROLL_SPEED;
       FileIdentifier last = tryToReachAbsRow(cursor->file_id, *screen_y + 2);
       if (*screen_y + 2 != last.absolute_row) {
-        *screen_y = (last.absolute_row > 2) ? last.absolute_row - 2 : 1;
+ *screen_y = (last.absolute_row > 2) ? last.absolute_row - 2: 1;
       }
     }
     gui_updateEDW(gui);
@@ -279,12 +279,12 @@ static void handle_editor_content_interaction(gui_Context* gui, int screen_x, in
   }
 
   if (is_ctrl_active(m)) {
-    // Ctrl + Click for Goto Definition
+ // Ctrl + Click for Goto Definition
     if (is_left_click(m)) {
       LSP_requestGoto(lsp, file->io_file.path_abs, LSP_pos_from_cursor(lsp, hover_cursor), LSP_GOTO_DEFINITION);
     }
 
-    // Hover information
+ // Hover information
     if (gui->edw_context.pow_owner != GOTO_CHOICE) {
       LSP_Hover* hover = &file->lsp_datas.computed->hover;
       bool already_hovering = false;
@@ -310,7 +310,7 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
                        int* screen_y, MEVENT* m, bool mouse_drag, FileContainer* file, WindowHighlightDescriptor* whd) {
   gui_Context* gui = &ctx->gui_context;
 
-  // Track status bar button hover state
+ // Track status bar button hover state
   bool currently_hovered = false;
   if (gui->edw_context.show_sbw && gui->edw_context.sbw != NULL && isClickInsideWindow(gui->edw_context.sbw, m)) {
     int beg_x = getbegx(gui->edw_context.sbw);
@@ -328,7 +328,7 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
     gui_updateEDW(gui);
   }
 
-  // Handle click on status bar / button
+ // Handle click on status bar / button
   if (gui->edw_context.show_sbw && isClickInsideWindow(gui->edw_context.sbw, m)) {
     if (is_left_click_pressed(m)) {
       ctx->mouse_drag = false;
@@ -353,7 +353,7 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
     m->y = off_y;
   }
 
-  // Interaction chain (matches original else-if logic)
+ // Interaction chain (matches original else-if logic)
   if (isClickInsideWindow(gui->edw_context.lnw, m)) {
     if (handle_editor_lnw_interaction(gui, *screen_y, m, file, whd)) {
       return;
@@ -372,14 +372,14 @@ void handleEditorClick(EditorContext* ctx, Cursor* cursor, Cursor* select_cursor
   }
   else if (gui->edw_context.show_pow == true &&
            (gui->edw_context.pow_owner == DIAGNOSTICS || gui->edw_context.pow_owner == HOVER_DIAGNOSTICS)) {
-    // TM-17(c): an outside event dismisses the diagnostics/hover popup;
-    // gui_closeEDWPopup is the real close and is a no-op for other owners.
+ // An outside event dismisses the diagnostics/hover popup;
+ // Gui_closeEDWPopup is the real close and is a no-op for other owners.
     gui_closeEDWPopup(gui);
   }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                Tab Handlers                                */
+/* Tab Handlers */
 /* -------------------------------------------------------------------------- */
 
 static int find_clicked_tab_index(gui_Context* gui, FileContainer* files, int file_count, int current_file,
@@ -401,7 +401,7 @@ static int find_clicked_tab_index(gui_Context* gui, FileContainer* files, int fi
     int name_len = strlen(name);
     int sep_len = strlen(FILE_NAME_SEPARATOR);
 
-    // Check if we hit the right boundary
+ // Check if we hit the right boundary
     if (x_cursor + name_len + sep_len > COLS && m->x > COLS - 4) {
       ofw->current_file_offset++;
       ofw->refresh_ofw = true;
@@ -441,14 +441,14 @@ void handleOpenedFileClick(gui_Context* gui, FileContainer* files, int* file_cou
   if (is_left_click_pressed(&m)) {
     int clicked = find_clicked_tab_index(gui, files, *file_count, *current_file, &m);
     if (clicked != -1) {
-      *current_file = clicked;
-      *refresh_local_vars = true;
+ *current_file = clicked;
+ *refresh_local_vars = true;
       gui_updateOFW(gui);
     }
     return;
   }
 
-  // Handle tab reordering via drag
+ // Handle tab reordering via drag
   if (m.bstate == NO_EVENT_MOUSE && mouse_drag) {
     int target = find_clicked_tab_index(gui, files, *file_count, *current_file, &m);
     if (target != -1 && target != *current_file) {
@@ -456,21 +456,21 @@ void handleOpenedFileClick(gui_Context* gui, FileContainer* files, int* file_cou
       files[target] = files[*current_file];
       files[*current_file] = tmp;
 
-      *current_file = target;
-      *refresh_local_vars = true;
+ *current_file = target;
+ *refresh_local_vars = true;
       gui_updateOFW(gui);
     }
   }
 }
 
 /* -------------------------------------------------------------------------- */
-/*                           File Explorer Handlers                           */
+/* File Explorer Handlers */
 /* -------------------------------------------------------------------------- */
 
 static bool find_explorer_item(ExplorerFolder* folder, int* y_rel, ExplorerFolder** res_folder, int* file_idx) {
   if (*y_rel == 0) {
-    *res_folder = folder;
-    *file_idx = -1;
+ *res_folder = folder;
+ *file_idx = -1;
     return true;
   }
   (*y_rel)--;
@@ -487,8 +487,8 @@ static bool find_explorer_item(ExplorerFolder* folder, int* y_rel, ExplorerFolde
 
   for (int i = 0; i < folder->file_count; i++) {
     if (*y_rel == 0) {
-      *res_folder = folder;
-      *file_idx = i;
+ *res_folder = folder;
+ *file_idx = i;
       return true;
     }
     (*y_rel)--;
@@ -509,7 +509,7 @@ void handleFileExplorerClick(EditorContext* ctx) {
   gui_Context* gui = &ctx->gui_context;
   ExplorerFolder* pwd = &ctx->pwd;
 
-  // Scrolling and Resizing
+ // Scrolling and Resizing
   if (is_scroll_up(&m) || is_scroll_left(&m)) {
     if (is_scroll_left(&m) || is_shift_active(&m)) {
       gui_resizeFEW(gui, few->few_width + 1);
@@ -546,13 +546,13 @@ void handleFileExplorerClick(EditorContext* ctx) {
     return;
   }
 
-  // Selection
+ // Selection
   if (is_left_click_pressed(&m)) {
     few->few_selected_line = few->few_y_offset + m.y + 1;
     gui_updateFEW(gui);
   }
 
-  // Activation (Open file / Toggle folder)
+ // Activation (Open file / Toggle folder)
   if (is_left_double_click(&m)) {
     ExplorerFolder* res_folder;
     int res_index;
@@ -571,7 +571,7 @@ void handleFileExplorerClick(EditorContext* ctx) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               Popup Dispatch                               */
+/* Popup Dispatch */
 /* -------------------------------------------------------------------------- */
 
 bool dispatchInputToTPW(EditorContext* ctx, int key) {
@@ -581,25 +581,25 @@ bool dispatchInputToTPW(EditorContext* ctx, int key) {
       bool in_window = (key == H_KEY_MOUSE) ? isClickInsideWindow(popup->tpw, &ctx->m_event) : false;
 
       if (key != H_KEY_MOUSE || in_window) {
-        // if in window or key input
+ // If in window or key input
 
-        // default esc sequence to close popup.
+ // Default esc sequence to close popup.
         if (popup->closable && (key == H_KEY_ESCAPE || key == K_SPECIAL(K_MOD_CTRL, '['))) {
           gui_closeTPW(&ctx->gui_context, popup);
           return true;
         }
 
-        // dispatch to the custom input function.
+ // Dispatch to the custom input function.
         if (popup->on_input(popup, key, &ctx->m_event, popup->payload)) {
           return true;
         }
       }
       else if (key == H_KEY_MOUSE && !in_window) {
 
-        // if mouse event but not in window close if needed.
+ // If mouse event but not in window close if needed.
         if (popup->closable && is_left_click_pressed(&ctx->m_event)) {
           gui_closeTPW(&ctx->gui_context, popup);
-          // we don't consume the mouse event.
+ // We don't consume the mouse event.
           return false;
         }
       }

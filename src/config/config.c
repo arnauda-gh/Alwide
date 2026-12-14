@@ -68,7 +68,7 @@ cJSON* loadConfig(bool allow_cwd_assets) {
       return NULL;
     }
 
-    // Determine the best default path for assets by checking for languages-features.json
+ // Determine the best default path for assets by checking for languages-features.json
     char default_assets_path[PATH_MAX];
     char check_path[PATH_MAX];
 
@@ -78,8 +78,8 @@ cJSON* loadConfig(bool allow_cwd_assets) {
     else {
       bool cwd_hit = false;
       if (allow_cwd_assets) {
-        /* CO-05: CWD ./assets is an explicit developer opt-in (CLI --dev-assets), never a
-         * build-mode default -- an untrusted repo must not pin its own assets into the config. */
+ /* CWD./assets is an explicit developer opt-in (CLI --dev-assets), never a
+ * Build-mode default -- an untrusted repo must not pin its own assets into the config. */
         char cwd[PATH_MAX];
         if (access("assets/languages-features.json", F_OK) == 0 && getcwd(cwd, sizeof(cwd)) != NULL) {
           snprintf(default_assets_path, sizeof(default_assets_path), "%s/assets", cwd);
@@ -87,13 +87,13 @@ cJSON* loadConfig(bool allow_cwd_assets) {
         }
       }
       if (!cwd_hit) {
-        // 2. Check user config
+ // 2. Check user config
         snprintf(check_path, sizeof(check_path), "%s/.config/alwide/languages-features.json", home);
         if (access(check_path, F_OK) == 0) {
           snprintf(default_assets_path, sizeof(default_assets_path), "~/.config/alwide");
         }
 #ifdef DATADIR
-        // 3. Check system-wide assets
+ // 3. Check system-wide assets
         else {
           snprintf(check_path, sizeof(check_path), "%s/languages-features.json", DATADIR);
           if (access(check_path, F_OK) == 0) {
@@ -154,8 +154,8 @@ cJSON* loadConfig(bool allow_cwd_assets) {
 
   free(file_content);
 
-  /* CO-05: re-check ALWIDE_ASSETS_PATH every run, not just first-run generation; it overrides
-   * only a stale/missing baked default_path -- a valid baked dir keeps precedence (e2e fixture injection). */
+ /* Re-check ALWIDE_ASSETS_PATH every run, not just first-run generation; it overrides
+ * Only a stale/missing baked default_path -- a valid baked dir keeps precedence (e2e fixture injection). */
   if (json != NULL && assets_env != NULL && assets_env[0] != '\0') {
     const char* baked = cJSON_GetStringValue(cJSON_GetObjectItem(json, "default_path"));
     bool baked_valid = false;

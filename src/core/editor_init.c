@@ -27,8 +27,8 @@ void initDefaultContext(int file_count, EditorContext* ctx) {
 }
 
 void setupFileExplorer(EditorContext* ctx) {
-  /* CO-17: trust the real cwd over $PWD (stale/spoofable); $PWD only when
-   * getcwd fails and it validates as a directory. */
+ /* Trust the real cwd over $PWD (stale/spoofable); $PWD only when
+ * Getcwd fails and it validates as a directory. */
   char cwd[PATH_MAX];
   char* dir_path = (getcwd(cwd, sizeof(cwd)) != NULL) ? cwd : NULL;
   if (dir_path == NULL) {

@@ -62,11 +62,11 @@ void renderNotification(WINDOW* w, const char* message, int level, int width, in
 
   werase(w);
 
-  // Print prefix with color
+ // Print prefix with color
   wattron(w, COLOR_PAIR(color) | A_BOLD);
   mvwprintw(w, 0, 1, "%s", prefix);
 
-  // Print message using robust tool
+ // Print message using robust tool
   int prefix_len = strlen(prefix);
   printToWindow(w, (char*)message, strlen(message), prefix_len + 1, 0, width - prefix_len - 2, height, 8);
   wattroff(w, COLOR_PAIR(color) | A_BOLD);
@@ -108,7 +108,7 @@ static void destroy_notification_popup(gui_TPW* popup, void* payload) {
   Notification* n = (Notification*)payload;
   gui_Context* gui_context = n->gui_context;
 
-  // Remove from active_notifications list
+ // Remove from active_notifications list
   Notification* prev = NULL;
   Notification* curr = gui_context->active_notifications;
   while (curr && curr != n) {
@@ -144,7 +144,7 @@ void gui_openNotificationPopup(EditorContext* ctx, const char* message, int leve
   n->gui_context = &ctx->gui_context;
   n->next = NULL;
 
-  // Append to active_notifications
+ // Append to active_notifications
   if (!ctx->gui_context.active_notifications) {
     ctx->gui_context.active_notifications = n;
   }
@@ -182,10 +182,10 @@ void gui_openNotificationPopup(EditorContext* ctx, const char* message, int leve
   int y, x;
   gui_calculateTPWPosition(&ctx->gui_context, height, width, GUI_TPW_POS_BOTTOM_RIGHT, &y, &x);
   if (n->index > 0) {
-    // We stack them relative to the previous notifications
-    // reposition_notifications will handle this correctly for all notifications,
-    // but we need a starting y for this one before reposition_notifications or gui_createToplevelPopup.
-    // So we run reposition_notifications at the end of creation, but let's give it a reasonable starting position.
+ // We stack them relative to the previous notifications
+ // Reposition_notifications will handle this correctly for all notifications,
+ // But we need a starting y for this one before reposition_notifications or gui_createToplevelPopup.
+ // So we run reposition_notifications at the end of creation, but let's give it a reasonable starting position.
   }
 
   n->tpw = gui_createToplevelPopup(&ctx->gui_context, y, x, height, width, paint_notification_popup,
@@ -212,11 +212,11 @@ void gui_openNotificationPopup(EditorContext* ctx, const char* message, int leve
 
     n->tpw->expiry_time = timeInMilliseconds() + duration_ms;
     gui_setTPWStrongFocus(&ctx->gui_context, n->tpw, false);
-    // Reposition all notifications to align correctly
+ // Reposition all notifications to align correctly
     reposition_notifications(&ctx->gui_context);
   }
   else {
-    // Cleanup if TPW creation failed
+ // Cleanup if TPW creation failed
     destroy_notification_popup(NULL, n);
   }
 }
@@ -225,7 +225,7 @@ void gui_openNotificationPopup(EditorContext* ctx, const char* message, int leve
 void gui_updateNotificationsPosition(gui_Context* gui_context) { reposition_notifications(gui_context); }
 
 void gui_checkNotificationsExpiry(gui_Context* gui_context) {
-  // Handle auto-destruction of temporary popups
+ // Handle auto-destruction of temporary popups
   gui_TPW* curr = gui_context->toplevel_popups;
   long long now = timeInMilliseconds();
   while (curr) {

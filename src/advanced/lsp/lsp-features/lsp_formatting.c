@@ -9,16 +9,16 @@
 #include "lsp_completion.h"
 #include "lsp_tools.h"
 
-// LSP-04: de-dup helper — true when a formatting-family request (full or on-type)
-// is already in flight for this file; repeated triggers must not stack edit sets.
+// De-dup helper — true when a formatting-family request (full or on-type)
+// Is already in flight for this file; repeated triggers must not stack edit sets.
 static bool hasPendingFormattingForFile(LSP_Server* lsp, FileContainer* file) {
   return LSP_hasPendingRequestForFile(lsp, "textDocument/formatting", file->io_file.path_abs) ||
          LSP_hasPendingRequestForFile(lsp, "textDocument/onTypeFormatting", file->io_file.path_abs);
 }
 
 void receiveFormattingData(cJSON* packet, FileContainer* file, ModuleContext* data) {
-  // LSP-04: discard stale responses — a `formatting_guard` that no longer matches
-  // `edit_count` means the buffer was edited after the request; applying would lose text.
+ // Discard stale responses — a `formatting_guard` that no longer matches
+ // `edit_count` means the buffer was edited after the request; applying would lose text.
   if (file->lsp_datas.formatting_guard != file->lsp_datas.edit_count) {
     notifyUser(NULL, LOG_DEBUG,
                "LSP Response: dropped stale formatting edits for '%s' (buffer edited since the request).",
@@ -74,14 +74,14 @@ void askFormatting(FileContainer* file) {
     return;
   }
 
-  // LSP-04: de-dup — a formatting-family request already in flight for this file
-  // means repeated triggers (Ctrl+R mashing) must not stack more whole-document edits.
+ // De-dup — a formatting-family request already in flight for this file
+ // Means repeated triggers (Ctrl+R mashing) must not stack more whole-document edits.
   if (hasPendingFormattingForFile(lsp, file)) {
     return;
   }
 
-  // LSP-04: snapshot the buffer edit counter so receiveFormattingData can
-  // recognize a response that lands after further edits as stale.
+ // Snapshot the buffer edit counter so receiveFormattingData can
+ // Recognize a response that lands after further edits as stale.
   file->lsp_datas.formatting_guard = file->lsp_datas.edit_count;
 
   LSP_requestFormatting(lsp, file->io_file.path_abs, options);
@@ -105,14 +105,14 @@ void askOnTypeFormatting(FileContainer* file, char* ch, ModuleContext* data) {
   }
 
   if (is_trigger) {
-    // LSP-04: de-dup — the staleness guard is one per-file slot, so at most one
-    // formatting-family request may be in flight; re-triggering while pending is a no-op.
+ // De-dup — the staleness guard is one per-file slot, so at most one
+ // Formatting-family request may be in flight; re-triggering while pending is a no-op.
     if (hasPendingFormattingForFile(lsp, file)) {
       return;
     }
 
-    // LSP-04: snapshot the buffer edit counter (stale-response guard, see
-    // askFormatting / receiveFormattingData).
+ // Snapshot the buffer edit counter (stale-response guard, see
+ // AskFormatting / receiveFormattingData).
     file->lsp_datas.formatting_guard = file->lsp_datas.edit_count;
 
     LSP_FormattingOptions options = {

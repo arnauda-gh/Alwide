@@ -50,7 +50,7 @@ from tests.e2e.harness import AlwideSession, Keys
 
 MARKER = "ALWIDE_LSP18_DIAG_MARKER_7kq2"
 # Evidence the fixed popup logs when it declines LSP for an untitled buffer.
-UNTITLED_MARKER = "LSP-18:"
+UNTITLED_MARKER = "Untitled buffer has no file path"
 # The pre-fix silent-drop evidence (lsp_notification_dispatcher.c): a
 # notification whose URI cannot be decoded/matched never reaches a buffer.
 DROP_MARKER = "Couldn't find the file for the current packet."

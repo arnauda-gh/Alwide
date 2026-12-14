@@ -26,38 +26,38 @@ void getLastFilePosition(char* fileName, int* row, int* column, int* screen_x, i
 
   const char* home = getenv("HOME");
   if (!home) {
-    *row = 1;
-    *column = 0;
+ *row = 1;
+ *column = 0;
     return;
   }
 
   char path[PATH_MAX];
   int n = snprintf(path, sizeof(path), "%s%s%llu", home, FILE_HISTORY_PATH, hashFileName(fileName));
   if (n < 0 || (size_t)n >= sizeof(path)) {
-    *row = 1;
-    *column = 0;
+ *row = 1;
+ *column = 0;
     return;
   }
 
   FILE* f = fopen(path, "r");
 
   if (f == NULL) {
-    *row = 1;
-    *column = 0;
+ *row = 1;
+ *column = 0;
     return;
   }
 
-  // DM-16: fscanf writes ONLY what it matches — a truncated/corrupted entry leaves partial
-  // garbage, so fall back to the defaults (same as every early-return path above).
+ // Fscanf writes ONLY what it matches — a truncated/corrupted entry leaves partial
+ // Garbage, so fall back to the defaults (same as every early-return path above).
   int parsed = fscanf(f, " %d %d %d %d", row, column, screen_x, screen_y);
 
   fclose(f);
 
   if (parsed != 4) {
-    *row = 1;
-    *column = 0;
-    *screen_x = 1;
-    *screen_y = 1;
+ *row = 1;
+ *column = 0;
+ *screen_x = 1;
+ *screen_y = 1;
   }
 }
 
@@ -94,8 +94,8 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
     int loaded_column;
 
     getLastFilePosition(file.path_abs, &loaded_row, &loaded_column, screen_x, screen_y);
-    // DM-16: clamp corrupted values into the asserts' domain instead of aborting — corrupted history
-    // is recoverable input; unclamped it reaches moduloLineIdentifierR's walk and the renderer.
+ // Clamp corrupted values into the asserts' domain instead of aborting — corrupted history
+ // Is recoverable input; unclamped it reaches moduloLineIdentifierR's walk and the renderer.
     if (loaded_row < 1) {
       loaded_row = 1;
     }
@@ -103,12 +103,12 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
       loaded_column = 0;
     }
     if (*screen_x < 1) {
-      *screen_x = 1;
+ *screen_x = 1;
     }
     if (*screen_y < 1) {
-      *screen_y = 1;
+ *screen_y = 1;
     }
-    // if assert don't pass file_history is corrupted.
+ // If assert don't pass file_history is corrupted.
     assert(loaded_row >= 1);
     assert(loaded_column >= 0);
 
@@ -116,7 +116,7 @@ void fetchSavedCursorPosition(IO_FileID file, Cursor* cursor, int* screen_x, int
     cursor->line_id =
       tryToReachAbsColumn(moduloLineIdentifierR(getLineForFileIdentifier(cursor->file_id), 0), loaded_column);
 
-    // TODO may check for screen_x and screen_y to be not too far from code.
+ // TODO may check for screen_x and screen_y to be not too far from code.
   }
 }
 

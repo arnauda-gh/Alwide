@@ -28,7 +28,7 @@ void LSP_highlightCurrentFile(LSP_Data* lsp_datas, Cursor cursor, WindowHighligh
                          d);
   }
 
-  // lsp_datas->computed->hover.
+ // Lsp_datas->computed->hover.
   if (lsp_datas->computed->hover.is_range && lsp_datas->computed->hover.size != 0 &&
       context->edw_context.pow_owner == HOVER_DIAGNOSTICS && context->edw_context.show_pow) {
     LSP_Server* lsp = getLSPServerForLanguage(&lsp_servers, lsp_datas->lang_id);
@@ -43,5 +43,5 @@ void LSP_highlightCurrentFile(LSP_Data* lsp_datas, Cursor cursor, WindowHighligh
     whd_insertDescriptor(highlight_descriptor, begin_cursor, end_cursor, color, attr, 100, false, LINE_MARKER_NONE,
                          NULL);
   }
-  // TODO highlight with marker
+ // TODO highlight with marker
 }

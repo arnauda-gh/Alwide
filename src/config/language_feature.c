@@ -36,17 +36,17 @@ void initLanguageFeatureList(LF_LanguageFeatureList* list) {
  */
 static void* parseStringArrayDynamic(cJSON* array, int* count, int item_len) {
   if (!cJSON_IsArray(array)) {
-    *count = 0;
+ *count = 0;
     return NULL;
   }
   int size = cJSON_GetArraySize(array);
-  *count = size;
+ *count = size;
   if (size == 0) {
     return NULL;
   }
   void* dest = malloc(size * item_len);
   if (!dest) {
-    *count = 0;
+ *count = 0;
     return NULL;
   }
   for (int i = 0; i < size; i++) {
@@ -71,13 +71,13 @@ void LF_loadLanguageFeatures() {
   }
   initLanguageFeatureList(&language_features);
 
-  // Fetching the folder where to load theme and queries.
+ // Fetching the folder where to load theme and queries.
   char* load_path_raw = cJSON_GetStringValue(cJSON_GetObjectItem(config, "default_path"));
   char load_path[PATH_MAX];
   resolvePath(load_path, sizeof(load_path), load_path_raw);
 
   char path[PATH_MAX];
-  // Loading features
+ // Loading features
   snprintf(path, sizeof(path), "%s/languages-features.json", load_path);
 
   long length;
@@ -161,8 +161,8 @@ void LF_loadLanguageFeatures() {
     }
 
     cJSON* tab = cJSON_GetObjectItem(lang_json, "tabulation");
-    /* CO-12: validate + clamp tabulation.size at parse -- an unclamped huge value makes Tab /
-     * file-open / paste loop effectively forever (consumers apply no cap of their own). */
+ /* Validate + clamp tabulation.size at parse -- an unclamped huge value makes Tab /
+ * File-open / paste loop effectively forever (consumers apply no cap of their own). */
     int tab_size = default_feature.tabulation.size;
     cJSON* size_item = cJSON_GetObjectItem(tab, "size");
     if (cJSON_IsNumber(size_item)) {
@@ -334,7 +334,7 @@ const char* LF_detectLanguage(const char* filepath, const char* first_line) {
   for (int i = 0; i < language_features.size; i++) {
     LF_LanguageFeature* lang = &language_features.list[i];
 
-    // 1. Match filenames
+ // 1. Match filenames
     for (int j = 0; j < lang->detect.filenames_count; j++) {
       if (strcmp(filename, lang->detect.filenames[j]) == 0) {
         found_id = lang->id;
@@ -342,7 +342,7 @@ const char* LF_detectLanguage(const char* filepath, const char* first_line) {
       }
     }
 
-    // 2. Match extensions
+ // 2. Match extensions
     if (dot) {
       for (int j = 0; j < lang->detect.extensions_count; j++) {
         if (strcmp(dot, lang->detect.extensions[j]) == 0) {
@@ -352,7 +352,7 @@ const char* LF_detectLanguage(const char* filepath, const char* first_line) {
       }
     }
 
-    // 3. Match shebangs
+ // 3. Match shebangs
     if (first_line && first_line[0] == '#' && first_line[1] == '!') {
       for (int j = 0; j < lang->detect.shebangs_count; j++) {
         if (strstr(first_line, lang->detect.shebangs[j]) != NULL) {

@@ -14,7 +14,7 @@ bool ilj_handleAutoPairs(FileContainer* fc, Char_U8 input, History** history_p,
 /**
  * Handles pair-aware backspace deletion.
  * When the cursor is positioned between a matched open/close pair (e.g. '(|)'),
- * deletes both the opening character to the left and the closing character to the right.
+ * Deletes both the opening character to the left and the closing character to the right.
  * Returns true if both characters were consumed, false if normal backspace should proceed.
  */
 bool ilj_handleAutoPairDelete(FileContainer* fc, History** history_p, PayloadStateChange payload_state_change);

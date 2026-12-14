@@ -11,8 +11,8 @@
 static LogLevel global_threshold = LOG_INFO;
 static EditorContext* active_context = NULL;
 
-/* CO-20: cap notifyUser-driven stderr growth (spam is within-session; the file is truncated per
- * session); past the cap, lines are suppressed with a one-shot note. Sanitizers write fd 2 directly. */
+/* Cap notifyUser-driven stderr growth (spam is within-session; the file is truncated per
+ * Session); past the cap, lines are suppressed with a one-shot note. Sanitizers write fd 2 directly. */
 #define ALWIDE_LOG_MAX_BYTES (16U * 1024U * 1024U)
 static size_t stderr_logged_bytes = 0;
 static bool log_cap_notified = false;
@@ -47,7 +47,7 @@ void notifyUser(EditorContext* ctx, LogLevel level, const char* format, ...) {
   vsnprintf(message, sizeof(message), format, args);
   va_end(args);
 
-  // 1. Log to stderr (logs.txt)
+ // 1. Log to stderr (logs.txt)
   time_t now = time(NULL);
   struct tm* tm_info = localtime(&now);
   char time_str[26];
@@ -68,7 +68,7 @@ void notifyUser(EditorContext* ctx, LogLevel level, const char* format, ...) {
     fflush(stderr);
   }
 
-  // 2. Visual notification if above threshold
+ // 2. Visual notification if above threshold
   if (ctx == NULL) {
     ctx = active_context;
   }

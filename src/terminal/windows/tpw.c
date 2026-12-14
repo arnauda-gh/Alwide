@@ -12,8 +12,8 @@ gui_TPW* gui_createToplevelPopup(gui_Context* gui_context, int y, int x, int hei
     return NULL;
   }
 
-  // TM-06: ncurses 6.6 rejects NEGATIVE begy/begx (newwin returns NULL) — clamp the anchor into the
-  // screen first. Windows larger than the screen are tolerated (clipped at draw time); downward anchoring is TM-18.
+ // Ncurses 6.6 rejects NEGATIVE begy/begx (newwin returns NULL) — clamp the anchor into the
+ // Screen first. Windows larger than the screen are tolerated (clipped at draw time); downward anchoring is.
   if (y < 0) {
     y = 0;
   }
@@ -23,8 +23,8 @@ gui_TPW* gui_createToplevelPopup(gui_Context* gui_context, int y, int x, int hei
 
   tpw_context->tpw = newwin(height, width, y, x);
   if (tpw_context->tpw == NULL) {
-    // TM-06: never register a popup whose window does not exist — a visible + strong_focus node with
-    // tpw == NULL swallows EVERY key (input routes to the first visible popup) while nothing is painted.
+ // Never register a popup whose window does not exist — a visible + strong_focus node with
+ // Tpw == NULL swallows EVERY key (input routes to the first visible popup) while nothing is painted.
     free(tpw_context);
     return NULL;
   }
@@ -42,14 +42,14 @@ gui_TPW* gui_createToplevelPopup(gui_Context* gui_context, int y, int x, int hei
   tpw_context->strong_focus = true;
   tpw_context->closable = true;
 
-  // Prepend to the linked list
+ // Prepend to the linked list
   gui_showTPW(gui_context, tpw_context);
 
-  // Set focus on creation
+ // Set focus on creation
   gui_updateTPW(gui_context);
 
 
-  // Style the window
+ // Style the window
   if (tpw_context->tpw) {
     wbkgd(tpw_context->tpw, COLOR_PAIR(INFO_COLOR_PAIR));
     keypad(tpw_context->tpw, TRUE);
@@ -63,10 +63,10 @@ static void gui_repaintTPW_recursive(gui_TPW* popup) {
     return;
   }
   fprintf(stderr, "print TPW\n");
-  // Paint the rest of the list first (older popups)
+ // Paint the rest of the list first (older popups)
   gui_repaintTPW_recursive(popup->next);
 
-  // Paint this popup (newer popup)
+ // Paint this popup (newer popup)
   if (popup->visible && popup->tpw != NULL) {
     if (popup->on_paint) {
       popup->on_paint(popup, popup->payload);
@@ -87,7 +87,7 @@ void gui_closeTPW(gui_Context* gui_context, gui_TPW* popup) {
     return;
   }
 
-  // Remove from linked list
+ // Remove from linked list
   gui_TPW* prev = NULL;
   gui_TPW* curr = gui_context->toplevel_popups;
   while (curr != NULL && curr != popup) {
@@ -104,12 +104,12 @@ void gui_closeTPW(gui_Context* gui_context, gui_TPW* popup) {
     }
   }
 
-  // Call destroy callback
+ // Call destroy callback
   if (popup->on_destroy) {
     popup->on_destroy(popup, popup->payload);
   }
 
-  // Destroy ncurses window
+ // Destroy ncurses window
   if (popup->tpw) {
     delwin(popup->tpw);
   }
@@ -131,7 +131,7 @@ void gui_setTPWFocus(gui_Context* gui_context, gui_TPW* popup) {
     return;
   }
 
-  // Raise popup to the head of the list so it is painted on top
+ // Raise popup to the head of the list so it is painted on top
   if (gui_context->toplevel_popups != popup) {
     gui_TPW* prev = NULL;
     gui_TPW* curr = gui_context->toplevel_popups;
@@ -256,10 +256,10 @@ void gui_calculateTPWPosition(gui_Context* gui_context, int height, int width, g
   }
 
   if (out_y) {
-    *out_y = y;
+ *out_y = y;
   }
   if (out_x) {
-    *out_x = x;
+ *out_x = x;
   }
 }
 

@@ -12,8 +12,8 @@
 #define LF_PAIR_MAX_LENGTH     8
 #define LF_COMMENTS_MAX_LENGTH 16
 
-/* CO-12: bounds for tabulation.size -- every consumer loops `i < size` with no cap of its own,
- * so an unbounded user/repo-supplied value would hang the editor. */
+/* Bounds for tabulation.size -- every consumer loops `i < size` with no cap of its own,
+ * So an unbounded user/repo-supplied value would hang the editor. */
 #define LF_TAB_SIZE_MIN 1
 #define LF_TAB_SIZE_MAX 16
 

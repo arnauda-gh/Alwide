@@ -91,7 +91,7 @@ int byteCountForCurrentLineToEnd(LineNode* line, int index_start) {
 }
 
 /**
- *  Init a new empty head of LineNode.
+ * Init a new empty head of LineNode.
  */
 void initEmptyLineNode(LineNode* line) {
   assert(line != NULL);
@@ -106,12 +106,12 @@ void initEmptyLineNode(LineNode* line) {
 
 
 /**
- *  Init a new head of LineNode.
+ * Init a new head of LineNode.
  */
 void initLineNode(LineNode* line, Size size);
 
 /**
- *  Return the number of char in the LineNode.
+ * Return the number of char in the LineNode.
  */
 int sizeLineNode(LineNode* line) {
   int count = 0;
@@ -191,9 +191,9 @@ LineNode* destroyCurrentLineNode(LineNode* node) {
 
 
 /**
- * -1     => failed.
- * 0      => access to index 0 from the next node
- * other  => Number of Char_U8 moved to next node.
+ * -1 => failed.
+ * 0 => access to index 0 from the next node
+ * Other => Number of Char_U8 moved to next node.
  */
 int slideFromLineNodeToNextLineNodeAfterIndex(LineNode* node, int index) {
   if (node->next == NULL) {
@@ -206,7 +206,7 @@ int slideFromLineNodeToNextLineNodeAfterIndex(LineNode* node, int index) {
 
   if (node->next->current_max_element_number != MAX_ELEMENT_NODE &&
       node->element_number - index + 1 > node->next->current_max_element_number - node->next->element_number) {
-    // If previous is not already full allocated && need more space to store
+ // If previous is not already full allocated && need more space to store
     node->next->current_max_element_number =
       min(node->next->current_max_element_number + node->element_number - index + 1 + CACHE_SIZE, MAX_ELEMENT_NODE);
     assert(node->next->current_max_element_number <= MAX_ELEMENT_NODE);
@@ -239,9 +239,9 @@ int slideFromLineNodeToNextLineNodeAfterIndex(LineNode* node, int index) {
 
 
 /**
- * -1     => failed.
- * 0      => access to last item from the previous node
- * other  => Number of Char_U8 moved to previous node.
+ * -1 => failed.
+ * 0 => access to last item from the previous node
+ * Other => Number of Char_U8 moved to previous node.
  */
 int slideFromLineNodeToPreviousLineNodeBeforeIndex(LineNode* node, int index) {
   if (node->prev == NULL) {
@@ -255,7 +255,7 @@ int slideFromLineNodeToPreviousLineNodeBeforeIndex(LineNode* node, int index) {
 
   if (node->prev->current_max_element_number != MAX_ELEMENT_NODE &&
       index + 1 > node->prev->current_max_element_number - node->prev->element_number) {
-    // If previous is not already full allocated && need more space to store
+ // If previous is not already full allocated && need more space to store
 #ifdef LOGS
     fprintf(stderr, "Realloc previous ");
 #endif
@@ -277,7 +277,7 @@ int slideFromLineNodeToPreviousLineNodeBeforeIndex(LineNode* node, int index) {
   }
 
   int moved = min(index, node->prev->current_max_element_number - node->prev->element_number);
-  // fprintf(stderr, "Moved :
+ // Fprintf(stderr, "Moved:
   assert(node->prev->element_number + moved <= MAX_ELEMENT_NODE);
 
 
@@ -318,7 +318,7 @@ int allocateOneCharAtIndex(LineNode* line, int index) {
 
   if (index != 0 || line->prev == NULL || line->prev->element_number == MAX_ELEMENT_NODE) {
     if (available_here >= 1) {
-      // Is size available in current cell
+ // Is size available in current cell
 #ifdef LOGS
       fprintf(stderr, "Simple case !\n\r");
 #endif
@@ -327,7 +327,7 @@ int allocateOneCharAtIndex(LineNode* line, int index) {
 #ifdef LOGS
         fprintf(stderr, "Realloc mem\n\r");
 #endif
-        // Need to realloc memory ?
+ // Need to realloc memory ?
         line->current_max_element_number = min(line->current_max_element_number + 1 + CACHE_SIZE, MAX_ELEMENT_NODE);
         assert(line->current_max_element_number <= MAX_ELEMENT_NODE);
         line->ch = realloc_CharU8Array(line->ch, line->current_max_element_number);
@@ -344,20 +344,20 @@ int allocateOneCharAtIndex(LineNode* line, int index) {
   fprintf(stderr, "Hard case !\n\r");
 #endif
 
-  // Current cell cannot contain the asked size.
+ // Current cell cannot contain the asked size.
   int available_prev = line->prev == NULL ? 0 : MAX_ELEMENT_NODE - line->prev->element_number;
   int available_next = line->next == NULL ? 0 : MAX_ELEMENT_NODE - line->next->element_number;
 #ifdef LOGS
   fprintf(stderr, "AVAILABLE PREVIOUS %d | NEXT %d | CURRENT %d \r\n", available_prev, available_next, available_here);
 #endif
   if (available_prev + available_next + available_here < 1) {
-    // Need to insert node
+ // Need to insert node
 #ifdef LOGS
     fprintf(stderr, "INSERTING A NODE\r\n");
 #endif
 
     if (index == 0 && !line->fixed) {
-      // Due to the fact that we can just deallocate instant from right of an array only more power full for index == 0.
+ // Due to the fact that we can just deallocate instant from right of an array only more power full for index == 0.
       insertLineNodeBefore(line);
       available_prev = MAX_ELEMENT_NODE;
     }
@@ -382,7 +382,7 @@ int allocateOneCharAtIndex(LineNode* line, int index) {
     shift -= moved;
   }
   else if (MAX_ELEMENT_NODE - line->element_number < 1) {
-    // assert(index != MAX_ELEMENT_NODE);
+ // Assert(index != MAX_ELEMENT_NODE);
 #ifdef LOGS
     fprintf(stderr, "SLIDING RIGHT\r\n");
 #endif
@@ -450,7 +450,7 @@ LineIdentifier insertCharInLine(LineIdentifier line_id, Char_U8 ch) {
 
   if (column == 0) {
     if (line->prev != NULL && line->prev->element_number != MAX_ELEMENT_NODE) {
-      // can add previous.
+ // Can add previous.
 #ifdef LOGS
       fprintf(stderr, "SHIFT PREVIOUS DETECTED\n\r");
 #endif
@@ -459,7 +459,7 @@ LineIdentifier insertCharInLine(LineIdentifier line_id, Char_U8 ch) {
       column = line->element_number;
     }
     else {
-      // cannot add previous assert place here.
+ // Cannot add previous assert place here.
       assert(line->element_number != MAX_ELEMENT_NODE);
     }
   }
@@ -473,7 +473,7 @@ LineIdentifier insertCharInLine(LineIdentifier line_id, Char_U8 ch) {
   }
 
   if (column == line->element_number) {
-    // Simple happend
+ // Simple happend
     line->ch[column] = ch;
     line->element_number++;
     line->byte_count += utf8_size(ch);
@@ -482,7 +482,7 @@ LineIdentifier insertCharInLine(LineIdentifier line_id, Char_U8 ch) {
 #endif
   }
   else {
-    // Insert in array
+ // Insert in array
 #ifdef LOGS
     fprintf(stderr, "INSERT IN MIDDLE\r\n");
 #endif
@@ -531,7 +531,7 @@ LineIdentifier removeCharInLine(LineIdentifier line_id) {
     fprintf(stderr, "REMOVE IN MIDDLE. Table Size %d. Element Number %d\r\n", line->current_max_element_number,
             line->element_number);
 #endif
-    // fprintf(stderr, "At move : %d, first %d, ")
+ // Fprintf(stderr, "At move: %d, first %d, ")
     memmove_CharU8Array(line->ch + cursorPos, line->ch + cursorPos + 1, line->element_number - cursorPos - 1);
   }
   else {
@@ -543,7 +543,7 @@ LineIdentifier removeCharInLine(LineIdentifier line_id) {
   line->element_number--;
 
   if (line->element_number == 0) {
-    // the current node is empty.
+ // The current node is empty.
     int available_prev = line->prev == NULL ? 0 : MAX_ELEMENT_NODE - line->prev->element_number;
     int available_next = line->next == NULL ? 0 : MAX_ELEMENT_NODE - line->next->element_number;
 
@@ -705,24 +705,24 @@ void deleteLinePart(LineIdentifier line_id, int length) {
 
   int current_removed = 0;
   while (current_removed < length) {
-    // If it's the line end go to next.
+ // If it's the line end go to next.
     if (line_id.relative_column == line_id.line->element_number) {
       line_id.line = line_id.line->next;
       assert(line_id.line != NULL);
       line_id.relative_column = 0;
     }
 
-    // If the id is the begin of a node and If the node can be completely removed. We can improve perf.
+ // If the id is the begin of a node and If the node can be completely removed. We can improve perf.
     if (line_id.relative_column == 0 && line_id.line->element_number <= length - current_removed) {
       current_removed += line_id.line->element_number;
       if (line_id.line->fixed == false) {
-        // If the node can be cleared.
+ // If the node can be cleared.
         line_id.line = destroyCurrentLineNode(line_id.line);
         line_id.relative_column = line_id.line->element_number;
       }
       else {
-        // If the node is fixed.
-        // assert(false);
+ // If the node is fixed.
+ // Assert(false);
         line_id.line->element_number = 0;
         line_id.line->current_max_element_number = 0;
         free(line_id.line->ch);
@@ -731,7 +731,7 @@ void deleteLinePart(LineIdentifier line_id, int length) {
       }
     }
     else {
-      // Need to delete a part of the node.
+ // Need to delete a part of the node.
       int atDelete = min(length - current_removed, line_id.line->element_number - line_id.relative_column);
       int count_byte_removed = byteCountForLineNode(line_id.line, line_id.relative_column, atDelete);
       memmove_CharU8Array(line_id.line->ch + line_id.relative_column,
@@ -741,7 +741,7 @@ void deleteLinePart(LineIdentifier line_id, int length) {
       line_id.line->byte_count -= count_byte_removed;
       current_removed += atDelete;
 
-      // Realloc line.ch if too much unused mem.
+ // Realloc line.ch if too much unused mem.
       if (line_id.line->current_max_element_number > line_id.line->element_number + CACHE_SIZE) {
         line_id.line->ch = realloc_CharU8Array(line_id.line->ch, line_id.line->element_number + CACHE_SIZE);
         line_id.line->current_max_element_number = line_id.line->element_number + CACHE_SIZE;
@@ -817,7 +817,7 @@ int sumLinesBytes(int* array, int length) {
 }
 
 /**
- *  Init a new empty head of FileNode.
+ * Init a new empty head of FileNode.
  */
 void initEmptyFileNode(FileNode* file) {
   assert(file != NULL);
@@ -845,7 +845,7 @@ Cursor initNewWrittableFile() {
 }
 
 /**
- * length == -1 => mean that length is
+ * Length == -1 => mean that length is
  */
 void rebindFileNode(FileNode* file, int start, int length) {
   if (length == -1) {
@@ -948,9 +948,9 @@ FileNode* destroyCurrentFileNode(FileNode* file) {
 
 
 /**
- * -1     => failed.
- * 0      => access to index 0 from the next node
- * other  => Number of Char_U8 moved to next node.
+ * -1 => failed.
+ * 0 => access to index 0 from the next node
+ * Other => Number of Char_U8 moved to next node.
  */
 int slideFromFileNodeToNextFileNodeAfterIndex(FileNode* file, int row) {
   if (file->next == NULL) {
@@ -963,7 +963,7 @@ int slideFromFileNodeToNextFileNodeAfterIndex(FileNode* file, int row) {
 
   if (file->next->current_max_element_number != MAX_ELEMENT_NODE &&
       file->element_number - row + 1 > file->next->current_max_element_number - file->next->element_number) {
-    // If previous is not already full allocated && need more space to store
+ // If previous is not already full allocated && need more space to store
     file->next->current_max_element_number =
       min(file->next->current_max_element_number + file->element_number - row + 1 + CACHE_SIZE, MAX_ELEMENT_NODE);
     assert(file->next->current_max_element_number <= MAX_ELEMENT_NODE);
@@ -1004,9 +1004,9 @@ int slideFromFileNodeToNextFileNodeAfterIndex(FileNode* file, int row) {
 
 
 /**
- * -1     => failed.
- * 0      => access to last item from the previous node
- * other  => Number of Char_U8 moved to previous node.
+ * -1 => failed.
+ * 0 => access to last item from the previous node
+ * Other => Number of Char_U8 moved to previous node.
  */
 int slideFromFileNodeToPreviousFileNodeBeforeIndex(FileNode* file, int row) {
   if (file->prev == NULL) {
@@ -1020,7 +1020,7 @@ int slideFromFileNodeToPreviousFileNodeBeforeIndex(FileNode* file, int row) {
 
   if (file->prev->current_max_element_number != MAX_ELEMENT_NODE &&
       row + 1 > file->prev->current_max_element_number - file->prev->element_number) {
-    // If previous is not already full allocated && need more space to store
+ // If previous is not already full allocated && need more space to store
 #ifdef LOGS
     fprintf(stderr, "Realloc previous ");
 #endif
@@ -1087,7 +1087,7 @@ int allocateOneRowInFile(FileNode* file, int row) {
   int available_here = MAX_ELEMENT_NODE - file->element_number;
 
   if (available_here >= 1) {
-    // Is size available in current cell
+ // Is size available in current cell
 #ifdef LOGS
     fprintf(stderr, "Simple case !\n\r");
 #endif
@@ -1096,7 +1096,7 @@ int allocateOneRowInFile(FileNode* file, int row) {
 #ifdef LOGS
       fprintf(stderr, "Realloc mem\n\r");
 #endif
-      // Need to realloc memory ?
+ // Need to realloc memory ?
       file->current_max_element_number = min(file->current_max_element_number + 1 + CACHE_SIZE, MAX_ELEMENT_NODE);
       assert(file->current_max_element_number <= MAX_ELEMENT_NODE);
       LineNode* old_tab = file->lines;
@@ -1115,7 +1115,7 @@ int allocateOneRowInFile(FileNode* file, int row) {
   fprintf(stderr, "Hard case !\n\r");
 #endif
 
-  // Current cell cannot contain the asked size.
+ // Current cell cannot contain the asked size.
   int available_prev = file->prev == NULL ? 0 : MAX_ELEMENT_NODE - file->prev->element_number;
   int available_next = file->next == NULL ? 0 : MAX_ELEMENT_NODE - file->next->element_number;
 #ifdef LOGS
@@ -1123,13 +1123,13 @@ int allocateOneRowInFile(FileNode* file, int row) {
 #endif
 
   if (available_prev + available_next + available_here < 1) {
-    // Need to insert node
+ // Need to insert node
 #ifdef LOGS
     fprintf(stderr, "INSERTING A NODE\r\n");
 #endif
 
     if (row == 0 && file->prev != NULL /*AVOID move previous for root FileNode*/) {
-      // Due to the fact that we can just deallocate instant from right of an array only more power full for index == 0.
+ // Due to the fact that we can just deallocate instant from right of an array only more power full for index == 0.
       insertFileNodeBefore(file);
       available_prev = MAX_ELEMENT_NODE;
     }
@@ -1154,7 +1154,7 @@ int allocateOneRowInFile(FileNode* file, int row) {
     shift -= moved;
   }
   else if (MAX_ELEMENT_NODE - file->element_number < 1) {
-    // assert(index != MAX_ELEMENT_NODE);
+ // Assert(index != MAX_ELEMENT_NODE);
 #ifdef LOGS
     fprintf(stderr, "SLIDING RIGHT\r\n");
 #endif
@@ -1222,7 +1222,7 @@ FileIdentifier insertEmptyLineInFile(FileIdentifier file_id) {
 
   if (row == 0) {
     if (file->prev != NULL && file->prev->element_number != MAX_ELEMENT_NODE) {
-      // can add previous.
+ // Can add previous.
 #ifdef LOGS
       fprintf(stderr, "SHIFT PREVIOUS DETECTED\n\r");
 #endif
@@ -1231,7 +1231,7 @@ FileIdentifier insertEmptyLineInFile(FileIdentifier file_id) {
       row = file->element_number;
     }
     else {
-      // cannot add previous assert place here.
+ // Cannot add previous assert place here.
       assert(file->element_number != MAX_ELEMENT_NODE);
     }
   }
@@ -1245,7 +1245,7 @@ FileIdentifier insertEmptyLineInFile(FileIdentifier file_id) {
   }
 
   if (row == file->element_number) {
-    // Simple happend
+ // Simple happend
     initEmptyLineNode(file->lines + row);
     file->lines[row].fixed = true;
     file->element_number++;
@@ -1257,7 +1257,7 @@ FileIdentifier insertEmptyLineInFile(FileIdentifier file_id) {
 #endif
   }
   else {
-    // Insert in array
+ // Insert in array
 #ifdef LOGS
     fprintf(stderr, "INSERT IN MIDDLE\r\n");
 #endif
@@ -1310,7 +1310,7 @@ FileIdentifier removeLineInFile(FileIdentifier file_id) {
     fprintf(stderr, "REMOVE IN MIDDLE. Table Size %d. Element Number %d\r\n", file->current_max_element_number,
             file->element_number);
 #endif
-    // fprintf(stderr, "At move : %d, first %d, ")
+ // Fprintf(stderr, "At move: %d, first %d, ")
     file->byte_count -= file->lines_byte_count[row] + 1;
     memmove_IntArray(file->lines_byte_count + row, file->lines_byte_count + row + 1, file->element_number - row - 1);
     memmove_LineNodeArray(file->lines + row, file->lines + row + 1, file->element_number - row - 1);
@@ -1326,13 +1326,13 @@ FileIdentifier removeLineInFile(FileIdentifier file_id) {
   file->element_number--;
 
   if (file->element_number == 0) {
-    // the current node is empty.
+ // The current node is empty.
     int available_prev = file->prev == NULL ? 0 : MAX_ELEMENT_NODE - file->prev->element_number;
     int available_next = file->next == NULL ? 0 : MAX_ELEMENT_NODE - file->next->element_number;
 
     if (file->prev != NULL && (available_prev != 0 || available_next != 0)) {
       assert(file->prev != NULL || file->next != NULL);
-      // assert that the FileNode is not the root one.
+ // Assert that the FileNode is not the root one.
       assert(file->prev != NULL);
 #ifdef LOGS
       fprintf(stderr, "FREE NODE\r\n");
@@ -1377,7 +1377,7 @@ int getAbsoluteFileIndex(FileIdentifier id) {
 LineNode* getLineForFileIdentifier(FileIdentifier file_id) {
   file_id = moduloFileIdentifier(file_id);
   if (file_id.relative_row == 0) {
-    // assert(file_id.file->prev != NULL); // OUT OF RANGE.
+ // Assert(file_id.file->prev != NULL); // OUT OF RANGE.
     return file_id.file->prev->lines + file_id.file->prev->element_number - 1;
   }
   return file_id.file->lines + file_id.relative_row - 1;
@@ -1389,14 +1389,14 @@ bool checkFileIntegrity(FileNode* file) {
     for (int i = 0; i < file->element_number; i++) {
       LineNode* line = file->lines + i;
       if (line != NULL) {
-        // assert(line->prev == NULL);
+ // Assert(line->prev == NULL);
         if (line->prev != NULL) {
           return false;
         }
       }
       while (line != NULL) {
         if (line->next != NULL) {
-          // assert(line->next->prev == line);
+ // Assert(line->next->prev == line);
           if (line->next->prev != line) {
             fprintf(stderr, "INTEGRITY WRONG \r\n");
             if (i != 0) {
@@ -1415,7 +1415,7 @@ bool checkFileIntegrity(FileNode* file) {
               fprintf(stderr, "None");
             }
             fprintf(stderr, "\r\n");
-            // assert(line->next->prev == line);
+ // Assert(line->next->prev == line);
             return false;
           }
         }
@@ -1423,7 +1423,7 @@ bool checkFileIntegrity(FileNode* file) {
       }
     }
     if (file->next != NULL) {
-      // assert(file->next->prev == file);
+ // Assert(file->next->prev == file);
       if (file->next->prev != file) {
         return false;
       }
@@ -1444,10 +1444,10 @@ bool printByteCount(FileNode* file) {
       int line_total = 0;
       while (line != NULL) {
         int count = byteCountForLineNode(line, 0, line->element_number);
-        // for (int j = 0; j < line->element_number; j++) {
-        // printChar_U8(stderr, line->ch[j]);
-        // }
-        // fprintf(stderr, " → ");
+ // For (int j = 0; j < line->element_number; j++) {
+ // PrintChar_U8(stderr, line->ch[j]);
+ // }
+ // Fprintf(stderr, " → ");
         fprintf(stderr, " %d → ", count);
         line_total += count;
         if (count != line->byte_count) {
@@ -1486,10 +1486,10 @@ bool printByteCount(FileNode* file) {
       table_sum += file->lines_byte_count[i];
     }
 
-    // if (table_sum + file->element_number != file->byte_count) {
-    // fprintf(stderr, "In TableSum got : %d Saved : %d\n", table_sum + file->element_number, file->byte_count);
-    // return false;
-    // }
+ // If (table_sum + file->element_number != file->byte_count) {
+ // Fprintf(stderr, "In TableSum got: %d Saved: %d\n", table_sum + file->element_number, file->byte_count);
+ // Return false;
+ // }
 
     file = file->next;
   }
@@ -1610,24 +1610,24 @@ void deleteFilePart(FileIdentifier file_id, int length) {
 
   int current_removed = 0;
   while (current_removed < length) {
-    // If it's the line end go to next.
+ // If it's the line end go to next.
     if (file_id.relative_row == file_id.file->element_number) {
       file_id.file = file_id.file->next;
       file_id.relative_row = 0;
       assert(file_id.file != NULL);
     }
 
-    // If the id is the begin of a node and If the node can be completely removed. We can improve perf.
+ // If the id is the begin of a node and If the node can be completely removed. We can improve perf.
     if (file_id.relative_row == 0 && file_id.file->element_number <= length - current_removed) {
       current_removed += file_id.file->element_number;
       if (file_id.file->prev != NULL) {
-        // If the node can be cleared.
+ // If the node can be cleared.
         file_id.file = destroyCurrentFileNode(file_id.file);
         file_id.relative_row = file_id.file->element_number;
       }
       else {
-        // DM-10 (fixed node): destroy the line CONTENTS before zeroing element_number — the
-        // destroy loop re-reads it — and clear lines_byte_count[]; stale counts pass checkByteCountIntegrity silently.
+ // (fixed node): destroy the line CONTENTS before zeroing element_number — the
+ // Destroy loop re-reads it — and clear lines_byte_count[]; stale counts pass checkByteCountIntegrity silently.
         for (int i = 0; i < file_id.file->element_number; i++) {
           destroyFullLine(file_id.file->lines + i);
         }
@@ -1642,7 +1642,7 @@ void deleteFilePart(FileIdentifier file_id, int length) {
       }
     }
     else {
-      // Need to delete a part of the node.
+ // Need to delete a part of the node.
       int atDelete = min(length - current_removed, file_id.file->element_number - file_id.relative_row);
       for (int i = file_id.relative_row; i < file_id.relative_row + atDelete; i++) {
         destroyFullLine(file_id.file->lines + i);
@@ -1660,7 +1660,7 @@ void deleteFilePart(FileIdentifier file_id, int length) {
       current_removed += atDelete;
 
 
-      // Realloc file.lines if too much unused mem.
+ // Realloc file.lines if too much unused mem.
       if (file_id.file->current_max_element_number > file_id.file->element_number + CACHE_SIZE) {
         file_id.file->lines = realloc_LineNodeArray(file_id.file->lines, file_id.file->element_number + CACHE_SIZE);
         file_id.file->current_max_element_number = file_id.file->element_number + CACHE_SIZE;
@@ -1672,9 +1672,9 @@ void deleteFilePart(FileIdentifier file_id, int length) {
     }
   }
 
-  // fprintf(stderr, " ====== DELETE FILE PART AFTER =====\n");
-  // printByteCount(tryToReachAbsRow(file_id, 1).file);
-  // (stderr, " ====== DELETE FILE PART AFTER END =====\n");
+ // Fprintf(stderr, " ====== DELETE FILE PART AFTER =====\n");
+ // PrintByteCount(tryToReachAbsRow(file_id, 1).file);
+ // (stderr, " ====== DELETE FILE PART AFTER END =====\n");
 }
 
 /**
@@ -1712,13 +1712,13 @@ Cursor moduloCursorR(FileNode* file, int row, int column) {
 
 
 /**
- *  Init a new head of FileNode.
+ * Init a new head of FileNode.
  */
 void initFileNode(FileNode* file, Size size);
 
 
 /**
- *  Return the number of line in the FileNode.
+ * Return the number of line in the FileNode.
  */
 int sizeFileNode(FileNode* file) {
   int count = 0;
@@ -1745,13 +1745,13 @@ Cursor cursorOf(FileIdentifier file_id, LineIdentifier line_id) {
 Cursor moduloCursor(Cursor cursor) {
   cursor.file_id = moduloFileIdentifier(cursor.file_id);
   if (cursor.line_id.absolute_column <= MAX_ELEMENT_NODE) {
-    // The node have a big chance to be fixed
-    // So the risk that the line_id could have been reallocated is high.
+ // The node have a big chance to be fixed
+ // So the risk that the line_id could have been reallocated is high.
     cursor.line_id = moduloLineIdentifierR(getLineForFileIdentifier(cursor.file_id), cursor.line_id.absolute_column);
   }
   else {
-    // If the node is not fixed use classic modulo.
-    // Less risk better performance.
+ // If the node is not fixed use classic modulo.
+ // Less risk better performance.
     cursor.line_id = moduloLineIdentifier(cursor.line_id);
   }
 
@@ -1807,11 +1807,11 @@ Cursor insertNewLineInLineC(Cursor cursor) {
   assert(newLine->ch == NULL);
   assert(newLine->byte_count == 0);
 
-  // file_id may have been reallocated.
+ // File_id may have been reallocated.
   file_id = tryToReachAbsRow(newFileIdForNewLine, file_id.absolute_row);
   if (line_was_fixed) {
-    // If the line was fixed the line may have been reallocated. So we need to re-use modulo. We admit that fixed are
-    // the src of the line.
+ // If the line was fixed the line may have been reallocated. So we need to re-use modulo. We admit that fixed are
+ // The src of the line.
     line_id = moduloCursorR(file_id.file, file_id.relative_row, line_id.relative_column).line_id;
   }
 
@@ -1820,14 +1820,14 @@ Cursor insertNewLineInLineC(Cursor cursor) {
     fprintf(stderr, "Current cursor pos is 0 check to move current node.\r\n");
 #endif
 
-    // We are not moving the node for now but juste moving the Char_U8 array.
+ // We are not moving the node for now but juste moving the Char_U8 array.
     newLine->ch = line_id.line->ch;
     newLine->next = line_id.line->next;
     newLine->current_max_element_number = line_id.line->current_max_element_number;
     newLine->element_number = line_id.line->element_number;
     newLine->byte_count = line_id.line->byte_count;
 
-    // Updating byte_count and lines_byte_count for FileNode
+ // Updating byte_count and lines_byte_count for FileNode
     int count = file_id.file->lines_byte_count[file_id.relative_row - 1];
     assert(newFileIdForNewLine.file->lines_byte_count[newFileIdForNewLine.relative_row - 1] == 0);
     newFileIdForNewLine.file->lines_byte_count[newFileIdForNewLine.relative_row - 1] = count;
@@ -1838,7 +1838,7 @@ Cursor insertNewLineInLineC(Cursor cursor) {
 
     if (line_id.line->fixed == false) {
       assert(false);
-      // This situation is not supposed to happen, by the definition of modulo ! But it's implemented if needed
+ // This situation is not supposed to happen, by the definition of modulo ! But it's implemented if needed
       if (line_id.line->prev != NULL) {
         line_id.line->prev->next = NULL;
         free(line_id.line);
@@ -1853,7 +1853,7 @@ Cursor insertNewLineInLineC(Cursor cursor) {
 #ifdef LOGS
     fprintf(stderr, "Current cursor pos is max_element check to move next node.\r\n");
 #endif
-    // We are not moving the node for now but juste moving the Char_U8 array.
+ // We are not moving the node for now but juste moving the Char_U8 array.
     if (line_id.line->next != NULL) {
       newLine->ch = line_id.line->next->ch;
       newLine->next = line_id.line->next->next;
@@ -1862,15 +1862,15 @@ Cursor insertNewLineInLineC(Cursor cursor) {
       newLine->byte_count = line_id.line->next->byte_count;
 
 
-      // fprintf(stderr, "NewLine : ");
-      // for (int i  = 0 ; i< newLine->element_number; i++) {
-      // printChar_U8(stderr, newLine->ch[i]);
-      // }
-      // fprintf(stderr, "\n");
+ // Fprintf(stderr, "NewLine: ");
+ // For (int i = 0; i< newLine->element_number; i++) {
+ // PrintChar_U8(stderr, newLine->ch[i]);
+ // }
+ // Fprintf(stderr, "\n");
 
-      // Updating byte_count and lines_byte_count for FileNode
+ // Updating byte_count and lines_byte_count for FileNode
       int byte_moved_to_next_line = byteCountForCurrentLineToEnd(newLine, 0);
-      // fprintf(stderr, "byte_moved : %d\n", byte_moved_to_next_line);
+ // Fprintf(stderr, "byte_moved: %d\n", byte_moved_to_next_line);
       assert(newFileIdForNewLine.file->lines_byte_count[newFileIdForNewLine.relative_row - 1] == 0);
       newFileIdForNewLine.file->lines_byte_count[newFileIdForNewLine.relative_row - 1] = byte_moved_to_next_line;
       file_id.file->lines_byte_count[file_id.relative_row - 1] -= byte_moved_to_next_line;
@@ -1888,23 +1888,23 @@ Cursor insertNewLineInLineC(Cursor cursor) {
 #ifdef LOGS
         fprintf(stderr, "We cannot free.\n");
 #endif
-        // DM-11: the stolen node is line_id.line->next (fixed, not line_id.line) — cannot be
-        // freed, so empty it in place and restore fixed/prev so checkFileIntegrity holds (unreachable in production).
+ // The stolen node is line_id.line->next (fixed, not line_id.line) — cannot be
+ // Freed, so empty it in place and restore fixed/prev so checkFileIntegrity holds (unreachable in production).
         initEmptyLineNode(line_id.line->next);
         line_id.line->next->fixed = true;
         line_id.line->next->prev = line_id.line;
       }
     }
     else {
-      // Currently at the end of the line.
-      // DO NOTHING !
+ // Currently at the end of the line.
+ // DO NOTHING !
 #ifdef LOGS
       fprintf(stderr, "Nothing to do ?\r\n");
 #endif
     }
   }
   else {
-    // In the middle of a line node. Need to copy data to a new linenode.
+ // In the middle of a line node. Need to copy data to a new linenode.
 #ifdef LOGS
     fprintf(stderr, "Current cursor pos is in mid line dissociating line.\r\n");
 #endif
@@ -1925,7 +1925,7 @@ Cursor insertNewLineInLineC(Cursor cursor) {
     line_id.line->byte_count -= newLine->byte_count;
 
 
-    // Updating byte_count and lines_byte_count for FileNode
+ // Updating byte_count and lines_byte_count for FileNode
     int byte_moved_to_next_line = byteCountForCurrentLineToEnd(newLine, 0);
     assert(newFileIdForNewLine.file->lines_byte_count[newFileIdForNewLine.relative_row - 1] == 0);
     newFileIdForNewLine.file->lines_byte_count[newFileIdForNewLine.relative_row - 1] = byte_moved_to_next_line;
@@ -1957,13 +1957,13 @@ Cursor insertNewLineInLineC(Cursor cursor) {
  * */
 Cursor concatNeighbordsLinesC(Cursor cursor) {
   cursor = moduloCursor(cursor);
-  // fprintf(stderr, "Concat\n");
+ // Fprintf(stderr, "Concat\n");
 
   FileIdentifier file_id = cursor.file_id;
   LineIdentifier line_id = cursor.line_id;
 
   assert(line_id.line->fixed == true);
-  // We assume that in the file we remove a line when we are at the column 0 so the lineNode is fixed.
+ // We assume that in the file we remove a line when we are at the column 0 so the lineNode is fixed.
 
   if (isEmptyLine(line_id.line)) {
 #ifdef LOGS
@@ -2001,12 +2001,12 @@ Cursor concatNeighbordsLinesC(Cursor cursor) {
   assert(byte_moved == byteCountForCurrentLineToEnd(newNode, 0));
   int old_byte_count = file_id.file->byte_count;
   FileIdentifier newLineId = removeLineInFile(file_id);
-  // fprintf(stderr, "Old %d\nNew: %d\nLine Size: %d\n", old_byte_count, file_id.file->byte_count, byte_moved);
-  // assert(file_id.file->byte_count == old_byte_count - byte_moved - 1); // may cause use after free at remove.
+ // Fprintf(stderr, "Old %d\nNew: %d\nLine Size: %d\n", old_byte_count, file_id.file->byte_count, byte_moved);
+ // Assert(file_id.file->byte_count == old_byte_count - byte_moved - 1); // may cause use after free at remove.
   LineIdentifier lastNode = getLastLineNode(getLineForFileIdentifier(newLineId));
 
   if (lastNode.line->element_number == 0) {
-    // Just copy the data of newNode to this node.
+ // Just copy the data of newNode to this node.
 #ifdef LOGS
     fprintf(stderr, "LAST EMTPY COPYING\r\n");
 #endif
@@ -2034,12 +2034,12 @@ Cursor concatNeighbordsLinesC(Cursor cursor) {
   newLineId.file->byte_count += byte_moved;
 
 #ifdef LOGS
-  // cursor = cursorOf(newLineId, lastNode);
-  // fprintf(stderr, "BEFORE ERROR :\n");
-  // printByteCount(cursor.file_id.file);
-  // cursor = tryToReachAbsPosition(cursor, 1, 0);
-  // assert(checkFileIntegrity(cursor.file_id.file));
-  // assert(checkByteCountIntegrity(cursor.file_id.file));
+ // Cursor = cursorOf(newLineId, lastNode);
+ // Fprintf(stderr, "BEFORE ERROR:\n");
+ // PrintByteCount(cursor.file_id.file);
+ // Cursor = tryToReachAbsPosition(cursor, 1, 0);
+ // Assert(checkFileIntegrity(cursor.file_id.file));
+ // Assert(checkByteCountIntegrity(cursor.file_id.file));
 #endif
 
   updateAbsoluteByteOffsets(newLineId.file);
@@ -2053,7 +2053,7 @@ Cursor moveRight_internal(Cursor cursor) {
     cursor = moduloCursor(cursor);
   }
   else if (hasElementAfterFile(cursor.file_id)) {
-    // If cursor is at the end of the line try to go on next line.
+ // If cursor is at the end of the line try to go on next line.
     cursor.file_id.relative_row++;
     cursor.file_id.absolute_row++;
     cursor = cursorOf(cursor.file_id, moduloLineIdentifierR(getLineForFileIdentifier(cursor.file_id), 0));
@@ -2095,7 +2095,7 @@ Cursor bulkDelete(Cursor cursor, Cursor select_cursor) {
   select_cursor = moduloCursor(select_cursor);
 
   if (cursor.file_id.absolute_row == select_cursor.file_id.absolute_row) {
-    // Need to delete part of a line.
+ // Need to delete part of a line.
     int old_byte_count = cursor.file_id.file->lines_byte_count[cursor.file_id.relative_row - 1];
     deleteLinePart(cursor.line_id, select_cursor.line_id.absolute_column - cursor.line_id.absolute_column);
     int new_byte_count = byteCountForCurrentLineToEnd(getLineForFileIdentifier(cursor.file_id), 0);
@@ -2135,7 +2135,7 @@ Cursor tryToReachAbsPosition(Cursor cursor, int row, int column) {
     row = 1;
   }
   FileIdentifier new_file_id = tryToReachAbsRow(cursor.file_id, row);
-  // if the preferred row isn't found adapt the preferred column
+ // If the preferred row isn't found adapt the preferred column
   if (new_file_id.absolute_row < row) {
     column = INT_MAX;
   }
@@ -2261,19 +2261,19 @@ unsigned int getIndexForCursor(Cursor cursor) {
   FileNode* current_file = cursor.file_id.file;
   unsigned int index = current_file->absolute_byte_offset;
 
-  // Adding previous line byte_count
+ // Adding previous line byte_count
   for (int i = 0; i < cursor.file_id.relative_row - 1; i++) {
     index += cursor.file_id.file->lines_byte_count[i] + 1;
   }
 
-  // Adding previous LineNode byte_count
+ // Adding previous LineNode byte_count
   LineNode* current_line = getLineForFileIdentifier(cursor.file_id);
   while (current_line != cursor.line_id.line) {
     index += current_line->byte_count;
     current_line = current_line->next;
   }
 
-  // Adding current linenode chars
+ // Adding current linenode chars
   if (cursor.line_id.line->byte_count == cursor.line_id.line->element_number) {
     index += cursor.line_id.relative_column;
   }
@@ -2288,8 +2288,8 @@ unsigned int getIndexForCursor(Cursor cursor) {
 
 Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   Cursor cursor_at_index;
-  // DM-08: rows are 1-based everywhere — start abs_row at 1 so the 0-based line
-  // offset added below doesn't index one slot too low.
+ // Rows are 1-based everywhere — start abs_row at 1 so the 0-based line
+ // Offset added below doesn't index one slot too low.
   int abs_row = 1;
   int abs_column = 0;
 
@@ -2299,8 +2299,8 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
     file_node = file_node->prev;
   }
 
-  // DM-08: jump file nodes by absolute_byte_offset — '<=' because an index exactly at a
-  // node's offset IS that node's first byte.
+ // Jump file nodes by absolute_byte_offset — '<=' because an index exactly at a
+ // Node's offset IS that node's first byte.
   while (file_node->next != NULL && file_node->next->absolute_byte_offset <= index) {
     abs_row += file_node->element_number;
     file_node = file_node->next;
@@ -2309,8 +2309,8 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
   int current_index = file_node->absolute_byte_offset;
 
   int i = 0;
-  // DM-08: each line owns lines_byte_count[i] + 1 slots (content + newline), matching
-  // getIndexForCursor — '<=' so an index at a line boundary belongs to the NEXT line.
+ // Each line owns lines_byte_count[i] + 1 slots (content + newline), matching
+ // GetIndexForCursor — '<=' so an index at a line boundary belongs to the NEXT line.
   while (current_index + file_node->lines_byte_count[i] + 1 <= index) {
     current_index += file_node->lines_byte_count[i] + 1;
     i++;
@@ -2347,7 +2347,7 @@ Cursor getCursorForIndex(Cursor cursor, unsigned int index) {
 
   cursor_at_index.file_id.absolute_row = abs_row;
   cursor_at_index.file_id.file = file_node;
-  cursor_at_index.file_id.relative_row = i + 1; // DM-08: 1-based (see above)
+  cursor_at_index.file_id.relative_row = i + 1; // 1-based (see above)
 
   cursor_at_index.line_id.absolute_column = abs_column;
   cursor_at_index.line_id.line = line_node;
@@ -2363,20 +2363,20 @@ int readNu8CharAtCursor(Cursor* cursor_p, char* dest, int utf8_char_length) {
   while (read < utf8_char_length) {
     if (cursor.line_id.line->element_number == cursor.line_id.relative_column) {
       if (hasElementAfterLine(cursor.line_id)) {
-        // has next in the line.
+ // Has next in the line.
         assert(cursor.line_id.line->next != NULL);
         cursor.line_id.line = cursor.line_id.line->next;
         cursor.line_id.relative_column = 0;
       }
       else if (hasElementAfterFile(cursor.file_id) == false) {
-        // cursor currently at the end of the current file.
+ // Cursor currently at the end of the current file.
         break;
       }
       else {
         int old_cur_row = cursor.file_id.absolute_row;
         cursor = moveRight_internal(cursor);
         if (cursor.file_id.absolute_row + 1 == old_cur_row) {
-          // EOF
+ // EOF
           break;
         }
         dest[buff_length] = '\n';
@@ -2388,7 +2388,7 @@ int readNu8CharAtCursor(Cursor* cursor_p, char* dest, int utf8_char_length) {
 
     char temp_char;
     while (cursor.line_id.relative_column < cursor.line_id.line->element_number && read < utf8_char_length) {
-      // We assume that their is mainly ascii char so to improve perf we are using this condition internaly.
+ // We assume that their is mainly ascii char so to improve perf we are using this condition internaly.
       if (((temp_char = cursor.line_id.line->ch[cursor.line_id.relative_column].t[0]) >> 7 & 0b1) == 0) {
         dest[buff_length] = temp_char;
         buff_length++;
@@ -2404,7 +2404,7 @@ int readNu8CharAtCursor(Cursor* cursor_p, char* dest, int utf8_char_length) {
       cursor.line_id.absolute_column++;
     }
   }
-  *cursor_p = cursor;
+ *cursor_p = cursor;
   return buff_length;
 }
 
@@ -2413,10 +2413,10 @@ int readNu8CharAtPosition(Cursor* cursor_p, int row_raw, int column_raw, char* d
   FileIdentifier file_id = tryToReachAbsRow(cursor_p->file_id, row);
   LineIdentifier line_id = moduloLineIdentifierR(getLineForFileIdentifier(file_id), 0);
 
-  // reach column_raw.
+ // Reach column_raw.
   int current_column_raw = 0;
   while (current_column_raw < column_raw) {
-    // if we can skip current node.
+ // If we can skip current node.
     if (current_column_raw + line_id.line->byte_count < column_raw) {
       line_id.relative_column = 0;
       line_id.absolute_column += line_id.line->element_number;
@@ -2434,13 +2434,13 @@ int readNu8CharAtPosition(Cursor* cursor_p, int row_raw, int column_raw, char* d
   }
   assert(current_column_raw == column_raw);
 
-  *cursor_p = cursorOf(file_id, line_id);
+ *cursor_p = cursorOf(file_id, line_id);
   return readNu8CharAtCursor(cursor_p, dest, utf8_char_length);
 }
 
 
 int readNu8CharAtIndex(Cursor* cursor_p, int byte_index, char* dest, int utf8_char_length) {
-  *cursor_p = getCursorForIndex(*cursor_p, byte_index);
+ *cursor_p = getCursorForIndex(*cursor_p, byte_index);
   return readNu8CharAtCursor(cursor_p, dest, utf8_char_length);
 }
 
@@ -2452,20 +2452,20 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
   while (buff_length < length) {
     if (cursor.line_id.line->element_number == cursor.line_id.relative_column) {
       if (hasElementAfterLine(cursor.line_id)) {
-        // has next in the line.
+ // Has next in the line.
         assert(cursor.line_id.line->next != NULL);
         cursor.line_id.line = cursor.line_id.line->next;
         cursor.line_id.relative_column = 0;
       }
       else if (hasElementAfterFile(cursor.file_id) == false) {
-        // cursor currently at the end of the current file.
+ // Cursor currently at the end of the current file.
         break;
       }
       else {
         int old_cur_row = cursor.file_id.absolute_row;
         cursor = moveRight_internal(cursor);
         if (cursor.file_id.absolute_row + 1 == old_cur_row) {
-          // EOF
+ // EOF
           break;
         }
         dest[buff_length] = '\n';
@@ -2477,15 +2477,15 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
 
     char temp_char;
     while (cursor.line_id.relative_column < cursor.line_id.line->element_number && buff_length < length) {
-      // We assume that their is mainly ascii char so to improve perf we are using this condition internaly.
+ // We assume that their is mainly ascii char so to improve perf we are using this condition internaly.
       if (((temp_char = cursor.line_id.line->ch[cursor.line_id.relative_column].t[0]) >> 7 & 0b1) == 0) {
         dest[buff_length] = temp_char;
         buff_length++;
       }
       else {
         int ch_length = utf8_size(cursor.line_id.line->ch[cursor.line_id.relative_column]);
-        // DM-04: one character emits up to 4 bytes, so the per-character bound above can overflow
-        // exact-size caller buffers — never split a multibyte char: stop with the cursor on it.
+ // One character emits up to 4 bytes, so the per-character bound above can overflow
+ // Exact-size caller buffers — never split a multibyte char: stop with the cursor on it.
         if (buff_length + ch_length > length) {
           goto read_done;
         }
@@ -2500,7 +2500,7 @@ int readNBytesCharAtCursor(Cursor* cursor_p, char* dest, int length) {
     }
   }
 read_done:
-  *cursor_p = cursor;
+ *cursor_p = cursor;
   return buff_length;
 }
 
@@ -2509,18 +2509,18 @@ int readNBytesAtPosition(Cursor* cursor_p, int row_raw, int column_raw, char* de
   FileIdentifier file_id = tryToReachAbsRow(cursor_p->file_id, row);
   LineIdentifier line_id = moduloLineIdentifierR(getLineForFileIdentifier(file_id), 0);
 
-  // reach column_raw.
-  // try to convert raw column to cursor column.
+ // Reach column_raw.
+ // Try to convert raw column to cursor column.
   int current_column_raw = 0;
   while (current_column_raw < column_raw) {
-    // if we can skip current node.
+ // If we can skip current node.
     if (current_column_raw + line_id.line->byte_count < column_raw) {
       line_id.relative_column = 0;
       line_id.absolute_column += line_id.line->element_number;
       current_column_raw += line_id.line->byte_count;
       line_id.line = line_id.line->next;
       assert(line_id.line != NULL);
-      // INDEX OUT OF RANGE
+ // INDEX OUT OF RANGE
     }
     else {
       while (current_column_raw < column_raw) {
@@ -2532,6 +2532,6 @@ int readNBytesAtPosition(Cursor* cursor_p, int row_raw, int column_raw, char* de
   }
   assert(current_column_raw == column_raw);
 
-  *cursor_p = cursorOf(file_id, line_id);
+ *cursor_p = cursorOf(file_id, line_id);
   return readNBytesCharAtCursor(cursor_p, dest, length);
 }

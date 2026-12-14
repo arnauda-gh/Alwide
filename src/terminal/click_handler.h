@@ -24,8 +24,8 @@ void handleOpenedFileClick(gui_Context* gui_context, FileContainer* files, int* 
 
 void handleFileExplorerClick(EditorContext *ctx);
 
-// true if found, false if not. if file_index == -1 => Res_folder was clicked. If file_index != -1 => file clicked is
-// res_folder.files[file_index].
+// True if found, false if not. if file_index == -1 => Res_folder was clicked. If file_index != -1 => file clicked is
+// Res_folder.files[file_index].
 bool getFileClickedFileExplorer(ExplorerFolder* pwd, int y_click, int few_x_offsset, int few_y_offset,
                                 ExplorerFolder** res_folder, int* file_index);
 

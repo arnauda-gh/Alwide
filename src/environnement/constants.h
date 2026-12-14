@@ -4,7 +4,7 @@
 #define LANG_ID_LENGTH 100
 
 // #define PARSE_PRINT
-// SC-01: build-time switch (value guard allows -DSIMULATED_CURSOR=0 / Makefile SIMULATED=0 override):
+// Build-time switch (value guard allows -DSIMULATED_CURSOR=0 / Makefile SIMULATED=0 override):
 // 1 — EDW draws its own cursor cell, hardware cursor hidden; 0 — no cell drawn, move_physical_cursor shows it.
 #ifndef SIMULATED_CURSOR
 #define SIMULATED_CURSOR 1
@@ -18,8 +18,8 @@
 
 #define FILE_EXPLORER_WIDTH       30
 #define FILE_EXPLORER_TREE_OFFSET 1
-// TM-07: columns kept free for the editor — the explorer width is capped at COLS - this reserve so the
-// editor windows (placed right of few_width) never end up fully off-screen.
+// Columns kept free for the editor — the explorer width is capped at COLS - this reserve so the
+// Editor windows (placed right of few_width) never end up fully off-screen.
 #define FILE_EXPLORER_WIDTH_RESERVE 20
 
 #define BG_COLOR_DEFAULT 8

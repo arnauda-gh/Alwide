@@ -26,8 +26,8 @@ void gui_initFEWContext(gui_FEW* context) {
 }
 
 
-// TM-07: the explorer may never consume more than COLS - reserve columns (widen is unbounded; a shrink can
-// leave few_width >= COLS and push the editor off-screen). Clamp every width-setting site here; floor 0 = explorer closes.
+// The explorer may never consume more than COLS - reserve columns (widen is unbounded; a shrink can
+// Leave few_width >= COLS and push the editor off-screen). Clamp every width-setting site here; floor 0 = explorer closes.
 static int clamp_few_width(int width) {
   int max_width = COLS - FILE_EXPLORER_WIDTH_RESERVE;
   if (width > max_width) {
@@ -43,9 +43,9 @@ void gui_resizeFEW(gui_Context* gui_context, int few_new_width) {
   }
   few_new_width = clamp_few_width(few_new_width);
   gui_context->few_context.few_width = few_new_width;
-  // Resize File Explorer Window
+ // Resize File Explorer Window
   delwin(gui_context->few_context.few);
-  // We don't allocate a window if the width is NULL.
+ // We don't allocate a window if the width is NULL.
   if (gui_context->few_context.few_width == 0) {
     gui_context->few_context.few = NULL;
   }
@@ -54,17 +54,17 @@ void gui_resizeFEW(gui_Context* gui_context, int few_new_width) {
     wbkgd(gui_context->few_context.few, COLOR_PAIR(DEFAULT_COLOR_PAIR));
   }
 
-  // Resize Opened File Window
+ // Resize Opened File Window
   gui_resizeOFW(gui_context);
-  // Resize Editor Window
+ // Resize Editor Window
   gui_resizeEDW(gui_context, -1);
   gui_context->few_context.refresh_few = true;
 }
 
 void gui_switchFEW(gui_Context* gui_context) {
   if (gui_context->few_context.few == NULL) {
-    // Open File Explorer Window
-    // TM-07: clamp the restored width like gui_resizeFEW — a shrink while closed can leave saved_few_width >= COLS.
+ // Open File Explorer Window
+ // Clamp the restored width like gui_resizeFEW — a shrink while closed can leave saved_few_width >= COLS.
     gui_context->few_context.few_width = clamp_few_width(gui_context->few_context.saved_few_width);
     gui_context->few_context.few = newwin(0, gui_context->few_context.few_width, 0, 0);
     gui_context->few_context.refresh_few = true;
@@ -72,16 +72,16 @@ void gui_switchFEW(gui_Context* gui_context) {
     gui_context->focused_panel = PANEL_EDITOR;
   }
   else {
-    // Close File Explorer Window
+ // Close File Explorer Window
     gui_context->few_context.saved_few_width = getmaxx(gui_context->few_context.few);
     delwin(gui_context->few_context.few);
     gui_context->few_context.few = NULL;
     gui_context->few_context.few_width = 0;
     gui_context->focused_panel = PANEL_EDITOR;
   }
-  // Resize Opened File Window
+ // Resize Opened File Window
   gui_resizeOFW(gui_context);
-  // Resize Editor Window
+ // Resize Editor Window
   gui_resizeEDW(gui_context, -1);
 }
 
@@ -90,7 +90,7 @@ void gui_switchFEW(gui_Context* gui_context) {
 
 void internalPrintExplorerRec(ExplorerFolder* folder, WINDOW* few, int* few_x_offset, int* few_y_offset,
                               int tree_offset_rec, int* selected_line, bool is_focused) {
-  // Don't print if not in window.
+ // Don't print if not in window.
   if (getcury(few) + 1 >= getmaxy(few)) {
     return;
   }
@@ -101,7 +101,7 @@ void internalPrintExplorerRec(ExplorerFolder* folder, WINDOW* few, int* few_x_of
 
   (*selected_line)--;
   if (*few_y_offset == 0) {
-    // Print current folder name
+ // Print current folder name
 
     if (*selected_line == 0) {
       if (is_focused) {
@@ -116,7 +116,7 @@ void internalPrintExplorerRec(ExplorerFolder* folder, WINDOW* few, int* few_x_of
       printToNcursesNCharFromString(few, " ", getmaxx(few) - (getcurx(few) + 1));
     }
 
-    // Print decoration of folder. The decoration describe if the folder is open or not.
+ // Print decoration of folder. The decoration describe if the folder is open or not.
     if (folder->open) {
       printToNcursesNCharFromString(few, "⌄", getmaxx(few) - (getcurx(few) + 1));
     }
@@ -147,21 +147,21 @@ void internalPrintExplorerRec(ExplorerFolder* folder, WINDOW* few, int* few_x_of
     return;
   }
 
-  // Print sub folders
+ // Print sub folders
   for (int i = 0; i < folder->folder_count; i++) {
     internalPrintExplorerRec(folder->folders + i, few, few_x_offset, few_y_offset,
                              tree_offset_rec + FILE_EXPLORER_TREE_OFFSET, selected_line, is_focused);
   }
-  // Print sub files
+ // Print sub files
   for (int i = 0; i < folder->file_count; i++) {
-    // Don't print if not in window.
+ // Don't print if not in window.
     if (getcury(few) + 1 >= getmaxy(few)) {
       return;
     }
 
     (*selected_line)--;
     if (*few_y_offset == 0) {
-      // Print file name
+ // Print file name
       if (*selected_line == 0) {
         if (is_focused) {
           wattron(few, A_STANDOUT);
@@ -204,14 +204,14 @@ void gui_repaintFEW(gui_FEW* context, ExplorerFolder* pwd, bool is_focused) {
   werase(context->few);
   wmove(context->few, 0, 0);
 
-  // the internal fct need edit this var to lake them.
-  // We need to make a copy of them to keep the value right in the gui_context.
+ // The internal fct need edit this var to lake them.
+ // We need to make a copy of them to keep the value right in the gui_context.
   int tmp_few_x_offset = context->few_x_offset;
   int tmp_few_y_offset = context->few_y_offset;
   int tmp_few_selected_line = context->few_selected_line;
   internalPrintExplorerRec(pwd, context->few, &tmp_few_x_offset, &tmp_few_y_offset, 0, &tmp_few_selected_line,
                            is_focused);
-  // Clear end of window
+ // Clear end of window
 
   for (int i = getbegy(context->few); i < getmaxy(context->few); i++) {
     mvwprintw(context->few, i, getmaxx(context->few) - 1, "│");
@@ -322,7 +322,7 @@ bool gui_handleFEWKeyboardInput(void* ctx_void, int key) {
         return true;
       }
 
-    // CRUD Keybinds
+ // CRUD Keybinds
     case K_SPECIAL(K_MOD_CTRL, KEY_ENTER):
     case 'a':
       {
